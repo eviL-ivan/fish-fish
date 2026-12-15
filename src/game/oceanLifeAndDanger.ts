@@ -307,8 +307,8 @@ export class OceanLifeAndDangerManager {
         color: "#10b981",
         reward: 6,
         zone: "Гигантский Лес Водорослей",
-        x: -332,
-        z: 262,
+        x: -232,
+        z: 318,
       },
       {
         id: "crab_kelp",
@@ -317,8 +317,8 @@ export class OceanLifeAndDangerManager {
         color: "#34d399",
         reward: 6,
         zone: "Гигантский Лес Водорослей",
-        x: -292,
-        z: 215,
+        x: -192,
+        z: 268,
       },
       {
         id: "crab_pirate",
@@ -327,8 +327,8 @@ export class OceanLifeAndDangerManager {
         color: "#fbbf24",
         reward: 10,
         zone: "Бухта Затонувших Кораблей",
-        x: 352,
-        z: -122,
+        x: 256,
+        z: -215,
       },
       {
         id: "crab_sapphire",
@@ -337,8 +337,8 @@ export class OceanLifeAndDangerManager {
         color: "#38bdf8",
         reward: 10,
         zone: "Цитадель Посейдона",
-        x: -352,
-        z: -138,
+        x: -402,
+        z: -36,
       },
       {
         id: "crab_marble",
@@ -347,8 +347,8 @@ export class OceanLifeAndDangerManager {
         color: "#fb7185",
         reward: 7,
         zone: "Руины Затонувшего Города",
-        x: 312,
-        z: 262,
+        x: 388,
+        z: 108,
       },
       {
         id: "crab_lava",
@@ -357,8 +357,8 @@ export class OceanLifeAndDangerManager {
         color: "#f43f5e",
         reward: 10,
         zone: "Долина Термальных Гейзеров",
-        x: -10,
-        z: 382,
+        x: 132,
+        z: 368,
       },
       {
         id: "crab_abyss_crystal",
@@ -367,8 +367,8 @@ export class OceanLifeAndDangerManager {
         color: "#c084fc",
         reward: 16,
         zone: "Бездонная Расщелина",
-        x: 18,
-        z: -380,
+        x: -142,
+        z: -365,
       },
       {
         id: "crab_abyss_king",
@@ -377,8 +377,8 @@ export class OceanLifeAndDangerManager {
         color: "#00f5d4",
         reward: 18,
         zone: "Бездонная Расщелина",
-        x: -340,
-        z: 72,
+        x: -325,
+        z: 138,
       },
     ];
 
@@ -483,43 +483,43 @@ export class OceanLifeAndDangerManager {
   }
 
   private buildJetstreamCurrents(scene: THREE.Scene): void {
-    // 4 sweeping high-speed underwater jetstream highways connecting the widely spaced regions!
+    // 4 sweeping asymmetric underwater jetstream highways connecting the scattered regions!
     const defs: { name: string; pts: [number, number, number][] }[] = [
       {
-        name: "Восточный поток к Галеону",
+        name: "Северо-Восточный поток к Галеону",
         pts: [
-          [42, 18, -14],
-          [145, 22, -55],
-          [245, 20, -95],
-          [332, 16, -122],
+          [22, 18, -12],
+          [105, 22, -88],
+          [182, 20, -162],
+          [242, 16, -210],
         ],
       },
       {
         name: "Западный поток к Храму",
         pts: [
-          [-42, 18, -16],
-          [-145, 22, -62],
-          [-250, 20, -105],
-          [-332, 14, -134],
+          [-75, 18, 6],
+          [-185, 22, -14],
+          [-295, 20, -32],
+          [-385, 14, -42],
         ],
       },
       {
         name: "Северный поток к Расщелине",
         pts: [
-          [4, 20, -56],
-          [14, 18, -155],
-          [8, 8, -260],
-          [15, -16, -355],
+          [-38, 20, -45],
+          [-75, 18, -148],
+          [-112, 8, -252],
+          [-142, -16, -345],
         ],
       },
       {
         name: "Южное Большое течение",
         pts: [
-          [-305, 16, 235],
-          [-165, 20, 335],
-          [-12, 22, 372],
-          [165, 18, 335],
-          [292, 16, 255],
+          [-215, 16, 285],
+          [-65, 20, 355],
+          [115, 22, 365],
+          [275, 18, 255],
+          [372, 16, 128],
         ],
       },
     ];
@@ -608,8 +608,8 @@ export class OceanLifeAndDangerManager {
         lore: "Спрятанная кристаллическая каверна на самом дне расщелины на глубине более 100 м.",
         zone: "Бездонная Расщелина",
         reward: 15,
-        x: 16,
-        z: -378,
+        x: -145,
+        z: -362,
         yOffset: 2.5,
       },
       {
@@ -618,8 +618,8 @@ export class OceanLifeAndDangerManager {
         lore: "Потайная ниша под кормой затонувшего пиратского галеона с мешочком жемчуга.",
         zone: "Бухта Затонувших Кораблей",
         reward: 10,
-        x: 368,
-        z: -140,
+        x: 274,
+        z: -235,
         yOffset: 2.2,
       },
       {
@@ -628,8 +628,8 @@ export class OceanLifeAndDangerManager {
         lore: "Забытая ниша за колоннами Цитадели Посейдона.",
         zone: "Цитадель Посейдона",
         reward: 10,
-        x: -375,
-        z: -152,
+        x: -425,
+        z: -52,
         yOffset: 2.5,
       },
       {
@@ -638,8 +638,8 @@ export class OceanLifeAndDangerManager {
         lore: "Уютное убежище в самой гуще гигантских водорослей.",
         zone: "Гигантский Лес Водорослей",
         reward: 9,
-        x: -362,
-        z: 274,
+        x: -260,
+        z: 332,
         yOffset: 2.4,
       },
       {
@@ -648,8 +648,8 @@ export class OceanLifeAndDangerManager {
         lore: "Секретный тайник под обрушенной аркой Затонувшего Амфитеатра.",
         zone: "Руины Затонувшего Города",
         reward: 11,
-        x: 328,
-        z: 278,
+        x: 408,
+        z: 122,
         yOffset: 2.8,
       },
     ];

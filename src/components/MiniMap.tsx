@@ -44,20 +44,36 @@ export default function MiniMap({ data, currentRegion }: MiniMapProps) {
       ctx.stroke();
     }
 
-    // 7 Ocean Regions tinted softly
-    for (const reg of OCEAN_REGIONS) {
+    // 7 Ocean Regions rendered as organic asymmetric nautical contours (not identical circles!)
+    OCEAN_REGIONS.forEach((reg, idx) => {
       const rx = half + reg.x * scale;
       const rz = half + reg.z * scale;
-      const rr = reg.radius * scale;
-      ctx.fillStyle = reg.color + "1c";
-      ctx.beginPath();
-      ctx.arc(rx, rz, rr, 0, Math.PI * 2);
-      ctx.fill();
+      const baseR = reg.radius * scale;
+      const seed = idx * 1.9 + 0.7;
+      const steps = 20;
 
-      ctx.strokeStyle = reg.color + "45";
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const wobble =
+          1 +
+          0.16 * Math.sin(a * 2 + seed) +
+          0.1 * Math.cos(a * 3 - seed * 1.4) +
+          0.06 * Math.sin(a * 5 + seed * 0.8);
+        const r = baseR * wobble;
+        const px = rx + Math.cos(a) * r;
+        const pz = rz + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, pz);
+        else ctx.lineTo(px, pz);
+      }
+      ctx.closePath();
+
+      ctx.fillStyle = reg.color + "1e";
+      ctx.fill();
+      ctx.strokeStyle = reg.color + "55";
       ctx.lineWidth = 1;
       ctx.stroke();
-    }
+    });
 
     // Landmarks (clean typographic initials inside subtle circles)
     ctx.font = "bold 9px sans-serif";
