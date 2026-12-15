@@ -97,7 +97,7 @@ export default function NpcDialogModal({
         </div>
 
         {/* Role-specific Interactive Section */}
-        <div className="flex-1 space-y-5 overflow-y-auto p-6">
+        <div className="flex-1 touch-pan-y space-y-5 overflow-y-auto p-5 sm:p-6">
           {npc.role === "racer" && (
             <div className="space-y-4">
               <div className="rounded-2xl border border-amber-300/30 bg-amber-400/10 p-4">

@@ -10,7 +10,8 @@ export interface FishRig {
   leftPectoral: THREE.Mesh;
   rightPectoral: THREE.Mesh;
   whiskers?: THREE.Mesh[];
-  streamer?: THREE.Mesh;
+  anglerLantern?: THREE.Group;
+  anglerBulb?: THREE.Mesh;
   swimPhase: number;
   emissiveMaterials: THREE.MeshStandardMaterial[];
 }
@@ -92,6 +93,13 @@ function getBodyGeometry(skinId: FishSkinId): THREE.BufferGeometry {
         z * lengthScale
       );
       continue;
+    } else if (skinId === "angler") {
+      // Iconic Deep-Sea Anglerfish: huge bulbous round head-body (+Z), abruptly tapering muscular tail (-Z)!
+      lengthScale = 1.22;
+      const bulbous = Math.pow(zNorm, 0.36);
+      widthProfile = 0.64 * Math.sin(bulbous * Math.PI) + 0.16 * Math.pow(zNorm, 1.8);
+      heightProfile = 0.66 * Math.sin(bulbous * Math.PI) + 0.14 * Math.pow(zNorm, 1.6);
+      yShift = -0.02 * Math.sin(zNorm * Math.PI);
     } else if (skinId === "idol") {
       // Moorish Idol: tall triangular compressed disc + narrow elongated protruding snout!
       lengthScale = 1.18;
@@ -160,8 +168,8 @@ function getTailGeometry(skinId: FishSkinId): THREE.BufferGeometry {
   if (cached) return cached;
 
   const s = new THREE.Shape();
-  if (skinId === "catfish") {
-    // Broad rounded paddle/spatula catfish tail!
+  if (skinId === "catfish" || skinId === "angler") {
+    // Broad rounded paddle/spatula tail!
     s.moveTo(0, 0.12);
     s.quadraticCurveTo(-0.35, 0.48, -0.88, 0.36);
     s.quadraticCurveTo(-1.05, 0, -0.88, -0.36);
@@ -428,6 +436,23 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
     ctx.globalAlpha = 0.45;
     ctx.fillRect(0, 126, w, 16);
     ctx.globalAlpha = 1;
+  } else if (skin.pattern === "angler") {
+    // Deep abyssal midnight-indigo mottled skin with eerie glowing cyan bioluminescent pores!
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, "#120f26");
+    grad.addColorStop(0.55, "#231c47");
+    grad.addColorStop(1, "#372c6b");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle glowing abyssal speckles along the flanks
+    for (let i = 0; i < 55; i++) {
+      ctx.fillStyle =
+        i % 3 === 0 ? "rgba(0, 245, 212, 0.55)" : "rgba(192, 132, 252, 0.32)";
+      ctx.beginPath();
+      ctx.arc(((i * 67) % w), 28 + ((i * 43) % 190), 2 + (i % 4), 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (skin.pattern === "tang") {
     ctx.fillStyle = skin.secondary;
     ctx.beginPath();
@@ -547,7 +572,10 @@ export function createFishRig(
     ? getBodyGeometry(skinId).clone()
     : getBodyGeometry(skinId);
 
-  const isGlowing = skin.pattern === "neon" || skin.pattern === "mandarin";
+  const isGlowing =
+    skin.pattern === "neon" ||
+    skin.pattern === "mandarin" ||
+    skin.pattern === "angler";
 
   const bodyMat = new THREE.MeshStandardMaterial({
     map: texture,
@@ -620,9 +648,11 @@ export function createFishRig(
   const pecX =
     skinId === "catfish"
       ? 0.44
-      : skinId === "idol" || skinId === "emperor"
-        ? 0.19
-        : 0.28;
+      : skinId === "angler"
+        ? 0.58
+        : skinId === "idol" || skinId === "emperor"
+          ? 0.19
+          : 0.28;
   const pecY = skinId === "catfish" ? -0.12 : -0.1;
   const pecZ = skinId === "catfish" ? 0.48 : 0.24;
 
@@ -696,6 +726,95 @@ export function createFishRig(
     root.add(lip);
   }
 
+  // Iconic Deep-Sea Anglerfish Lure (Curved Illicium + Glowing Esca Bulb + Wide Fanged Jaw!)
+  let anglerLantern: THREE.Group | undefined;
+  let anglerBulb: THREE.Mesh | undefined;
+  if (skinId === "angler") {
+    anglerLantern = new THREE.Group();
+    anglerLantern.position.set(0, 0.56, 0.72);
+
+    // Curved fishing stalk arching forward over the angler's mouth!
+    const rodCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0.52, 0.35),
+      new THREE.Vector3(0, 0.56, 0.92),
+      new THREE.Vector3(0, 0.16, 1.24),
+    ]);
+    const rodGeo = new THREE.TubeGeometry(rodCurve, 14, 0.036, 7, false);
+    const rodMat = new THREE.MeshStandardMaterial({
+      color: 0x3b2d63,
+      emissive: 0x1e1b4b,
+      roughness: 0.4,
+    });
+    anglerLantern.add(new THREE.Mesh(rodGeo, rodMat));
+
+    // Glowing Esca Lantern Bulb + translucent outer aura + real PointLight!
+    const bulbMat = new THREE.MeshStandardMaterial({
+      color: 0xdffbff,
+      emissive: 0x00f5d4,
+      emissiveIntensity: 2.2,
+      roughness: 0.08,
+    });
+    anglerBulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 14), bulbMat);
+    anglerBulb.position.set(0, 0.12, 1.25);
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0x5efce8,
+      transparent: true,
+      opacity: 0.38,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), haloMat);
+    halo.position.copy(anglerBulb.position);
+
+    const lureLight = new THREE.PointLight(0x00f5d4, 2.2, 18, 1.5);
+    lureLight.position.copy(anglerBulb.position);
+
+    anglerLantern.add(anglerBulb, halo, lureLight);
+    root.add(anglerLantern);
+
+    // Wide menacing lower jaw + tiny gleaming white needle fangs!
+    const jawMat = new THREE.MeshStandardMaterial({
+      color: 0x16122c,
+      roughness: 0.45,
+    });
+    const lowerJaw = new THREE.Mesh(
+      new THREE.TorusGeometry(0.42, 0.1, 8, 18, Math.PI),
+      jawMat
+    );
+    lowerJaw.position.set(0, -0.22, 0.95);
+    lowerJaw.rotation.set(Math.PI / 2 - 0.28, 0, 0);
+    root.add(lowerJaw);
+
+    const fangGeo = new THREE.ConeGeometry(0.038, 0.24, 5);
+    const fangMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      emissive: 0x94a3b8,
+      emissiveIntensity: 0.35,
+      roughness: 0.15,
+    });
+    for (let f = -3; f <= 3; f++) {
+      const ang = (f / 3.5) * 1.15;
+      const fx = Math.sin(ang) * 0.41;
+      const fz = 0.95 + Math.cos(ang) * 0.38;
+      // Lower fangs pointing up
+      const lf = new THREE.Mesh(fangGeo, fangMat);
+      lf.position.set(fx, -0.1, fz);
+      lf.rotation.x = -0.22;
+      root.add(lf);
+
+      // Upper fangs pointing down
+      if (Math.abs(f) <= 2) {
+        const uf = new THREE.Mesh(fangGeo, fangMat);
+        uf.scale.setScalar(0.8);
+        uf.position.set(fx * 0.92, 0.14, fz - 0.03);
+        uf.rotation.x = Math.PI + 0.18;
+        root.add(uf);
+      }
+    }
+  }
+
   // Glossy Eyes positioned anatomically per species
   if (!sharedEyeWhiteGeo) {
     sharedEyeWhiteGeo = new THREE.SphereGeometry(0.11, 10, 10);
@@ -705,7 +824,14 @@ export function createFishRig(
   }
 
   const eyeWhiteMat = new THREE.MeshStandardMaterial({
-    color: skinId === "catfish" ? 0xfef08a : 0xffffff,
+    color:
+      skinId === "catfish"
+        ? 0xfef08a
+        : skinId === "angler"
+          ? 0x7ef9ff
+          : 0xffffff,
+    emissive: skinId === "angler" ? 0x00e5ff : 0x000000,
+    emissiveIntensity: skinId === "angler" ? 0.65 : 0,
     roughness: 0.12,
     metalness: 0.08,
   });
@@ -718,22 +844,35 @@ export function createFishRig(
   const eyeX =
     skinId === "catfish"
       ? 0.34
-      : skinId === "idol" || skinId === "emperor"
-        ? 0.15
-        : 0.24;
+      : skinId === "angler"
+        ? 0.42
+        : skinId === "idol" || skinId === "emperor"
+          ? 0.15
+          : 0.24;
   const eyeY =
     skinId === "catfish"
       ? 0.16
-      : skinId === "mandarin"
-        ? 0.22
-        : 0.15;
+      : skinId === "angler"
+        ? 0.24
+        : skinId === "mandarin"
+          ? 0.22
+          : 0.15;
   const eyeZ =
     skinId === "catfish"
       ? 1.12
-      : skinId === "idol"
-        ? 0.72
-        : 0.78;
-  const eyeScale = skinId === "mandarin" ? 1.25 : skinId === "catfish" ? 0.92 : 1.0;
+      : skinId === "angler"
+        ? 0.88
+        : skinId === "idol"
+          ? 0.72
+          : 0.78;
+  const eyeScale =
+    skinId === "mandarin"
+      ? 1.25
+      : skinId === "angler"
+        ? 1.18
+        : skinId === "catfish"
+          ? 0.92
+          : 1.0;
 
   for (const side of [-1, 1]) {
     const eyeGroup = new THREE.Group();
@@ -755,6 +894,8 @@ export function createFishRig(
     leftPectoral,
     rightPectoral,
     whiskers,
+    anglerLantern,
+    anglerBulb,
     swimPhase: Math.random() * Math.PI * 2,
     emissiveMaterials: [bodyMat, finMat],
   };
@@ -787,6 +928,15 @@ export function animateFishRig(
       rig.whiskers[i].rotation.z =
         Math.cos(rig.swimPhase * 0.55 + i) * 0.08;
     }
+  }
+
+  if (rig.anglerLantern) {
+    rig.anglerLantern.rotation.x = Math.sin(rig.swimPhase * 0.7) * 0.1;
+    rig.anglerLantern.rotation.z = Math.cos(rig.swimPhase * 0.55) * 0.08;
+  }
+  if (rig.anglerBulb) {
+    const pulse = 1 + Math.sin(rig.swimPhase * 0.9) * 0.14;
+    rig.anglerBulb.scale.setScalar(pulse);
   }
 
   if (rig.bodyBasePositions) {

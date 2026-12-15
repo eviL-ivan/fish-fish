@@ -91,6 +91,7 @@ const INITIAL_HUD: HudState = {
   speed: 8,
   ringsPassed: 0,
   timeMode: "day",
+  dayPhaseLabel: "День",
   cameraMode: "third",
   muted: false,
   skin: "clownfish",
@@ -134,6 +135,19 @@ export default function UnderwaterGame() {
   const [menuTab, setMenuTab] = useState<MenuTab>("quests");
   const [builderOpen, setBuilderOpen] = useState(false);
   const [touchUiEnabled, setTouchUiEnabled] = useState(false);
+  const [splashPhase, setSplashPhase] = useState<"intro" | "fading" | "done">(
+    "intro"
+  );
+  const swipeStartX = useRef<number | null>(null);
+
+  useEffect(() => {
+    const t1 = window.setTimeout(() => setSplashPhase("fading"), 1650);
+    const t2 = window.setTimeout(() => setSplashPhase("done"), 2250);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, []);
 
   useEffect(() => {
     const detectTouch = () => {
@@ -177,6 +191,28 @@ export default function UnderwaterGame() {
     engineRef.current?.setSkin(id);
   };
 
+  const handleCycleSkin = (delta: number) => {
+    const idx = PLAYER_SKINS.findIndex((s) => s.id === hud.skin);
+    const nextIdx =
+      (idx + delta + PLAYER_SKINS.length) % PLAYER_SKINS.length;
+    engineRef.current?.setSkin(PLAYER_SKINS[nextIdx].id);
+  };
+
+  const handleTitleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 1) {
+      swipeStartX.current = e.touches[0].clientX;
+    }
+  };
+
+  const handleTitleTouchEnd = (e: React.TouchEvent) => {
+    if (swipeStartX.current === null || e.changedTouches.length === 0) return;
+    const dx = e.changedTouches[0].clientX - swipeStartX.current;
+    swipeStartX.current = null;
+    if (Math.abs(dx) > 42) {
+      handleCycleSkin(dx < 0 ? 1 : -1);
+    }
+  };
+
   const handleOpenMenu = (tab: MenuTab) => {
     setBuilderOpen(false);
     setMenuTab(tab);
@@ -200,8 +236,11 @@ export default function UnderwaterGame() {
     if (ok) setBuilderOpen(false);
   };
 
-  const currentSkin =
-    PLAYER_SKINS.find((s) => s.id === hud.skin) ?? PLAYER_SKINS[0];
+  const currentSkinIndex = Math.max(
+    0,
+    PLAYER_SKINS.findIndex((s) => s.id === hud.skin)
+  );
+  const currentSkin = PLAYER_SKINS[currentSkinIndex] ?? PLAYER_SKINS[0];
 
   const isRacing =
     hud.raceStatus === "countdown" || hud.raceStatus === "racing";
@@ -230,10 +269,70 @@ export default function UnderwaterGame() {
       />
 
       {/* ================================================================ */}
+      {/* CINEMATIC ANIMATED SPLASH INTRO (tap anywhere to skip)           */}
+      {/* ================================================================ */}
+      {splashPhase !== "done" && !hud.started && (
+        <div
+          onClick={() => setSplashPhase("done")}
+          className={`absolute inset-0 z-50 flex cursor-pointer flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-[#063959] via-[#041d31] to-[#020c1b] transition-opacity duration-600 ${
+            splashPhase === "fading"
+              ? "pointer-events-none opacity-0"
+              : "opacity-100"
+          }`}
+        >
+          {/* Sweeping underwater volumetric light shafts */}
+          <div className="animate-shimmer-beam pointer-events-none absolute -top-24 left-1/4 h-[140vh] w-36 bg-gradient-to-b from-cyan-200/30 via-teal-300/10 to-transparent blur-2xl" />
+          <div className="animate-shimmer-beam pointer-events-none absolute -top-24 right-1/4 h-[140vh] w-28 bg-gradient-to-b from-sky-200/25 via-cyan-300/10 to-transparent blur-2xl" />
+
+          {/* Glowing Abyssal Emblem + Title Reveal */}
+          <div className="relative z-10 flex flex-col items-center px-6 text-center">
+            <div className="relative mb-5 flex h-20 w-20 items-center justify-center">
+              <span className="absolute inset-0 animate-ping rounded-full border border-cyan-300/40 opacity-40" />
+              <span className="absolute inset-2 rounded-full border border-cyan-200/50 bg-cyan-400/10 backdrop-blur-md" />
+              <svg
+                viewBox="0 0 64 64"
+                className="relative h-10 w-10 text-cyan-200 drop-shadow-[0_0_16px_rgba(34,211,238,0.85)]"
+                fill="none"
+              >
+                <path
+                  d="M12 32C20 18 38 16 52 32C38 48 20 46 12 32Z"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                />
+                <path
+                  d="M12 32L4 22V42L12 32Z"
+                  fill="currentColor"
+                  opacity="0.85"
+                />
+                <circle cx="40" cy="30" r="3" fill="#ffd60a" />
+              </svg>
+            </div>
+
+            <div className="text-[11px] font-extrabold tracking-[0.38em] text-cyan-300/85 uppercase">
+              Хроники океана
+            </div>
+            <h1 className="animate-splash-title mt-2 bg-gradient-to-r from-white via-cyan-100 to-teal-300 bg-clip-text text-3xl font-black text-transparent sm:text-6xl">
+              КОРАЛЛОВЫЙ ДРИФТ
+            </h1>
+            <div className="mt-4 h-0.5 w-36 overflow-hidden rounded-full bg-white/15">
+              <div className="h-full w-full animate-pulse bg-gradient-to-r from-cyan-400 via-teal-200 to-amber-300" />
+            </div>
+            <div className="mt-4 text-[11px] font-semibold tracking-widest text-white/45 uppercase">
+              Погружение в 3D-аквариум...
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================ */}
       {/* MOBILE-OPTIMIZED EDITORIAL AQUARIUM MAIN MENU                    */}
       {/* ================================================================ */}
       {!hud.started && (
-        <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 sm:p-5 lg:p-7">
+        <div
+          onTouchStart={handleTitleTouchStart}
+          onTouchEnd={handleTitleTouchEnd}
+          className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 sm:p-5 lg:p-7"
+        >
           {/* Beveled Aquarium Glass Perimeter & Specular Reflection */}
           <div
             className="pointer-events-none absolute inset-1.5 rounded-[1.5rem] border border-cyan-100/25 shadow-[inset_0_0_70px_rgba(34,211,238,0.22),inset_0_1px_0_rgba(255,255,255,0.45)] sm:inset-3 sm:rounded-[2rem]"
@@ -287,13 +386,54 @@ export default function UnderwaterGame() {
                   onClick={() => engineRef.current?.toggleTimeMode()}
                   className="cursor-pointer rounded-full border border-white/20 bg-slate-950/50 px-3 py-1.5 text-[11px] font-bold text-white/90 backdrop-blur-md transition hover:bg-white/15 sm:px-4 sm:py-2 sm:text-xs"
                 >
-                  {hud.timeMode === "day" ? "День" : "Ночь"}
+                  {hud.dayPhaseLabel}
                 </button>
               </div>
             </div>
 
             {/* Smart PWA Install Banner (Android Chrome native prompt + iOS Safari guide) */}
             <PwaInstallPrompt />
+          </div>
+
+          {/* BIG, UNMISTAKABLE LEFT / RIGHT ARROWS FOR SWITCHING FISH (Mobile + Desktop!) */}
+          <div className="pointer-events-none absolute top-[34%] right-3 left-3 z-20 flex -translate-y-1/2 items-center justify-between lg:top-1/2 lg:right-8 lg:left-[350px]">
+            <button
+              type="button"
+              aria-label="Предыдущая рыбка"
+              onClick={() => handleCycleSkin(-1)}
+              className="pointer-events-auto flex h-14 w-14 cursor-pointer items-center justify-center rounded-full border border-cyan-200/40 bg-slate-950/55 text-white shadow-[0_8px_28px_rgba(0,0,0,0.45)] backdrop-blur-md transition hover:scale-105 hover:border-cyan-300 hover:bg-cyan-400/25 active:scale-90 sm:h-16 sm:w-16"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-7 w-7 sm:h-8 sm:w-8"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              aria-label="Следующая рыбка"
+              onClick={() => handleCycleSkin(1)}
+              className="pointer-events-auto flex h-14 w-14 cursor-pointer items-center justify-center rounded-full border border-cyan-200/40 bg-slate-950/55 text-white shadow-[0_8px_28px_rgba(0,0,0,0.45)] backdrop-blur-md transition hover:scale-105 hover:border-cyan-300 hover:bg-cyan-400/25 active:scale-90 sm:h-16 sm:w-16"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-7 w-7 sm:h-8 sm:w-8"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M9 18l6-6-6-6" />
+              </svg>
+            </button>
           </div>
 
           {/* DESKTOP MIDDLE: Left compact dossier so the Hero 3D Fish sits dead-center! */}
@@ -363,10 +503,35 @@ export default function UnderwaterGame() {
             </div>
           </div>
 
-          {/* MOBILE & TABLET BOTTOM SHEET (keeps upper-middle 45% wide open for centered 3D fish!) */}
+          {/* MOBILE & TABLET BOTTOM SHEET (clear species dots + arrows + compact card!) */}
           <div className="pointer-events-auto relative z-10 flex flex-col gap-2 px-1 pb-1 lg:hidden">
+            {/* Species Pagination Dots + Counter right below the centered 3D fish */}
+            <div className="flex items-center justify-center gap-2">
+              <span className="rounded-full border border-white/15 bg-slate-950/60 px-2.5 py-0.5 font-mono text-[10px] font-extrabold text-cyan-200 backdrop-blur-md">
+                {currentSkinIndex + 1} / {PLAYER_SKINS.length}
+              </span>
+              <div className="flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/55 px-3 py-1.5 backdrop-blur-md">
+                {PLAYER_SKINS.map((s) => {
+                  const active = hud.skin === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      aria-label={s.name}
+                      onClick={() => handleSelectSkin(s.id)}
+                      className={`h-2.5 cursor-pointer rounded-full transition-all ${
+                        active
+                          ? "w-6 bg-cyan-300 shadow-[0_0_10px_rgba(103,232,249,0.8)]"
+                          : "w-2.5 bg-white/30"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Compact Mobile Fish Info + CTA */}
-            <div className="rounded-2xl border border-white/15 bg-slate-950/65 p-3.5 shadow-2xl backdrop-blur-xl">
+            <div className="rounded-2xl border border-white/15 bg-slate-950/68 p-3.5 shadow-2xl backdrop-blur-xl">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-[10px] font-extrabold tracking-widest text-cyan-300 uppercase">
@@ -417,38 +582,11 @@ export default function UnderwaterGame() {
                 Начать путешествие
               </button>
             </div>
-
-            {/* Mobile Horizontal Swipeable Fish Selector */}
-            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-              {PLAYER_SKINS.map((s) => {
-                const active = hud.skin === s.id;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => handleSelectSkin(s.id)}
-                    className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-left backdrop-blur-md transition ${
-                      active
-                        ? "border-cyan-300 bg-slate-950/85 shadow-[0_0_16px_rgba(34,211,238,0.3)]"
-                        : "border-white/15 bg-slate-950/50"
-                    }`}
-                  >
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-full border border-white/40"
-                      style={{ backgroundColor: s.primary }}
-                    />
-                    <span className="text-xs font-extrabold whitespace-nowrap text-white">
-                      {s.name}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
           </div>
 
-          {/* DESKTOP BOTTOM RAIL (all 7 species visible in one clean row) */}
+          {/* DESKTOP BOTTOM RAIL (all 8 species cleanly arranged) */}
           <div className="pointer-events-auto relative z-10 hidden px-2 pb-1 lg:block">
-            <div className="grid grid-cols-7 gap-1.5">
+            <div className="grid grid-cols-8 gap-1.5">
               {PLAYER_SKINS.map((s) => {
                 const active = hud.skin === s.id;
                 return (
@@ -512,7 +650,7 @@ export default function UnderwaterGame() {
               onClick={() => engineRef.current?.dismissIntroStory()}
               className="mt-6 cursor-pointer rounded-2xl bg-white px-8 py-3 text-sm font-black text-slate-950 shadow-lg transition hover:bg-cyan-100"
             >
-              Выплыть в океан (Пробел)
+              Выплыть в океан <span className="hidden lg:inline">(Пробел)</span>
             </button>
           </div>
         </div>
@@ -600,7 +738,7 @@ export default function UnderwaterGame() {
                     onClick={() => engineRef.current?.acceptFlockInvites()}
                     className="cursor-pointer rounded-lg bg-cyan-400 px-2.5 py-1 text-[11px] font-black text-slate-950 hover:brightness-110"
                   >
-                    Принять [G]
+                    Принять <span className="hidden lg:inline">[G]</span>
                   </button>
                 </div>
               )}
@@ -658,7 +796,7 @@ export default function UnderwaterGame() {
                       : "border-white/15 bg-slate-950/60 text-emerald-200 hover:bg-emerald-500/20"
                   }`}
                 >
-                  Строить [B]
+                  Строить <span className="hidden lg:inline">[B]</span>
                 </button>
               ) : (
                 <button
@@ -666,7 +804,7 @@ export default function UnderwaterGame() {
                   onClick={() => engineRef.current?.exitRace()}
                   className="cursor-pointer rounded-xl border border-rose-300/40 bg-rose-500/85 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-rose-500"
                 >
-                  Выйти из гонки
+                  Выйти
                 </button>
               )}
 
@@ -675,7 +813,7 @@ export default function UnderwaterGame() {
                 onClick={() => engineRef.current?.triggerSonarCall()}
                 className="cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-cyan-200 backdrop-blur-md transition hover:bg-cyan-500/20"
               >
-                Сонар [F]
+                Сонар <span className="hidden lg:inline">[F]</span>
               </button>
 
               {hud.flockCount > 0 && !isRacing && (
@@ -685,16 +823,17 @@ export default function UnderwaterGame() {
                   title="Отпустить стаю и плыть соло (X)"
                   className="hidden cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/80 backdrop-blur-md hover:bg-white/15 md:inline-block"
                 >
-                  Стая: {hud.flockCount} (Соло [X])
+                  Стая: {hud.flockCount} <span className="hidden lg:inline">(Соло [X])</span>
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => engineRef.current?.toggleTimeMode()}
-                className="cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/85 backdrop-blur-md hover:bg-white/15"
+                title="Время суток меняется само — нажми чтобы переключить"
+                className="hidden cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/85 backdrop-blur-md hover:bg-white/15 sm:inline-block"
               >
-                {hud.timeMode === "day" ? "День" : "Ночь"}
+                {hud.dayPhaseLabel}
               </button>
 
               <button
@@ -797,27 +936,28 @@ export default function UnderwaterGame() {
                 <button
                   type="button"
                   onClick={() => engineRef.current?.struggleHookEscape()}
-                  className="mt-4 w-full cursor-pointer rounded-2xl bg-gradient-to-r from-rose-500 to-amber-400 py-3 text-sm font-black text-slate-950 shadow-lg active:scale-95"
+                  className="mt-4 w-full cursor-pointer rounded-2xl bg-gradient-to-r from-rose-500 to-amber-400 py-3.5 text-sm font-black text-slate-950 shadow-lg active:scale-95"
                 >
-                  ВЫРВАТЬСЯ! (Пробел)
+                  ВЫРВАТЬСЯ! <span className="hidden lg:inline">(Пробел)</span>
                 </button>
               </div>
             </div>
           )}
 
-          {/* REGIONAL NPC INTERACTION PROMPT */}
+          {/* REGIONAL NPC INTERACTION PROMPT (clears mobile joystick & right thumb buttons!) */}
           {hud.nearbyNpc &&
             !hud.paused &&
             !hud.activeNpc &&
             !hud.hookCapture.active &&
             !isRacing && (
-              <div className="pointer-events-auto absolute bottom-24 left-1/2 z-20 -translate-x-1/2">
+              <div className="pointer-events-auto absolute bottom-44 left-1/2 z-20 -translate-x-1/2 lg:bottom-24">
                 <button
                   type="button"
                   onClick={() => engineRef.current?.openNearbyNpc()}
-                  className="cursor-pointer rounded-2xl border border-white/30 bg-slate-950/85 px-6 py-2.5 text-sm font-black text-white shadow-2xl backdrop-blur-md transition hover:scale-105 hover:border-cyan-300"
+                  className="cursor-pointer rounded-2xl border border-white/30 bg-slate-950/85 px-5 py-2.5 text-xs font-black whitespace-nowrap text-white shadow-2xl backdrop-blur-md transition hover:scale-105 hover:border-cyan-300 sm:px-6 sm:text-sm"
                 >
-                  Поговорить: {hud.nearbyNpc.name} [T]
+                  Поговорить: {hud.nearbyNpc.name}{" "}
+                  <span className="hidden lg:inline">[T]</span>
                 </button>
               </div>
             )}
@@ -991,19 +1131,26 @@ export default function UnderwaterGame() {
               />
             )}
 
-          {/* BOTTOM CENTER: BUILDER BAR + CLEAN SPEED / BOOST METER */}
-          {!hud.paused && !hud.activeNpc && !hud.hookCapture.active && (
-            <div className="pointer-events-none absolute right-32 bottom-3 left-32 z-10 flex flex-col items-center gap-2 sm:right-44 sm:left-4">
-              {builderOpen && !isRacing && (
+          {/* REEF BUILDER BAR (full clean width on mobile & desktop!) */}
+          {builderOpen &&
+            !isRacing &&
+            !hud.paused &&
+            !hud.activeNpc &&
+            !hud.hookCapture.active && (
+              <div className="pointer-events-none fixed right-3 bottom-4 left-3 z-20 flex justify-center lg:bottom-20">
                 <ReefBuilderBar
                   currency={hud.currency}
                   builtCount={hud.buildings.length}
                   onBuild={handlePlaceBuilding}
                   onClose={() => setBuilderOpen(false)}
                 />
-              )}
+              </div>
+            )}
 
-              <div className="hidden w-full max-w-xs items-center gap-3 rounded-2xl border border-white/15 bg-slate-950/60 px-4 py-2 backdrop-blur-md lg:flex">
+          {/* BOTTOM CENTER: DESKTOP SPEED / BOOST METER */}
+          {!hud.paused && !hud.activeNpc && !hud.hookCapture.active && (
+            <div className="pointer-events-none absolute right-44 bottom-3 left-4 z-10 hidden flex-col items-center gap-2 lg:flex">
+              <div className="flex w-full max-w-xs items-center gap-3 rounded-2xl border border-white/15 bg-slate-950/60 px-4 py-2 backdrop-blur-md">
                 <span className="text-[10px] font-extrabold tracking-widest text-cyan-300 uppercase">
                   Рывок
                 </span>

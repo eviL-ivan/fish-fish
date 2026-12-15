@@ -46,35 +46,35 @@ const RIVAL_ROSTER: {
   {
     id: "rival-lightning",
     name: "Молния",
-    skinIndex: 2, // Blue Tang
+    skinIndex: 3, // Blue Tang
     baseSpeed: 22.8,
     color: "#38bdf8",
   },
   {
     id: "rival-spark",
     name: "Искра",
-    skinIndex: 3, // Mandarin
+    skinIndex: 4, // Mandarin
     baseSpeed: 21.6,
     color: "#ff9f1c",
   },
   {
     id: "rival-phantom",
     name: "Призрак",
-    skinIndex: 5, // Moorish Idol
+    skinIndex: 6, // Moorish Idol
     baseSpeed: 23.8,
     color: "#facc15",
   },
   {
     id: "rival-comet",
     name: "Комета",
-    skinIndex: 4, // Emperor Angel
+    skinIndex: 5, // Emperor Angel
     baseSpeed: 20.8,
     color: "#818cf8",
   },
   {
     id: "rival-flash",
     name: "Вспышка",
-    skinIndex: 6, // Neon Betta
+    skinIndex: 7, // Neon Betta
     baseSpeed: 22.2,
     color: "#ff3cac",
   },

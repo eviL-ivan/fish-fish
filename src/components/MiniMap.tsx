@@ -44,34 +44,48 @@ export default function MiniMap({ data, currentRegion }: MiniMapProps) {
       ctx.stroke();
     }
 
-    // 7 Ocean Regions rendered as organic asymmetric nautical contours (not identical circles!)
+    // 7 Ocean Regions rendered as genuinely distinct asymmetric archipelago shapes!
+    const stretchByRegion: Record<string, [number, number, number]> = {
+      lagoon: [1.18, 0.85, -0.3],
+      shipwreck_bay: [1.3, 0.78, 0.45],
+      colosseum_ruins: [0.95, 1.15, -0.5],
+      abyssal_trench: [1.65, 0.56, 0.08], // Long wide deep horizontal gorge!
+      ancient_temple: [0.85, 1.25, 0.6],
+      kelp_forest: [1.28, 0.92, -0.65],
+      geyser_valley: [1.12, 0.88, 0.75],
+    };
+
     OCEAN_REGIONS.forEach((reg, idx) => {
       const rx = half + reg.x * scale;
       const rz = half + reg.z * scale;
       const baseR = reg.radius * scale;
-      const seed = idx * 1.9 + 0.7;
-      const steps = 20;
+      const [sx, sy, rot] = stretchByRegion[reg.id] ?? [1, 1, 0];
+      const cosR = Math.cos(rot);
+      const sinR = Math.sin(rot);
+      const seed = idx * 2.3 + 0.5;
+      const steps = 24;
 
       ctx.beginPath();
       for (let i = 0; i <= steps; i++) {
         const a = (i / steps) * Math.PI * 2;
         const wobble =
           1 +
-          0.16 * Math.sin(a * 2 + seed) +
-          0.1 * Math.cos(a * 3 - seed * 1.4) +
-          0.06 * Math.sin(a * 5 + seed * 0.8);
-        const r = baseR * wobble;
-        const px = rx + Math.cos(a) * r;
-        const pz = rz + Math.sin(a) * r;
+          0.18 * Math.sin(a * 2 + seed) +
+          0.11 * Math.cos(a * 3 - seed * 1.3) +
+          0.06 * Math.sin(a * 5 + seed);
+        const lx = Math.cos(a) * baseR * sx * wobble;
+        const lz = Math.sin(a) * baseR * sy * wobble;
+        const px = rx + lx * cosR - lz * sinR;
+        const pz = rz + lx * sinR + lz * cosR;
         if (i === 0) ctx.moveTo(px, pz);
         else ctx.lineTo(px, pz);
       }
       ctx.closePath();
 
-      ctx.fillStyle = reg.color + "1e";
+      ctx.fillStyle = reg.color + "22";
       ctx.fill();
-      ctx.strokeStyle = reg.color + "55";
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = reg.color + "60";
+      ctx.lineWidth = 1.1;
       ctx.stroke();
     });
 

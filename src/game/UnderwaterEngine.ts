@@ -59,10 +59,12 @@ interface SonarWave {
 const NIGHT_FOG_COLOR = new THREE.Color("#030e22");
 const ABYSS_FOG_COLOR = new THREE.Color("#020816");
 const DAY_SKY_LIGHT = new THREE.Color("#88f5ff");
+const SUNSET_SKY_LIGHT = new THREE.Color("#ffb578");
 const NIGHT_SKY_LIGHT = new THREE.Color("#1d4ed8");
 const DAY_GROUND_LIGHT = new THREE.Color("#c8a878");
 const NIGHT_GROUND_LIGHT = new THREE.Color("#0c1f3a");
 const DAY_SUN_COLOR = new THREE.Color("#fff6d6");
+const SUNSET_SUN_COLOR = new THREE.Color("#ff8e53");
 const NIGHT_SUN_COLOR = new THREE.Color("#5ec4ff");
 
 export class UnderwaterEngine {
@@ -140,9 +142,12 @@ export class UnderwaterEngine {
   private bubbleSpawnAcc = 0;
   private sonarWave: SonarWave;
 
-  // Atmosphere & Flow
+  // Automatic living Day -> Sunset -> Night -> Dawn cycle!
   private timeMode: TimeMode = "day";
+  private dayClock = 0.14; // 0..1 continuous cycle (0.05..0.45 day, 0.45..0.58 sunset, 0.58..0.92 night, 0.92..1.05 dawn)
   private nightMix = 0;
+  private sunsetMix = 0;
+  private dayPhaseLabel = "День";
   private started = false;
   private showIntroStory = false;
   private paused = false;
@@ -706,14 +711,17 @@ export class UnderwaterEngine {
   }
 
   public toggleTimeMode(): void {
-    this.timeMode = this.timeMode === "day" ? "night" : "day";
+    // Smoothly advance natural clock to Day or Night while keeping automatic cycle alive!
+    const wantNight = this.nightMix < 0.5;
+    this.dayClock = wantNight ? 0.72 : 0.18;
+    this.timeMode = wantNight ? "night" : "day";
     this.audio.resume();
-    this.audio.playBubble(this.timeMode === "night" ? 0.75 : 1.25);
+    this.audio.playBubble(wantNight ? 0.75 : 1.25);
     this.showToast(
-      this.timeMode === "night"
-        ? "Наступила биолюминесцентная ночь"
-        : "Солнечный день над океаном",
-      2.6
+      wantNight
+        ? "Переход к биолюминесцентной ночи"
+        : "Переход к солнечному дню",
+      2.4
     );
     this.emitHud();
   }
@@ -853,12 +861,40 @@ export class UnderwaterEngine {
     this.targetRegionFog.set(this.currentRegion.fogHex);
     this.currentDayFog.lerp(this.targetRegionFog, Math.min(1, dt * 1.4));
 
-    const targetNight = this.timeMode === "night" ? 1 : 0;
+    // Automatic continuous Day -> Golden Sunset -> Bioluminescent Night -> Dawn cycle (~150s per full cycle)
+    this.dayClock = (this.dayClock + dt / 150) % 1;
+    // Sinusoidal daylight wave: 0 = bright noon, 1 = deep midnight
+    const targetNight = THREE.MathUtils.clamp(
+      0.5 - 0.5 * Math.cos((this.dayClock - 0.22) * Math.PI * 2),
+      0,
+      1
+    );
+    const targetSunset = Math.pow(
+      Math.max(0, 1 - Math.abs(targetNight - 0.5) * 2.5),
+      1.6
+    );
+
     this.nightMix = THREE.MathUtils.lerp(
       this.nightMix,
       targetNight,
-      Math.min(1, dt * 2.2)
+      Math.min(1, dt * 2.4)
     );
+    this.sunsetMix = THREE.MathUtils.lerp(
+      this.sunsetMix,
+      targetSunset,
+      Math.min(1, dt * 2.4)
+    );
+    this.timeMode = this.nightMix > 0.55 ? "night" : "day";
+
+    if (this.dayClock >= 0.44 && this.dayClock < 0.56) {
+      this.dayPhaseLabel = "Закат";
+    } else if (this.dayClock >= 0.56 && this.dayClock < 0.88) {
+      this.dayPhaseLabel = "Ночь";
+    } else if (this.dayClock >= 0.88 || this.dayClock < 0.04) {
+      this.dayPhaseLabel = "Рассвет";
+    } else {
+      this.dayPhaseLabel = "День";
+    }
 
     // Dynamic Abyssal Depth Darkening as you dive below y = -15 into the deep trenches!
     const depthDarkness = THREE.MathUtils.clamp(
@@ -875,7 +911,6 @@ export class UnderwaterEngine {
 
     this.fog.color.copy(bgColor);
 
-    // Crystal clear above water, wide clear visibility in shallow reef, atmospheric deep abyss!
     const targetFogDensity = camAbove
       ? 0.00055
       : THREE.MathUtils.lerp(0.0045, 0.0068, this.nightMix) +
@@ -888,6 +923,7 @@ export class UnderwaterEngine {
 
     this.hemiLight.color
       .copy(DAY_SKY_LIGHT)
+      .lerp(SUNSET_SKY_LIGHT, this.sunsetMix * 0.75)
       .lerp(NIGHT_SKY_LIGHT, this.nightMix);
     this.hemiLight.groundColor
       .copy(DAY_GROUND_LIGHT)
@@ -898,15 +934,24 @@ export class UnderwaterEngine {
 
     this.sunLight.color
       .copy(DAY_SUN_COLOR)
+      .lerp(SUNSET_SUN_COLOR, this.sunsetMix * 0.85)
       .lerp(NIGHT_SUN_COLOR, this.nightMix);
     this.sunLight.intensity =
       THREE.MathUtils.lerp(1.95, 0.58, this.nightMix) *
       (1 - depthDarkness * 0.75);
 
+    // Move directional sun slowly across the sky as time passes!
+    const sunAngle = (this.dayClock - 0.22) * Math.PI * 2;
+    this.sunLight.position.set(
+      Math.sin(sunAngle) * 140,
+      Math.max(45, Math.cos(sunAngle) * 165),
+      65
+    );
+
     // Player bioluminescent lantern grows brighter in deep dark trenches & with Glow stat/Aura upgrade!
     const auraBonus =
       (this.progression.upgrades.aura - 1) * 0.55 +
-      (skin.stats.glow - 2) * 0.45;
+      (skin.stats.glow - 2) * 0.5;
     this.playerLight.intensity =
       THREE.MathUtils.lerp(0.75, 2.4, Math.max(this.nightMix, depthDarkness)) +
       Math.max(0, auraBonus);
@@ -1406,6 +1451,7 @@ export class UnderwaterEngine {
       speed: Math.round(Math.max(0, this.speed) * 1.4),
       ringsPassed: this.ringsPassed,
       timeMode: this.timeMode,
+      dayPhaseLabel: this.dayPhaseLabel,
       cameraMode: this.cameraMode,
       muted: this.audio.isMuted(),
       skin: this.playerSkin,

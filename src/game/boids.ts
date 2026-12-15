@@ -34,13 +34,13 @@ export class FishSchoolManager {
   constructor(scene: THREE.Scene, count = 132) {
     // Regional species habitat clusters across the giant 10x ocean!
     const regionAnchors: [number, number][] = [
-      [-24, 18], // Lagoon
-      [255, -218], // Shipwreck Bay
-      [-395, -42], // Citadel
-      [-230, 305], // Kelp Forest (Catfish!)
-      [385, 110], // Colosseum
-      [122, 368], // Geyser Valley
-      [-145, -355], // Abyssal Trench (Neon fish!)
+      [-108, 44], // Lagoon
+      [162, -38], // Shipwreck Bay
+      [-385, -180], // Citadel
+      [-288, 235], // Kelp Forest (Catfish!)
+      [355, -202], // Colosseum
+      [278, 288], // Geyser Valley
+      [-40, -385], // Abyssal Trench (Anglers & Neon!)
     ];
 
     for (let i = 0; i < count; i++) {

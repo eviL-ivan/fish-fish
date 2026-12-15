@@ -77,3 +77,41 @@ body {
   animation: bubbleRise var(--dur, 7s) ease-in infinite;
   animation-delay: var(--delay, 0s);
 }
+
+@keyframes splashGlow {
+  0% {
+    opacity: 0;
+    transform: scale(0.88) translateY(14px);
+    letter-spacing: 0.35em;
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    letter-spacing: 0.14em;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.02) translateY(0);
+    letter-spacing: 0.16em;
+  }
+}
+
+@keyframes shimmerBeam {
+  0%,
+  100% {
+    opacity: 0.28;
+    transform: skewX(-16deg) translateX(-8%);
+  }
+  50% {
+    opacity: 0.58;
+    transform: skewX(-16deg) translateX(8%);
+  }
+}
+
+.animate-splash-title {
+  animation: splashGlow 1.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-shimmer-beam {
+  animation: shimmerBeam 4s ease-in-out infinite;
+}

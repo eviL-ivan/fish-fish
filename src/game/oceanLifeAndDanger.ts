@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { RareCrabInfo, SecretSpotInfo } from "./types";
+import { animateFishRig, createFishRig, FishRig } from "./fishMesh";
+import { PLAYER_SKINS, RareCrabInfo, SecretSpotInfo } from "./types";
 import { getTerrainHeight, WATER_SURFACE_Y } from "./worldBuilder";
 
 interface FishingBoatEntity {
@@ -56,6 +57,16 @@ interface DistantSchoolGroup {
   count: number;
 }
 
+interface WildAnglerEntity {
+  rig: FishRig;
+  center: THREE.Vector3;
+  orbitRadius: number;
+  orbitSpeed: number;
+  angle: number;
+  baseY: number;
+  phase: number;
+}
+
 export interface OceanDangerAndLifeEvents {
   caughtByBoat: { boatName: string; hookPos: THREE.Vector3 } | null;
   crabFound: RareCrabInfo | null;
@@ -79,6 +90,7 @@ export class OceanLifeAndDangerManager {
   private crabs: CrabEntity[] = [];
   private currents: CurrentStream[] = [];
   private secrets: SecretEntity[] = [];
+  private wildAnglers: WildAnglerEntity[] = [];
   private distantFishMesh: THREE.InstancedMesh;
   private distantSchools: DistantSchoolGroup[] = [];
   private distantOffsets: THREE.Vector3[] = [];
@@ -95,7 +107,37 @@ export class OceanLifeAndDangerManager {
     this.buildRareCrabs(scene, foundCrabIds);
     this.buildJetstreamCurrents(scene);
     this.buildSecrets(scene, foundSecretIds);
+    this.buildWildAnglers(scene);
     this.distantFishMesh = this.buildDistantFishSchools(scene, rand);
+  }
+
+  private buildWildAnglers(scene: THREE.Scene): void {
+    const anglerSkin = PLAYER_SKINS.find((s) => s.id === "angler")!;
+    const patrolSpecs = [
+      { cx: -40, cz: -395, r: 46, yOff: 12, speed: 0.16, scale: 2.15 },
+      { cx: -105, cz: -390, r: 36, yOff: 15, speed: -0.19, scale: 1.9 },
+      { cx: 28, cz: -392, r: 38, yOff: 10, speed: 0.15, scale: 2.35 },
+      { cx: -360, cz: 35, r: 40, yOff: 12, speed: 0.17, scale: 2.0 },
+      { cx: -385, cz: -175, r: 44, yOff: 9, speed: -0.13, scale: 1.8 },
+    ];
+
+    patrolSpecs.forEach((sp, i) => {
+      const rig = createFishRig(anglerSkin, { scale: sp.scale });
+      const ground = getTerrainHeight(sp.cx, sp.cz);
+      const y = ground + sp.yOff;
+      rig.root.position.set(sp.cx, y, sp.cz);
+      scene.add(rig.root);
+
+      this.wildAnglers.push({
+        rig,
+        center: new THREE.Vector3(sp.cx, y, sp.cz),
+        orbitRadius: sp.r,
+        orbitSpeed: sp.speed,
+        angle: i * 1.4,
+        baseY: y,
+        phase: i * 1.7,
+      });
+    });
   }
 
   private buildFishingBoats(scene: THREE.Scene): void {
@@ -307,8 +349,8 @@ export class OceanLifeAndDangerManager {
         color: "#10b981",
         reward: 6,
         zone: "Гигантский Лес Водорослей",
-        x: -232,
-        z: 318,
+        x: -292,
+        z: 248,
       },
       {
         id: "crab_kelp",
@@ -317,8 +359,8 @@ export class OceanLifeAndDangerManager {
         color: "#34d399",
         reward: 6,
         zone: "Гигантский Лес Водорослей",
-        x: -192,
-        z: 268,
+        x: -245,
+        z: 198,
       },
       {
         id: "crab_pirate",
@@ -327,8 +369,8 @@ export class OceanLifeAndDangerManager {
         color: "#fbbf24",
         reward: 10,
         zone: "Бухта Затонувших Кораблей",
-        x: 256,
-        z: -215,
+        x: 158,
+        z: -34,
       },
       {
         id: "crab_sapphire",
@@ -337,8 +379,8 @@ export class OceanLifeAndDangerManager {
         color: "#38bdf8",
         reward: 10,
         zone: "Цитадель Посейдона",
-        x: -402,
-        z: -36,
+        x: -388,
+        z: -178,
       },
       {
         id: "crab_marble",
@@ -347,8 +389,8 @@ export class OceanLifeAndDangerManager {
         color: "#fb7185",
         reward: 7,
         zone: "Руины Затонувшего Города",
-        x: 388,
-        z: 108,
+        x: 358,
+        z: -202,
       },
       {
         id: "crab_lava",
@@ -357,8 +399,8 @@ export class OceanLifeAndDangerManager {
         color: "#f43f5e",
         reward: 10,
         zone: "Долина Термальных Гейзеров",
-        x: 132,
-        z: 368,
+        x: 292,
+        z: 288,
       },
       {
         id: "crab_abyss_crystal",
@@ -367,8 +409,8 @@ export class OceanLifeAndDangerManager {
         color: "#c084fc",
         reward: 16,
         zone: "Бездонная Расщелина",
-        x: -142,
-        z: -365,
+        x: -38,
+        z: -395,
       },
       {
         id: "crab_abyss_king",
@@ -377,8 +419,8 @@ export class OceanLifeAndDangerManager {
         color: "#00f5d4",
         reward: 18,
         zone: "Бездонная Расщелина",
-        x: -325,
-        z: 138,
+        x: -358,
+        z: 42,
       },
     ];
 
@@ -483,43 +525,43 @@ export class OceanLifeAndDangerManager {
   }
 
   private buildJetstreamCurrents(scene: THREE.Scene): void {
-    // 4 sweeping asymmetric underwater jetstream highways connecting the scattered regions!
+    // 4 sweeping natural currents connecting the non-star archipelago!
     const defs: { name: string; pts: [number, number, number][] }[] = [
       {
-        name: "Северо-Восточный поток к Галеону",
+        name: "Восточный поток через Галеон",
         pts: [
-          [22, 18, -12],
-          [105, 22, -88],
-          [182, 20, -162],
-          [242, 16, -210],
+          [-55, 18, 22],
+          [55, 22, -12],
+          [165, 20, -45],
+          [275, 18, -135],
+          [348, 16, -198],
         ],
       },
       {
-        name: "Западный поток к Храму",
+        name: "Западный поток к Цитадели",
         pts: [
-          [-75, 18, 6],
-          [-185, 22, -14],
-          [-295, 20, -32],
-          [-385, 14, -42],
+          [-155, 18, 12],
+          [-235, 22, -58],
+          [-315, 20, -125],
+          [-378, 14, -175],
         ],
       },
       {
         name: "Северный поток к Расщелине",
         pts: [
-          [-38, 20, -45],
-          [-75, 18, -148],
-          [-112, 8, -252],
-          [-142, -16, -345],
+          [-95, 20, -25],
+          [-78, 18, -148],
+          [-55, 8, -268],
+          [-42, -16, -372],
         ],
       },
       {
-        name: "Южное Большое течение",
+        name: "Южный океанский дрифт",
         pts: [
-          [-215, 16, 285],
-          [-65, 20, 355],
-          [115, 22, 365],
-          [275, 18, 255],
-          [372, 16, 128],
+          [-270, 16, 228],
+          [-85, 20, 295],
+          [115, 22, 315],
+          [268, 16, 285],
         ],
       },
     ];
@@ -608,8 +650,8 @@ export class OceanLifeAndDangerManager {
         lore: "Спрятанная кристаллическая каверна на самом дне расщелины на глубине более 100 м.",
         zone: "Бездонная Расщелина",
         reward: 15,
-        x: -145,
-        z: -362,
+        x: -36,
+        z: -392,
         yOffset: 2.5,
       },
       {
@@ -618,8 +660,8 @@ export class OceanLifeAndDangerManager {
         lore: "Потайная ниша под кормой затонувшего пиратского галеона с мешочком жемчуга.",
         zone: "Бухта Затонувших Кораблей",
         reward: 10,
-        x: 274,
-        z: -235,
+        x: 174,
+        z: -48,
         yOffset: 2.2,
       },
       {
@@ -628,8 +670,8 @@ export class OceanLifeAndDangerManager {
         lore: "Забытая ниша за колоннами Цитадели Посейдона.",
         zone: "Цитадель Посейдона",
         reward: 10,
-        x: -425,
-        z: -52,
+        x: -408,
+        z: -192,
         yOffset: 2.5,
       },
       {
@@ -638,8 +680,8 @@ export class OceanLifeAndDangerManager {
         lore: "Уютное убежище в самой гуще гигантских водорослей.",
         zone: "Гигантский Лес Водорослей",
         reward: 9,
-        x: -260,
-        z: 332,
+        x: -318,
+        z: 262,
         yOffset: 2.4,
       },
       {
@@ -648,8 +690,8 @@ export class OceanLifeAndDangerManager {
         lore: "Секретный тайник под обрушенной аркой Затонувшего Амфитеатра.",
         zone: "Руины Затонувшего Города",
         reward: 11,
-        x: 408,
-        z: 122,
+        x: 378,
+        z: -218,
         yOffset: 2.8,
       },
     ];
@@ -944,7 +986,24 @@ export class OceanLifeAndDangerManager {
       }
     }
 
-    // 5. Animate 520+ Clearly Visible Distant Fish Schools!
+    // 5. Patrol Wild Deep-Sea Anglerfish in the dark Abyssal Trenches!
+    for (const a of this.wildAnglers) {
+      a.angle += dt * a.orbitSpeed;
+      const ax = a.center.x + Math.cos(a.angle) * a.orbitRadius;
+      const az = a.center.z + Math.sin(a.angle) * a.orbitRadius;
+      const ay =
+        Math.max(getTerrainHeight(ax, az) + 4, a.baseY) +
+        Math.sin(time * 0.7 + a.phase) * 2.5;
+      a.rig.root.position.set(ax, ay, az);
+      const dir = Math.sign(a.orbitSpeed);
+      a.rig.root.rotation.y = Math.atan2(
+        -Math.sin(a.angle) * dir,
+        Math.cos(a.angle) * dir
+      );
+      animateFishRig(a.rig, dt, 0.52);
+    }
+
+    // 6. Animate 520+ Clearly Visible Distant Fish Schools!
     for (const sch of this.distantSchools) {
       sch.angle += dt * sch.orbitSpeed;
       const cx = sch.center.x + Math.cos(sch.angle) * sch.orbitRadius;

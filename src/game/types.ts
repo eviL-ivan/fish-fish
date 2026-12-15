@@ -1,13 +1,14 @@
 export type FishSkinId =
   | "clownfish"
   | "catfish"
+  | "angler"
   | "bluetang"
   | "mandarin"
   | "emperor"
   | "idol"
   | "neon";
 
-export type FishBodyShape = "fusiform" | "disc" | "veil" | "catfish";
+export type FishBodyShape = "fusiform" | "disc" | "veil" | "catfish" | "angler";
 
 export type TimeMode = "day" | "night";
 export type CameraMode = "third" | "first";
@@ -34,6 +35,7 @@ export interface FishSkinConfig {
   pattern:
     | "clown"
     | "catfish"
+    | "angler"
     | "tang"
     | "mandarin"
     | "emperor"
@@ -66,7 +68,7 @@ export const PLAYER_SKINS: FishSkinConfig[] = [
     swatch: ["#ff6b2b", "#fff7ed", "#1e1b18"],
     startRegionId: "lagoon",
     startRegionName: "Коралловая Лагуна",
-    startPos: [-24, 12, 26],
+    startPos: [-105, 12, 52],
     stats: { speed: 3, stamina: 3, sonar: 3, glow: 2 },
     storyTitle: "После великого шторма",
     storyText:
@@ -88,12 +90,34 @@ export const PLAYER_SKINS: FishSkinConfig[] = [
     swatch: ["#4a5d4e", "#8fa68e", "#d4a373"],
     startRegionId: "kelp_forest",
     startRegionName: "Гигантский Лес Водорослей",
-    startPos: [-225, 8, 298],
+    startPos: [-285, 8, 228],
     stats: { speed: 2, stamina: 5, sonar: 5, glow: 2 },
     storyTitle: "Шёпот древнего ила",
     storyText:
       "Ты вырос среди гигантских зарослей ламинарии. Твои длинные чуткие усы чувствуют затонувшие сундуки, редких крабов и подземные течения за сотню метров. Сегодня ты впервые покидаешь родную рощу.",
     conditionNote: "Старт в Лесу Водорослей • +40% дальность сонара и запас сил",
+  },
+  {
+    id: "angler",
+    name: "Глубинный Удильщик",
+    title: "Фонарь Бездны",
+    subtitle: "Хищник с сияющим фонарём на лбу",
+    shape: "angler",
+    primary: "#1e1b3a",
+    secondary: "#3b2d63",
+    accent: "#00f5d4",
+    finColor: "#4f3d82",
+    emissive: "#00c8d7",
+    pattern: "angler",
+    swatch: ["#1e1b3a", "#00f5d4", "#ffd166"],
+    startRegionId: "abyssal_trench",
+    startRegionName: "Бездонная Расщелина",
+    startPos: [-35, -32, -385],
+    stats: { speed: 3, stamina: 4, sonar: 5, glow: 5 },
+    storyTitle: "Свет во тьме расщелины",
+    storyText:
+      "Твой светящийся фонарь веками освещал самые тёмные пещеры на глубине ста метров. Рыбки боятся твоих клыков, но именно ты видишь спрятанные тайники и кристальных крабов там, где царит вечная мгла.",
+    conditionNote: "Старт в Бездонной Расщелине • Мощный фонарь-приманка и сонар",
   },
   {
     id: "bluetang",
@@ -110,7 +134,7 @@ export const PLAYER_SKINS: FishSkinConfig[] = [
     swatch: ["#1864ff", "#0b132b", "#ffd60a"],
     startRegionId: "shipwreck_bay",
     startRegionName: "Бухта Затонувших Кораблей",
-    startPos: [242, 16, -205],
+    startPos: [148, 16, -28],
     stats: { speed: 5, stamina: 4, sonar: 2, glow: 2 },
     storyTitle: "Ускользнувший от сетей",
     storyText:
@@ -132,7 +156,7 @@ export const PLAYER_SKINS: FishSkinConfig[] = [
     swatch: ["#ff6700", "#00e5ff", "#1d3557"],
     startRegionId: "ancient_temple",
     startRegionName: "Цитадель Посейдона",
-    startPos: [-385, 14, -35],
+    startPos: [-375, 14, -172],
     stats: { speed: 3, stamina: 3, sonar: 4, glow: 4 },
     storyTitle: "Память затонувшего храма",
     storyText:
@@ -154,7 +178,7 @@ export const PLAYER_SKINS: FishSkinConfig[] = [
     swatch: ["#1e3a8a", "#ffd166", "#38bdf8"],
     startRegionId: "colosseum_ruins",
     startRegionName: "Руины Затонувшего Города",
-    startPos: [375, 14, 102],
+    startPos: [345, 14, -198],
     stats: { speed: 4, stamina: 4, sonar: 3, glow: 3 },
     storyTitle: "Зов мраморных колонн",
     storyText:
@@ -176,7 +200,7 @@ export const PLAYER_SKINS: FishSkinConfig[] = [
     swatch: ["#fffbeb", "#111827", "#facc15"],
     startRegionId: "geyser_valley",
     startRegionName: "Долина Термальных Гейзеров",
-    startPos: [118, 14, 355],
+    startPos: [272, 14, 278],
     stats: { speed: 4, stamina: 4, sonar: 3, glow: 3 },
     storyTitle: "Танец над вулканами",
     storyText:
@@ -198,7 +222,7 @@ export const PLAYER_SKINS: FishSkinConfig[] = [
     swatch: ["#240046", "#00f5d4", "#ff2a85"],
     startRegionId: "abyssal_trench",
     startRegionName: "Бездонная Расщелина",
-    startPos: [-140, -34, -355],
+    startPos: [-52, -34, -392],
     stats: { speed: 3, stamina: 4, sonar: 4, glow: 5 },
     storyTitle: "Восхождение из расщелины",
     storyText:
@@ -360,9 +384,9 @@ export const OCEAN_REGIONS: RegionInfo[] = [
     subtitle: "Солнечное мелководье, арки и причал гонщиков",
     color: "#22d3ee",
     fogHex: "#0b7a9e",
-    x: -28,
-    z: 18,
-    radius: 76,
+    x: -110,
+    z: 45,
+    radius: 74,
   },
   {
     id: "shipwreck_bay",
@@ -370,29 +394,9 @@ export const OCEAN_REGIONS: RegionInfo[] = [
     subtitle: "Пиратский галеон, обломки и рыбацкие лодки",
     color: "#f59e0b",
     fogHex: "#0b6c82",
-    x: 265,
-    z: -225,
-    radius: 92,
-  },
-  {
-    id: "ancient_temple",
-    name: "Цитадель Посейдона",
-    subtitle: "Древний храм, колоннады и Кристалл глубин",
-    color: "#818cf8",
-    fogHex: "#125488",
-    x: -410,
-    z: -45,
-    radius: 74,
-  },
-  {
-    id: "abyssal_trench",
-    name: "Бездонная Расщелина",
-    subtitle: "Подземелья глубиной более 100 м и легендарные крабы",
-    color: "#a855f7",
-    fogHex: "#061b3a",
-    x: -145,
-    z: -365,
-    radius: 102,
+    x: 165,
+    z: -40,
+    radius: 90,
   },
   {
     id: "colosseum_ruins",
@@ -400,9 +404,29 @@ export const OCEAN_REGIONS: RegionInfo[] = [
     subtitle: "Древний амфитеатр, акведук и секретные тайники",
     color: "#fb7185",
     fogHex: "#0f6180",
-    x: 395,
-    z: 115,
-    radius: 78,
+    x: 365,
+    z: -210,
+    radius: 80,
+  },
+  {
+    id: "abyssal_trench",
+    name: "Бездонная Расщелина",
+    subtitle: "Подземелья глубиной более 100 м, удильщики и легендарные крабы",
+    color: "#a855f7",
+    fogHex: "#061b3a",
+    x: -40,
+    z: -395,
+    radius: 104,
+  },
+  {
+    id: "ancient_temple",
+    name: "Цитадель Посейдона",
+    subtitle: "Древний храм, колоннады и Кристалл глубин",
+    color: "#818cf8",
+    fogHex: "#125488",
+    x: -395,
+    z: -185,
+    radius: 76,
   },
   {
     id: "kelp_forest",
@@ -410,9 +434,9 @@ export const OCEAN_REGIONS: RegionInfo[] = [
     subtitle: "Высокие рощи ламинарии, сомы и черепахи",
     color: "#34d399",
     fogHex: "#09686e",
-    x: -235,
-    z: 310,
-    radius: 100,
+    x: -295,
+    z: 240,
+    radius: 108,
   },
   {
     id: "geyser_valley",
@@ -420,9 +444,9 @@ export const OCEAN_REGIONS: RegionInfo[] = [
     subtitle: "Подводные вулканы, потоки и сады медуз",
     color: "#f472b6",
     fogHex: "#115580",
-    x: 125,
-    z: 375,
-    radius: 86,
+    x: 285,
+    z: 295,
+    radius: 92,
   },
 ];
 
@@ -557,6 +581,7 @@ export interface HudState {
   speed: number;
   ringsPassed: number;
   timeMode: TimeMode;
+  dayPhaseLabel: string;
   cameraMode: CameraMode;
   muted: boolean;
   skin: FishSkinId;

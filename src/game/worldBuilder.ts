@@ -24,15 +24,15 @@ export function getTerrainHeight(x: number, z: number): number {
     Math.cos(x * 0.011 - z * 0.022) * 4.8 -
     9.5;
 
-  // Deep Northern-West Abyssal Trench centered at (-145, -365) plunging >115m!
-  const t1dx = (x + 145) / 118;
-  const t1dz = (z + 365) / 62;
+  // Elongated Northern Abyssal Trench centered at (-40, -395) plunging >115m!
+  const t1dx = (x + 40) / 145;
+  const t1dz = (z + 395) / 54;
   const t1DistSq = t1dx * t1dx + t1dz * t1dz;
-  const trench1 = -64 * Math.exp(-t1DistSq * 1.45);
+  const trench1 = -66 * Math.exp(-t1DistSq * 1.4);
 
-  // Secondary Deep Canyon Rift (South-West chasm)
-  const t2dx = (x + 325) / 56;
-  const t2dz = (z - 135) / 96;
+  // Secondary Deep Western Canyon Rift
+  const t2dx = (x + 360) / 54;
+  const t2dz = (z - 35) / 92;
   const t2DistSq = t2dx * t2dx + t2dz * t2dz;
   const trench2 = -48 * Math.exp(-t2DistSq * 1.6);
 
@@ -550,13 +550,13 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     return m;
   });
 
-  // Natural Stone Cave Bridges spanning across the asymmetric trenches!
+  // Natural Stone Cave Bridges spanning across the elongated Northern Trench!
   const trenchBridgeCoords: [number, number, number][] = [
-    [-190, -368, 0.3],
-    [-142, -360, -0.2],
-    [-95, -370, 0.25],
-    [-325, 118, 1.35],
-    [-322, 158, 1.65],
+    [-110, -398, 0.2],
+    [-40, -392, -0.15],
+    [35, -396, 0.22],
+    [-360, 18, 1.35],
+    [-355, 65, 1.65],
   ];
   trenchBridgeCoords.forEach(([bx, bz, rotY], idx) => {
     const floorY = getTerrainHeight(bx, bz);
@@ -750,16 +750,16 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
   kelpGeo.computeVertexNormals();
 
   const groveCenters = [
-    new THREE.Vector2(-52, -22),
-    new THREE.Vector2(42, -38),
-    new THREE.Vector2(-225, 295),
-    new THREE.Vector2(-270, 330),
-    new THREE.Vector2(-190, 340),
-    new THREE.Vector2(295, 145),
-    new THREE.Vector2(225, -245),
-    new THREE.Vector2(-355, -80),
-    new THREE.Vector2(145, 330),
-    new THREE.Vector2(-120, 265),
+    new THREE.Vector2(-128, 35),
+    new THREE.Vector2(-65, 72),
+    new THREE.Vector2(-285, 225),
+    new THREE.Vector2(-335, 265),
+    new THREE.Vector2(-240, 285),
+    new THREE.Vector2(185, -62),
+    new THREE.Vector2(325, -185),
+    new THREE.Vector2(-365, -155),
+    new THREE.Vector2(255, 265),
+    new THREE.Vector2(-165, 215),
   ];
 
   for (const center of groveCenters) {
@@ -890,8 +890,8 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     let z: number;
     let scale: number;
     if (i < 8) {
-      x = -145 + (rand() - 0.5) * 135;
-      z = -365 + (rand() - 0.5) * 75;
+      x = -40 + (rand() - 0.5) * 165;
+      z = -395 + (rand() - 0.5) * 70;
       scale = 1.7 + rand() * 1.25;
     } else {
       const angle = rand() * Math.PI * 2;

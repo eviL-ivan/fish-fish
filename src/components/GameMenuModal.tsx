@@ -151,8 +151,8 @@ export default function GameMenuModal({
           })}
         </div>
 
-        {/* Tab Body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+        {/* Tab Body (explicit touch-pan-y so mobile scrolls smoothly despite body touch-action: none) */}
+        <div className="flex-1 touch-pan-y overflow-y-auto p-4 sm:p-6">
           {/* QUESTS */}
           {activeTab === "quests" && (
             <div className="space-y-2.5">
