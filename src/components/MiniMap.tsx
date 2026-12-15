@@ -47,7 +47,10 @@ export default function MiniMap({ data, currentRegion }: MiniMapProps) {
     // 7 Ocean Regions rendered as genuinely distinct asymmetric archipelago shapes!
     const stretchByRegion: Record<string, [number, number, number]> = {
       lagoon: [1.18, 0.85, -0.3],
-      fish_village: [1.12, 0.92, 0.25],
+      fish_village: [1.16, 0.94, 0.25],
+      ice_lagoon: [1.22, 0.88, -0.4],
+      submarine_bay: [1.14, 0.92, 0.35],
+      mushroom_grotto: [1.05, 1.12, -0.25],
       shipwreck_bay: [1.3, 0.78, 0.45],
       colosseum_ruins: [0.95, 1.15, -0.5],
       abyssal_trench: [1.65, 0.56, 0.08], // Long wide deep horizontal gorge!

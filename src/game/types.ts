@@ -515,12 +515,52 @@ export interface PlacedBuilding {
 export type RegionId =
   | "lagoon"
   | "fish_village"
+  | "ice_lagoon"
+  | "submarine_bay"
+  | "mushroom_grotto"
   | "shipwreck_bay"
   | "ancient_temple"
   | "kelp_forest"
   | "geyser_valley"
   | "abyssal_trench"
   | "colosseum_ruins";
+
+export type ExpeditionMapId =
+  | "main_ocean"
+  | "sunset_atoll"
+  | "leviathan_canyon";
+
+export interface ExpeditionMapDef {
+  id: ExpeditionMapId;
+  name: string;
+  subtitle: string;
+  badge: string;
+  accent: string;
+}
+
+export const EXPEDITION_MAPS: ExpeditionMapDef[] = [
+  {
+    id: "main_ocean",
+    name: "Великий Коралловый Океан",
+    subtitle: "Огромный открытый мир: 11 локаций, Деревушка, Ярмарка, Дом, Подземелье и 100+ находок",
+    badge: "Основной мир",
+    accent: "#22d3ee",
+  },
+  {
+    id: "sunset_atoll",
+    name: "Коралловый Атолл Заката",
+    subtitle: "Отдельная тропическая карта: золотые арки лотоса, скоростные кольца, кувшинки и редкий жемчуг",
+    badge: "Экспедиция I",
+    accent: "#fb923c",
+  },
+  {
+    id: "leviathan_canyon",
+    name: "Каньон Древнего Левиафана",
+    subtitle: "Отдельная глубоководная карта: гигантский скелет левиафана, лавовые трещины и сундуки кристаллов",
+    badge: "Экспедиция II",
+    accent: "#c084fc",
+  },
+];
 
 export interface RegionInfo {
   id: RegionId;
@@ -553,6 +593,36 @@ export const OCEAN_REGIONS: RegionInfo[] = [
     x: 40,
     z: 122,
     radius: 96,
+  },
+  {
+    id: "ice_lagoon",
+    name: "Ледяная Лагуна Айсбергов",
+    subtitle: "Бирюзовые айсберги, хрустальные сосульки и ледяные гроты",
+    color: "#7dd3fc",
+    fogHex: "#0c5a7a",
+    x: -310,
+    z: -340,
+    radius: 86,
+  },
+  {
+    id: "submarine_bay",
+    name: "Бухта Затонувшей Субмарины",
+    subtitle: "Гигантская жёлтая подлодка, старые якоря, пушки и водолазные шлемы",
+    color: "#eab308",
+    fogHex: "#0d6478",
+    x: 340,
+    z: 115,
+    radius: 88,
+  },
+  {
+    id: "mushroom_grotto",
+    name: "Грибной Грот Биолюминесценции",
+    subtitle: "Гигантские светящиеся морские грибы, споры и радужные огоньки",
+    color: "#e879f9",
+    fogHex: "#191c4d",
+    x: 115,
+    z: -325,
+    radius: 84,
   },
   {
     id: "shipwreck_bay",
@@ -985,6 +1055,9 @@ export interface HudState {
   shellsStolenCount: number;
   studioUnlocked: boolean;
   customStyle: FishCustomStyle;
+  activeMap: ExpeditionMapId;
+  bottlesFound: number;
+  totalBottles: number;
   minimap: MinimapSnapshot;
   // World Stats
   pearls: number;

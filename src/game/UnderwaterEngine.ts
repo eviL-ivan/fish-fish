@@ -3,6 +3,11 @@ import { UnderwaterAudio } from "./audio";
 import { FishSchoolManager } from "./boids";
 import { CollectiblesManager } from "./collectibles";
 import { DUNGEON_PORTAL_POS, DungeonManager } from "./dungeonSystem";
+import {
+  ExpeditionMapsManager,
+  LEVIATHAN_CANYON_Y,
+  SUNSET_ATOLL_Y,
+} from "./expeditionMaps";
 import { animateFishRig, createFishRig, FishRig } from "./fishMesh";
 import { FishVillageManager } from "./fishVillage";
 import { HOME_INTERIOR_Y, HOME_SITE_POS, HomeManager } from "./homeSystem";
@@ -11,6 +16,7 @@ import {
   MerchantsAndBuildingsManager,
 } from "./merchantsAndBuildings";
 import { OceanCreaturesManager } from "./oceanCreatures";
+import { WorldDetailsManager } from "./worldDetails";
 import { OceanLifeAndDangerManager } from "./oceanLifeAndDanger";
 import { ProgressionManager } from "./progression";
 import { RaceManager } from "./raceSystem";
@@ -20,6 +26,7 @@ import {
   BuildingTypeId,
   CameraMode,
   DEFAULT_CUSTOM_STYLE,
+  ExpeditionMapId,
   FISH_STUDIO_UNLOCK_COST,
   FishCustomStyle,
   FishSkinConfig,
@@ -33,6 +40,7 @@ import {
   OCEAN_REGIONS,
   PLAYER_SKINS,
   QuestState,
+  RegionId,
   RegionInfo,
   TimeMode,
   UpgradeId,
@@ -91,6 +99,8 @@ export class UnderwaterEngine {
   private dungeon: DungeonManager;
   private home: HomeManager;
   private creatures: OceanCreaturesManager;
+  private worldDetails: WorldDetailsManager;
+  private expeditions: ExpeditionMapsManager;
   private schools: FishSchoolManager;
   private collectibles: CollectiblesManager;
   private race: RaceManager;
@@ -248,6 +258,8 @@ export class UnderwaterEngine {
     this.dungeon = new DungeonManager(this.scene);
     this.home = new HomeManager(this.scene);
     this.creatures = new OceanCreaturesManager(this.scene);
+    this.worldDetails = new WorldDetailsManager(this.scene);
+    this.expeditions = new ExpeditionMapsManager(this.scene);
     this.schools = new FishSchoolManager(this.scene, 132);
     this.collectibles = new CollectiblesManager(this.scene, this.world.arches);
     this.race = new RaceManager(this.scene);
@@ -844,6 +856,56 @@ export class UnderwaterEngine {
     this.refreshQuests();
     this.emitHud();
     return true;
+  }
+
+  public travelToMap(mapId: ExpeditionMapId): void {
+    if (this.dungeon.active) this.dungeon.exitDungeon();
+    if (this.home.inside) this.home.exitHouse();
+    this.activeNpc = null;
+    const spawn = this.expeditions.switchMap(mapId);
+    this.playerPos.copy(spawn);
+    this.yaw = Math.PI;
+    this.pitch = 0;
+    this.speed = 6;
+    this.camPos.set(spawn.x, spawn.y + 4, spawn.z + 11);
+    this.camLook.copy(spawn);
+    this.audio.resume();
+    this.audio.playSonar();
+    this.showToast(
+      mapId === "sunset_atoll"
+        ? "Добро пожаловать на Коралловый Атолл Заката!"
+        : mapId === "leviathan_canyon"
+          ? "Ты в Каньоне Древнего Левиафана — проплыви сквозь гигантский скелет!"
+          : "Возвращение в Великий Коралловый Океан!",
+      4.0
+    );
+    this.emitHud();
+  }
+
+  public travelToRegion(regionId: RegionId): void {
+    const reg = OCEAN_REGIONS.find((r) => r.id === regionId);
+    if (!reg) return;
+    if (this.dungeon.active) this.dungeon.exitDungeon();
+    if (this.home.inside) this.home.exitHouse();
+    if (this.expeditions.activeMap !== "main_ocean") {
+      this.expeditions.switchMap("main_ocean");
+    }
+    this.activeNpc = null;
+    const tx = reg.x;
+    const tz = reg.z + Math.min(26, reg.radius * 0.35);
+    const ground = getTerrainHeight(tx, tz);
+    this.playerPos.set(tx, Math.min(WATER_SURFACE_Y - 6, ground + 12), tz);
+    this.yaw = Math.PI;
+    this.pitch = 0;
+    this.currentRegion = reg;
+    this.regionBanner = reg;
+    this.regionBannerTimer = 3.5;
+    this.camPos.set(tx, this.playerPos.y + 4, tz + 11);
+    this.camLook.copy(this.playerPos);
+    this.audio.resume();
+    this.audio.playBubble(1.25);
+    this.showToast(`Перемещение: ${reg.name}`, 2.6);
+    this.emitHud();
   }
 
   public stealCrabShell(): void {
@@ -1449,6 +1511,32 @@ export class UnderwaterEngine {
       this.dayPhaseLabel = "День";
     }
 
+    // Dedicated atmospheric lighting for Separate Expedition Maps!
+    if (this.expeditions.activeMap === "sunset_atoll") {
+      this.fog.color.setHex(0xc96b4b);
+      this.fog.density = 0.0042;
+      this.hemiLight.color.setHex(0xffd6a5);
+      this.hemiLight.groundColor.setHex(0x8d5524);
+      this.hemiLight.intensity = 1.45;
+      this.sunLight.color.setHex(0xffb703);
+      this.sunLight.intensity = 1.65;
+      this.playerLight.intensity = 1.4;
+      this.playerLight.position.copy(this.playerPos);
+      return;
+    }
+    if (this.expeditions.activeMap === "leviathan_canyon") {
+      this.fog.color.setHex(0x130b29);
+      this.fog.density = 0.0068;
+      this.hemiLight.color.setHex(0xc084fc);
+      this.hemiLight.groundColor.setHex(0x3b1d0c);
+      this.hemiLight.intensity = 1.05;
+      this.sunLight.color.setHex(0xf97316);
+      this.sunLight.intensity = 0.85;
+      this.playerLight.intensity = 2.6;
+      this.playerLight.position.copy(this.playerPos);
+      return;
+    }
+
     // Warm cozy lighting inside Personal Underwater Home!
     if (this.home.inside) {
       this.fog.color.setHex(0x1f2a44);
@@ -1771,6 +1859,7 @@ export class UnderwaterEngine {
     if (
       !this.dungeon.active &&
       !this.home.inside &&
+      this.expeditions.activeMap === "main_ocean" &&
       this.playerPos.y >= WATER_SURFACE_Y
     ) {
       if (!wasAbove) {
@@ -1816,6 +1905,8 @@ export class UnderwaterEngine {
 
     if (this.home.inside) {
       this.home.clampPlayerInsideHome(this.playerPos);
+    } else if (this.expeditions.activeMap !== "main_ocean") {
+      this.expeditions.clampPlayerInExpedition(this.playerPos);
     } else if (this.dungeon.active) {
       // Strictly keep player inside stone dungeon corridors, pillars & locked riddle barriers!
       this.dungeon.clampPlayerInDungeon(this.playerPos);
@@ -1829,9 +1920,10 @@ export class UnderwaterEngine {
         this.playerPos.z = (this.playerPos.z / horizDist) * clamped;
       }
 
-      // SOLID 3D COLLISIONS: Prevent swimming through rocks, boulders, arch legs, village houses & built personal home!
+      // SOLID 3D COLLISIONS: Prevent swimming through rocks, boulders, arch legs, village houses, icebergs, submarine & built personal home!
       this.resolveSolidCollisions(this.playerPos, this.world.colliders);
       this.resolveSolidCollisions(this.playerPos, this.fishVillage.colliders);
+      this.resolveSolidCollisions(this.playerPos, this.worldDetails.colliders);
       if (this.home.built) {
         this.resolveSolidCollisions(this.playerPos, this.home.exteriorColliders);
       }
@@ -1979,6 +2071,12 @@ export class UnderwaterEngine {
         desiredCamPos.x = (desiredCamPos.x / cr) * 12.2;
         desiredCamPos.z = (desiredCamPos.z / cr) * 12.2;
       }
+    } else if (this.expeditions.activeMap !== "main_ocean") {
+      const oy =
+        this.expeditions.activeMap === "sunset_atoll"
+          ? SUNSET_ATOLL_Y
+          : LEVIATHAN_CANYON_Y;
+      desiredCamPos.y = THREE.MathUtils.clamp(desiredCamPos.y, oy - 19, oy + 22);
     } else if (this.dungeon.active) {
       desiredCamPos.x = THREE.MathUtils.clamp(desiredCamPos.x, -18.5, 18.5);
       desiredCamPos.y = THREE.MathUtils.clamp(
@@ -2099,6 +2197,9 @@ export class UnderwaterEngine {
       shellsStolenCount: this.creatures.shellsStolenCount,
       studioUnlocked: this.studioUnlocked,
       customStyle: { ...this.customStyle },
+      activeMap: this.expeditions.activeMap,
+      bottlesFound: this.worldDetails.getBottlesFoundCount(),
+      totalBottles: this.worldDetails.getTotalBottles(),
       minimap: {
         playerX: this.playerPos.x,
         playerZ: this.playerPos.z,
@@ -2275,19 +2376,46 @@ export class UnderwaterEngine {
       dt,
       this.playerPos
     );
+    const inMainOcean =
+      !this.dungeon.active &&
+      !this.home.inside &&
+      this.expeditions.activeMap === "main_ocean";
+
     this.fishVillage.update(
       dt,
       this.elapsed,
       this.playerPos,
       this.yaw,
-      this.dungeon.active || this.home.inside
+      !inMainOcean
     );
-    this.creatures.update(
+    this.creatures.update(dt, this.elapsed, this.playerPos, !inMainOcean);
+    const detailsRes = this.worldDetails.update(
       dt,
       this.elapsed,
       this.playerPos,
-      this.dungeon.active || this.home.inside
+      inMainOcean
     );
+    if (detailsRes.bottleNote) {
+      this.progression.addReward(3, 14);
+      this.audio.playPearl();
+      this.showToast(`${detailsRes.bottleNote} (+3 ж.)`, 5.0);
+      this.emitHud();
+    }
+    const expRes = this.expeditions.update(dt, this.elapsed, this.playerPos);
+    if (expRes.pearlsGained > 0) {
+      this.progression.addReward(expRes.pearlsGained, 20);
+      this.audio.playPearl();
+      if (expRes.collectedLabel) {
+        this.showToast(`Найдено: ${expRes.collectedLabel}`, 3.0);
+      }
+      this.emitHud();
+    }
+    if (expRes.ringBoost) {
+      this.ringBoostTimer = 2.4;
+      this.stamina = 100;
+      this.audio.playRing(1.3);
+      this.showToast("Золотое кольцо Атолла! Супер-рывок!", 2.2);
+    }
     const homeRes = this.home.update(
       dt,
       this.elapsed,

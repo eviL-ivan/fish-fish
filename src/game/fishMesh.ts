@@ -2752,54 +2752,87 @@ export function createFishRig(
           color: 0xffd700,
           emissive: 0xd97706,
           emissiveIntensity: 0.55,
-          metalness: 0.85,
-          roughness: 0.18,
+          metalness: 0.88,
+          roughness: 0.16,
+        });
+        const velvet = new THREE.MeshStandardMaterial({
+          color: 0x9f1239,
+          roughness: 0.72,
         });
         const band = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.28, 0.24, 0.22, 12),
+          new THREE.CylinderGeometry(0.3, 0.25, 0.22, 16),
           gold
         );
-        hatGrp.add(band);
+        const cushion = new THREE.Mesh(
+          new THREE.SphereGeometry(0.24, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+          velvet
+        );
+        cushion.position.y = 0.05;
+        hatGrp.add(band, cushion);
+        const gemCols = [0xf43f5e, 0x38bdf8, 0x34d399];
         for (let i = 0; i < 6; i++) {
           const a = (i / 6) * Math.PI * 2;
-          const pt = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.2, 5), gold);
-          pt.position.set(Math.cos(a) * 0.23, 0.18, Math.sin(a) * 0.23);
-          hatGrp.add(pt);
+          const pt = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.24, 6), gold);
+          pt.position.set(Math.cos(a) * 0.25, 0.19, Math.sin(a) * 0.25);
+          const pearlTip = new THREE.Mesh(
+            new THREE.SphereGeometry(0.036, 8, 8),
+            new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.15 })
+          );
+          pearlTip.position.set(Math.cos(a) * 0.25, 0.31, Math.sin(a) * 0.25);
+          const gem = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.052, 0),
+            new THREE.MeshStandardMaterial({
+              color: gemCols[i % gemCols.length],
+              emissive: gemCols[i % gemCols.length],
+              emissiveIntensity: 0.9,
+            })
+          );
+          gem.position.set(Math.cos(a) * 0.28, 0.02, Math.sin(a) * 0.28);
+          hatGrp.add(pt, pearlTip, gem);
         }
-        const ruby = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.08, 0),
-          new THREE.MeshStandardMaterial({
-            color: 0xf43f5e,
-            emissive: 0xe11d48,
-            emissiveIntensity: 0.9,
-          })
-        );
-        ruby.position.set(0, 0.04, 0.27);
-        hatGrp.add(ruby);
       } else if (customStyle.hat === "pirate_hat") {
         const darkMat = new THREE.MeshStandardMaterial({
-          color: 0x1e1b24,
-          roughness: 0.6,
+          color: 0x18151f,
+          roughness: 0.58,
         });
         const trimMat = new THREE.MeshStandardMaterial({
           color: 0xfacc15,
-          metalness: 0.7,
+          emissive: 0xa16207,
+          emissiveIntensity: 0.35,
+          metalness: 0.78,
         });
         const brim = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.48, 0.52, 0.08, 3),
+          new THREE.CylinderGeometry(0.54, 0.56, 0.08, 3),
           darkMat
         );
         brim.rotation.y = Math.PI;
-        const dome = new THREE.Mesh(
-          new THREE.SphereGeometry(0.26, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
-          darkMat
-        );
-        const crest = new THREE.Mesh(
-          new THREE.SphereGeometry(0.08, 8, 8),
+        const goldRim = new THREE.Mesh(
+          new THREE.TorusGeometry(0.36, 0.028, 6, 3),
           trimMat
         );
-        crest.position.set(0, 0.14, 0.24);
-        hatGrp.add(brim, dome, crest);
+        goldRim.rotation.x = Math.PI / 2;
+        goldRim.position.y = 0.05;
+        const dome = new THREE.Mesh(
+          new THREE.SphereGeometry(0.28, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+          darkMat
+        );
+        // Sculpted white skull badge + feather plume on pirate tricorn!
+        const skullBadge = new THREE.Mesh(
+          new THREE.SphereGeometry(0.085, 10, 8),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 })
+        );
+        skullBadge.position.set(0, 0.14, 0.27);
+        const feather = new THREE.Mesh(
+          new THREE.ConeGeometry(0.07, 0.42, 6),
+          new THREE.MeshStandardMaterial({
+            color: 0xf43f5e,
+            emissive: 0x881337,
+            emissiveIntensity: 0.35,
+          })
+        );
+        feather.position.set(0.24, 0.24, -0.04);
+        feather.rotation.set(-0.3, 0, -0.55);
+        hatGrp.add(brim, goldRim, dome, skullBadge, feather);
       } else if (customStyle.hat === "top_hat") {
         const blk = new THREE.MeshStandardMaterial({
           color: 0x0f172a,
@@ -2935,25 +2968,40 @@ export function createFishRig(
     // 3. 3D BACK GEAR (Fairy Wings / Hero Cape / Bubble Jetpack)
     if (customStyle.backGear !== "none") {
       if (customStyle.backGear === "fairy_wings") {
-        const wingMat = new THREE.MeshStandardMaterial({
-          color: 0xe879f9,
+        const upperWingMat = new THREE.MeshStandardMaterial({
+          color: 0xf0abfc,
           emissive: 0x38bdf8,
           emissiveIntensity: 0.85,
           transparent: true,
-          opacity: 0.65,
+          opacity: 0.68,
           side: THREE.DoubleSide,
-          roughness: 0.12,
+          roughness: 0.1,
         });
-        const wGeo = new THREE.SphereGeometry(0.52, 12, 8);
-        wGeo.scale(1.6, 0.08, 0.72);
-        wGeo.translate(0.75, 0, 0);
+        const lowerWingMat = new THREE.MeshStandardMaterial({
+          color: 0x67e8f9,
+          emissive: 0xa855f7,
+          emissiveIntensity: 0.78,
+          transparent: true,
+          opacity: 0.62,
+          side: THREE.DoubleSide,
+          roughness: 0.1,
+        });
+        const wGeo = new THREE.SphereGeometry(0.52, 14, 10);
+        wGeo.scale(1.65, 0.07, 0.76);
+        wGeo.translate(0.78, 0, 0);
         for (const side of [-1, 1]) {
-          const wing = new THREE.Mesh(wGeo, wingMat);
-          if (side < 0) wing.scale.x = -1;
-          wing.position.set(side * 0.25, 0.35, -0.05);
-          wing.rotation.set(-0.2, side * -0.35, side * 0.45);
-          root.add(wing);
-          flutterParts.push(wing);
+          const wPair = new THREE.Group();
+          wPair.position.set(side * 0.24, 0.34, -0.05);
+          const upper = new THREE.Mesh(wGeo, upperWingMat);
+          if (side < 0) upper.scale.x = -1;
+          upper.rotation.set(-0.22, side * -0.32, side * 0.48);
+          const lower = new THREE.Mesh(wGeo, lowerWingMat);
+          lower.scale.set(side < 0 ? -0.72 : 0.72, 0.72, 0.72);
+          lower.position.set(0, -0.14, -0.22);
+          lower.rotation.set(-0.35, side * -0.48, side * 0.12);
+          wPair.add(upper, lower);
+          root.add(wPair);
+          flutterParts.push(wPair);
         }
       } else if (customStyle.backGear === "hero_cape") {
         const cape = new THREE.Mesh(

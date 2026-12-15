@@ -8,6 +8,7 @@ import MobileControls, { VirtualInputState } from "./MobileControls";
 import NpcDialogModal from "./NpcDialogModal";
 import PwaInstallPrompt from "./PwaInstallPrompt";
 import ReefBuilderBar from "./ReefBuilderBar";
+import WorldAtlasModal from "./WorldAtlasModal";
 import { getUpgradeCost } from "@/game/progression";
 import { UnderwaterEngine } from "@/game/UnderwaterEngine";
 import {
@@ -105,6 +106,9 @@ const INITIAL_HUD: HudState = {
   shellsStolenCount: 0,
   studioUnlocked: false,
   customStyle: { ...DEFAULT_CUSTOM_STYLE },
+  activeMap: "main_ocean",
+  bottlesFound: 0,
+  totalBottles: 10,
   minimap: {
     playerX: 0,
     playerZ: 18,
@@ -181,6 +185,7 @@ export default function UnderwaterGame() {
   const [builderOpen, setBuilderOpen] = useState(false);
   const [homeDecorOpen, setHomeDecorOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
+  const [atlasOpen, setAtlasOpen] = useState(false);
   const [touchUiEnabled, setTouchUiEnabled] = useState(false);
   const [splashPhase, setSplashPhase] = useState<"intro" | "fading" | "done">(
     "intro"
@@ -218,6 +223,8 @@ export default function UnderwaterGame() {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === "KeyB") {
         setBuilderOpen((prev) => !prev);
+      } else if (e.code === "KeyM") {
+        setAtlasOpen((prev) => !prev);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -933,6 +940,35 @@ export default function UnderwaterGame() {
                   type="button"
                   onClick={() => {
                     setBuilderOpen(false);
+                    setStudioOpen(false);
+                    setAtlasOpen((a) => !a);
+                  }}
+                  className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-extrabold backdrop-blur-md transition ${
+                    atlasOpen
+                      ? "border-cyan-300 bg-cyan-500/30 text-cyan-50"
+                      : "border-cyan-300/35 bg-slate-950/60 text-cyan-200 hover:bg-cyan-500/20"
+                  }`}
+                >
+                  Карта
+                </button>
+              )}
+
+              {!isRacing && hud.activeMap !== "main_ocean" && (
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.travelToMap("main_ocean")}
+                  className="cursor-pointer rounded-xl border border-amber-300/45 bg-amber-500/20 px-3 py-2 text-xs font-extrabold text-amber-100 backdrop-blur-md transition hover:bg-amber-500/35"
+                >
+                  В Океан
+                </button>
+              )}
+
+              {!isRacing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBuilderOpen(false);
+                    setAtlasOpen(false);
                     setStudioOpen((s) => !s);
                   }}
                   className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-extrabold backdrop-blur-md transition ${
@@ -1396,18 +1432,23 @@ export default function UnderwaterGame() {
             </div>
           )}
 
-          {/* LIVE MINI-MAP RADAR (Bottom-Right, hidden inside enclosed Dungeon or Home) */}
+          {/* LIVE MINI-MAP RADAR (Bottom-Right, hidden inside Dungeon, Home or Expedition Maps) */}
           {!hud.paused &&
             !hud.activeNpc &&
             !hud.dungeon.active &&
-            !hud.home.inside && (
-            <div className="absolute right-3 bottom-3 z-10">
-              <MiniMap
-                data={hud.minimap}
-                currentRegion={hud.currentRegion}
-              />
-            </div>
-          )}
+            !hud.home.inside &&
+            hud.activeMap === "main_ocean" && (
+              <div
+                onClick={() => setAtlasOpen(true)}
+                title="Открыть Атлас Океана и Карты Экспедиций [M]"
+                className="pointer-events-auto absolute right-3 bottom-3 z-10 cursor-pointer transition hover:scale-[1.03]"
+              >
+                <MiniMap
+                  data={hud.minimap}
+                  currentRegion={hud.currentRegion}
+                />
+              </div>
+            )}
 
           {/* LIVE RACE STANDINGS */}
           {isRacing && hud.raceStandings.length > 0 && (
@@ -1624,6 +1665,25 @@ export default function UnderwaterGame() {
           )}
         </>
       )}
+      {/* WORLD ATLAS & EXPEDITION MAPS MODAL */}
+      {hud.started && atlasOpen && (
+        <WorldAtlasModal
+          activeMap={hud.activeMap}
+          currentRegionId={hud.currentRegion.id}
+          bottlesFound={hud.bottlesFound}
+          totalBottles={hud.totalBottles}
+          onTravelMap={(mapId) => {
+            engineRef.current?.travelToMap(mapId);
+            setAtlasOpen(false);
+          }}
+          onTravelRegion={(regionId) => {
+            engineRef.current?.travelToRegion(regionId);
+            setAtlasOpen(false);
+          }}
+          onClose={() => setAtlasOpen(false)}
+        />
+      )}
+
       {/* FISH STUDIO / CUSTOMIZATION EDITOR MODAL (works on Start Screen AND In-Game!) */}
       {studioOpen && (
         <FishStudioModal
