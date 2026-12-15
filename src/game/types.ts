@@ -1003,6 +1003,7 @@ export interface MinimapSnapshot {
   activeGate: { x: number; z: number } | null;
   dungeonPortal: { x: number; z: number };
   homeSite: { x: number; z: number; built: boolean };
+  traps?: { x: number; z: number; kind: "net" | "aquarium" }[];
 }
 
 export interface RelicInfo {
@@ -1123,6 +1124,23 @@ export interface BossHudState {
   playerMaxHp: number;
 }
 
+export type EscapeScenarioId = "atac_market" | "pet_shop" | "human_home";
+
+export interface EscapeHudState {
+  phase: "none" | "intro" | "escaping";
+  scenarioId: EscapeScenarioId;
+  title: string;
+  locationBadge: string;
+  introText: string;
+  objectiveText: string;
+  hazardWarning: string | null;
+  progress: number;
+  target: number;
+  exitOpen: boolean;
+  escapesCompleted: EscapeScenarioId[];
+  trapNearbyName: string | null;
+}
+
 export type AchievementId =
   | "sky_leaper"
   | "shell_bandit"
@@ -1133,7 +1151,8 @@ export type AchievementId =
   | "ghost_plunderer"
   | "home_sweet_home"
   | "dungeon_raider"
-  | "ocean_guardian";
+  | "ocean_guardian"
+  | "master_escapist";
 
 export interface AchievementDef {
   id: AchievementId;
@@ -1214,6 +1233,13 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
     reward: 50,
     accent: "#fde047",
   },
+  {
+    id: "master_escapist",
+    title: "Мастер Побега",
+    desc: "Сбеги из всех 3 мест плена: АТАК, Зоомагазин и Квартира людей",
+    reward: 60,
+    accent: "#fb7185",
+  },
 ];
 
 export interface HudState {
@@ -1264,6 +1290,7 @@ export interface HudState {
   // 2.5 Ocean Weather Events, Kraken Boss & Achievements
   oceanEvent: OceanEventHudState;
   boss: BossHudState;
+  escape: EscapeHudState;
   unlockedAchievements: AchievementId[];
   minimap: MinimapSnapshot;
   // World Stats

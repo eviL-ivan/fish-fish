@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import {
+  EscapeScenarioId,
   EXPEDITION_MAPS,
   ExpeditionMapId,
   OCEAN_REGIONS,
@@ -15,10 +16,46 @@ interface WorldAtlasModalProps {
   storyTargetRegionId?: RegionId;
   bottlesFound: number;
   totalBottles: number;
+  escapesCompleted: EscapeScenarioId[];
   onTravelMap: (mapId: ExpeditionMapId) => void;
   onTravelRegion: (regionId: RegionId) => void;
+  onTriggerTrapScenario: (scenario: EscapeScenarioId) => void;
   onClose: () => void;
 }
+
+const ESCAPE_CARDS: {
+  id: EscapeScenarioId;
+  title: string;
+  badge: string;
+  desc: string;
+  reward: string;
+  accent: string;
+}[] = [
+  {
+    id: "atac_market",
+    title: "Супермаркет «АТАК»",
+    badge: "Исход 1 • Рыбный отдел",
+    desc: "Сломай 3 защёлки фильтра, уклонись от зелёного сачка продавца и вырвись в водосток!",
+    reward: "+20 ж.",
+    accent: "#22c55e",
+  },
+  {
+    id: "pet_shop",
+    title: "Зоомагазин «Мокрый Нос»",
+    badge: "Исход 2 • Витрина",
+    desc: "Выполни 3 саботажа с розовым замком и соседями-рыбками, чтобы открыть побег в окно!",
+    reward: "+25 ж.",
+    accent: "#f472b6",
+  },
+  {
+    id: "human_home",
+    title: "Квартира людей",
+    badge: "Исход 3 • Домашний аквариум",
+    desc: "Уклоняйся от лапы огромного рыжего Кота, сорви 4 зажима и уплыви по сифонной трубе!",
+    reward: "+30 ж.",
+    accent: "#f97316",
+  },
+];
 
 export default function WorldAtlasModal({
   activeMap,
@@ -27,11 +64,13 @@ export default function WorldAtlasModal({
   storyTargetRegionId,
   bottlesFound,
   totalBottles,
+  escapesCompleted,
   onTravelMap,
   onTravelRegion,
+  onTriggerTrapScenario,
   onClose,
 }: WorldAtlasModalProps) {
-  const [tab, setTab] = useState<"maps" | "regions">("maps");
+  const [tab, setTab] = useState<"maps" | "regions" | "escapes">("maps");
 
   return (
     <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-md">
@@ -57,7 +96,7 @@ export default function WorldAtlasModal({
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-2 border-b border-white/10 px-5 py-3">
+        <div className="flex flex-wrap gap-2 border-b border-white/10 px-5 py-3">
           <button
             type="button"
             onClick={() => setTab("maps")}
@@ -79,6 +118,17 @@ export default function WorldAtlasModal({
             }`}
           >
             Локации Океана ({OCEAN_REGIONS.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("escapes")}
+            className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-black transition ${
+              tab === "escapes"
+                ? "bg-rose-400 text-slate-950"
+                : "bg-white/5 text-rose-200/85 hover:bg-rose-500/20"
+            }`}
+          >
+            Ловушки и Побеги ({escapesCompleted.length}/3)
           </button>
         </div>
 
@@ -141,7 +191,7 @@ export default function WorldAtlasModal({
                 );
               })}
             </div>
-          ) : (
+          ) : tab === "regions" ? (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {OCEAN_REGIONS.map((r) => {
                 const isHere =
@@ -191,6 +241,57 @@ export default function WorldAtlasModal({
                   </div>
                 );
               })}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs text-cyan-100/75">
+                В океане спрятаны 4 подводные ловушки (красные ромбы на миникарте) с золотой приманкой. Попадись в любую — или проверь любой из 3 исходов побега прямо сейчас:
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {ESCAPE_CARDS.map((ec) => {
+                  const done = escapesCompleted.includes(ec.id);
+                  return (
+                    <div
+                      key={ec.id}
+                      className={`flex flex-col justify-between rounded-2xl border p-4 ${
+                        done
+                          ? "border-emerald-400/45 bg-emerald-500/10"
+                          : "border-white/12 bg-white/[0.04]"
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className="text-[10px] font-black tracking-wider uppercase"
+                            style={{ color: ec.accent }}
+                          >
+                            {ec.badge}
+                          </span>
+                          <span className="font-mono text-[10px] font-bold text-amber-200">
+                            {done ? "Пройдено" : ec.reward}
+                          </span>
+                        </div>
+                        <h3 className="mt-1.5 text-sm font-black text-white">
+                          {ec.title}
+                        </h3>
+                        <p className="mt-1 text-xs leading-relaxed text-cyan-50/75">
+                          {ec.desc}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onTriggerTrapScenario(ec.id);
+                          onClose();
+                        }}
+                        className="mt-4 w-full cursor-pointer rounded-xl bg-gradient-to-r from-rose-500 to-amber-400 py-2.5 text-xs font-black text-slate-950 transition hover:brightness-110"
+                      >
+                        Попасть в ловушку!
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

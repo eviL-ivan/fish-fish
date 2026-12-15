@@ -202,6 +202,25 @@ export default function MiniMap({ data, currentRegion }: MiniMapProps) {
       ctx.stroke();
     }
 
+    // Ocean Traps (pulsing red warning diamonds!)
+    if (data.traps) {
+      for (const tr of data.traps) {
+        const tx = half + tr.x * scale;
+        const tz = half + tr.z * scale;
+        ctx.fillStyle = "#f43f5e";
+        ctx.strokeStyle = "#fef08a";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(tx, tz - 4.4);
+        ctx.lineTo(tx + 4.4, tz);
+        ctx.lineTo(tx, tz + 4.4);
+        ctx.lineTo(tx - 4.4, tz);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
     // Active Race Gate
     if (data.activeGate) {
       const gx = half + data.activeGate.x * scale;

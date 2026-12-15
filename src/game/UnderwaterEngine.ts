@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { UnderwaterAudio } from "./audio";
 import { FishSchoolManager } from "./boids";
+import { CaptureEscapeManager, ESCAPE_ARENA_Y } from "./captureEscapeSystem";
 import { CollectiblesManager } from "./collectibles";
 import { DUNGEON_PORTAL_POS, DungeonManager } from "./dungeonSystem";
 import {
@@ -34,6 +35,7 @@ import {
   BuildingTypeId,
   CameraMode,
   DEFAULT_CUSTOM_STYLE,
+  EscapeScenarioId,
   ExpeditionMapId,
   FISH_STUDIO_UNLOCK_COST,
   FishCustomStyle,
@@ -112,6 +114,7 @@ export class UnderwaterEngine {
   private worldDetails: WorldDetailsManager;
   private expeditions: ExpeditionMapsManager;
   private oceanEvents: OceanEventsManager;
+  private captureEscape: CaptureEscapeManager;
   private vfx: VisualEffectsManager;
   private schools: FishSchoolManager;
   private collectibles: CollectiblesManager;
@@ -285,6 +288,7 @@ export class UnderwaterEngine {
     this.worldDetails = new WorldDetailsManager(this.scene);
     this.expeditions = new ExpeditionMapsManager(this.scene);
     this.oceanEvents = new OceanEventsManager(this.scene);
+    this.captureEscape = new CaptureEscapeManager(this.scene);
     this.vfx = new VisualEffectsManager(this.scene);
     this.schools = new FishSchoolManager(this.scene, 132);
     this.collectibles = new CollectiblesManager(this.scene, this.world.arches);
@@ -802,7 +806,8 @@ export class UnderwaterEngine {
     } else if (code === "KeyF") {
       if (
         this.dungeon.active ||
-        this.expeditions.activeMap === "leviathan_canyon"
+        this.expeditions.activeMap === "leviathan_canyon" ||
+        this.captureEscape.phase === "escaping"
       ) {
         this.triggerAttack();
       } else {
@@ -873,12 +878,13 @@ export class UnderwaterEngine {
       !this.pointerMoved &&
       performance.now() - this.pointerDownTime < 220;
     this.isDragging = false;
-    // Quick canvas click fires Hydro-Blast inside the Dungeon OR Kraken Boss Arena!
+    // Quick canvas click fires Hydro-Blast inside the Dungeon, Kraken Boss Arena, OR Escape Tank!
     if (
       quickTap &&
       this.started &&
       (this.dungeon.active ||
-        this.expeditions.activeMap === "leviathan_canyon") &&
+        this.expeditions.activeMap === "leviathan_canyon" ||
+        this.captureEscape.phase === "escaping") &&
       !this.paused &&
       !this.dungeon.activeRiddle
     ) {
@@ -1323,10 +1329,76 @@ export class UnderwaterEngine {
     );
     const fired = this.dungeon.active
       ? this.dungeon.triggerPlayerAttack(this.playerPos, forward)
-      : this.expeditions.firePlayerBlast(this.playerPos, forward);
+      : this.captureEscape.phase === "escaping"
+        ? (() => {
+            const hit = this.captureEscape.hitNearestTarget(this.playerPos);
+            if (hit.hitLabel) {
+              this.vfx.triggerAbilityBurst(this.playerPos, "#facc15", 10);
+              this.addPopup(`Сломано: ${hit.hitLabel}!`, "#facc15", "combo");
+              if (hit.exitUnlocked) {
+                this.audio.playFinishFanfare(true);
+                this.showToast(
+                  "Труба побега ОТКРЫТА! Плыви в светящийся выход наверху!",
+                  4.2
+                );
+              }
+              this.emitHud();
+              return true;
+            }
+            return false;
+          })()
+        : this.expeditions.firePlayerBlast(this.playerPos, forward);
     if (fired) {
       this.audio.playRing(1.35);
     }
+  }
+
+  public startEscapeFromIntro(): void {
+    if (this.captureEscape.phase !== "intro") return;
+    const spawn = this.captureEscape.startEscapeGameplay();
+    this.playerPos.copy(spawn);
+    this.yaw = Math.PI;
+    this.pitch = 0.05;
+    this.speed = 4;
+    this.camPos.set(spawn.x, spawn.y + 2.5, spawn.z + 9);
+    this.camLook.set(0, ESCAPE_ARENA_Y + 2, -16);
+    this.audio.resume();
+    this.audio.playSonar();
+    this.emitHud();
+  }
+
+  public cycleEscapeIntroScenario(): void {
+    this.captureEscape.cycleIntroScenario();
+    this.audio.playBubble(1.2);
+    this.emitHud();
+  }
+
+  public abortEscapeToOcean(): void {
+    const ret = this.captureEscape.abortEscapeToOcean();
+    this.playerPos.copy(ret);
+    this.yaw = Math.PI;
+    this.pitch = 0;
+    this.camPos.set(ret.x, ret.y + 4, ret.z + 11);
+    this.audio.playBubble(1.1);
+    this.showToast("Ты вернулся в открытый океан!", 2.4);
+    this.emitHud();
+  }
+
+  public triggerQuickTrapEscape(scenario?: EscapeScenarioId): void {
+    if (this.dungeon.active) this.dungeon.exitDungeon();
+    if (this.home.inside) this.home.exitHouse();
+    if (this.expeditions.activeMap !== "main_ocean") {
+      this.expeditions.switchMap("main_ocean");
+    }
+    this.activeNpc = null;
+    this.captureEscape.triggerCaptureIntro(
+      this.playerPos,
+      this.progression.escapedScenarios,
+      scenario
+    );
+    this.audio.resume();
+    this.audio.playCountdownBeep(false);
+    this.emitHud();
   }
 
   public acceptFlockInvites(): void {
@@ -1816,6 +1888,26 @@ export class UnderwaterEngine {
       this.dayPhaseLabel = "День";
     }
 
+    // Crystal-clear bright interior lighting for all 3 Escape Tank Arenas!
+    if (this.captureEscape.phase === "escaping") {
+      this.fog.color.setHex(
+        this.captureEscape.scenarioId === "atac_market"
+          ? 0x164e63
+          : this.captureEscape.scenarioId === "pet_shop"
+            ? 0x3b0764
+            : 0x1e293b
+      );
+      this.fog.density = 0.0022;
+      this.hemiLight.color.setHex(0xffffff);
+      this.hemiLight.groundColor.setHex(0x94a3b8);
+      this.hemiLight.intensity = 1.65;
+      this.sunLight.color.setHex(0xfffbeb);
+      this.sunLight.intensity = 1.35;
+      this.playerLight.intensity = 1.8;
+      this.playerLight.position.copy(this.playerPos);
+      return;
+    }
+
     // Dedicated atmospheric lighting for Separate Expedition Maps!
     if (this.expeditions.activeMap === "sunset_atoll") {
       this.fog.color.setHex(0xc96b4b);
@@ -2216,7 +2308,9 @@ export class UnderwaterEngine {
 
     this.playerPos.addScaledVector(this.playerVel, dt);
 
-    if (this.home.inside) {
+    if (this.captureEscape.phase === "escaping") {
+      this.captureEscape.clampPlayerInTank(this.playerPos);
+    } else if (this.home.inside) {
       this.home.clampPlayerInsideHome(this.playerPos);
     } else if (this.expeditions.activeMap !== "main_ocean") {
       this.expeditions.clampPlayerInExpedition(this.playerPos);
@@ -2376,7 +2470,15 @@ export class UnderwaterEngine {
       .addScaledVector(forward, -dist)
       .add(new THREE.Vector3(0, 2.5, 0));
 
-    if (this.home.inside) {
+    if (this.captureEscape.phase === "escaping") {
+      desiredCamPos.x = THREE.MathUtils.clamp(desiredCamPos.x, -17.2, 17.2);
+      desiredCamPos.y = THREE.MathUtils.clamp(
+        desiredCamPos.y,
+        ESCAPE_ARENA_Y - 8.5,
+        ESCAPE_ARENA_Y + 9.5
+      );
+      desiredCamPos.z = THREE.MathUtils.clamp(desiredCamPos.z, -10.5, 11.4);
+    } else if (this.home.inside) {
       desiredCamPos.y = THREE.MathUtils.clamp(
         desiredCamPos.y,
         HOME_INTERIOR_Y - 5.2,
@@ -2550,6 +2652,7 @@ export class UnderwaterEngine {
       boosting: this.currentBoosting,
       oceanEvent: this.oceanEvents.getHudState(),
       boss: this.expeditions.getBossHudState(),
+      escape: this.captureEscape.getHudState(this.progression.escapedScenarios),
       unlockedAchievements: Array.from(this.progression.unlockedAchievements),
       minimap: {
         playerX: this.playerPos.x,
@@ -2581,6 +2684,7 @@ export class UnderwaterEngine {
           z: HOME_SITE_POS.z,
           built: this.home.built,
         },
+        traps: this.captureEscape.getTrapMapData(),
       },
       pearls: this.collectibles.getCollectedCount(),
       totalPearls: this.collectibles.getTotalPearls(),
@@ -2622,7 +2726,12 @@ export class UnderwaterEngine {
     const rawDt = THREE.MathUtils.clamp((now - this.lastTime) / 1000, 0, 0.05);
     this.lastTime = now;
 
-    if (this.paused || this.activeNpc || this.dungeon.activeRiddle) {
+    if (
+      this.paused ||
+      this.activeNpc ||
+      this.dungeon.activeRiddle ||
+      this.captureEscape.phase === "intro"
+    ) {
       this.renderer.render(this.scene, this.camera);
       return;
     }
@@ -2768,7 +2877,8 @@ export class UnderwaterEngine {
     const inMainOcean =
       !this.dungeon.active &&
       !this.home.inside &&
-      this.expeditions.activeMap === "main_ocean";
+      this.expeditions.activeMap === "main_ocean" &&
+      this.captureEscape.phase === "none";
 
     this.fishVillage.update(
       dt,
@@ -2797,6 +2907,67 @@ export class UnderwaterEngine {
       this.refreshStoryProgress();
       this.emitHud();
     }
+    const escapeRes = this.captureEscape.update(
+      dt,
+      this.elapsed,
+      this.playerPos,
+      inMainOcean && this.race.status === "idle",
+      this.started && !this.showIntroStory,
+      this.progression.escapedScenarios
+    );
+    if (escapeRes.capturedByTrapName) {
+      this.isDragging = false;
+      this.keys.clear();
+      this.audio.playCountdownBeep(false);
+      this.emitHud();
+    }
+    if (escapeRes.targetCompletedLabel) {
+      this.audio.playRing(1.4);
+      this.vfx.triggerAbilityBurst(this.playerPos, "#facc15", 10);
+      this.addPopup(`Сломано: ${escapeRes.targetCompletedLabel}!`, "#facc15", "combo");
+      this.emitHud();
+    }
+    if (escapeRes.exitUnlockedNow) {
+      this.audio.playFinishFanfare(true);
+      this.showToast(
+        "Труба побега ОТКРЫТА! Плыви в светящийся выход наверху!",
+        4.2
+      );
+      this.emitHud();
+    }
+    if (escapeRes.hitByHazardToast) {
+      this.audio.playCountdownBeep(false);
+      this.showToast(escapeRes.hitByHazardToast, 3.0);
+      this.emitHud();
+    }
+    if (escapeRes.escapedScenario) {
+      this.progression.escapedScenarios.add(escapeRes.escapedScenario);
+      const leveledUp = this.progression.addReward(
+        escapeRes.rewardPearls,
+        escapeRes.rewardXp
+      );
+      this.progression.save();
+      this.playerPos.copy(this.captureEscape.returnOceanPos);
+      this.yaw = Math.PI;
+      this.pitch = 0;
+      this.camPos.set(
+        this.playerPos.x,
+        this.playerPos.y + 4,
+        this.playerPos.z + 11
+      );
+      this.audio.playFinishFanfare(true);
+      this.vfx.triggerAbilityBurst(this.playerPos, "#34d399", 20);
+      this.addPopup(
+        `ПОБЕГ УДАЛСЯ! +${escapeRes.rewardPearls} ж.`,
+        "#34d399",
+        "story"
+      );
+      if (escapeRes.escapeToast) this.showToast(escapeRes.escapeToast, 5.2);
+      if (leveledUp) this.refreshPlayerScaleAndAura();
+      this.checkAchievements();
+      this.emitHud();
+    }
+
     const evRes = this.oceanEvents.update(
       dt,
       this.elapsed,

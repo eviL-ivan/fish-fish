@@ -164,6 +164,20 @@ const INITIAL_HUD: HudState = {
     playerHp: 100,
     playerMaxHp: 100,
   },
+  escape: {
+    phase: "none",
+    scenarioId: "atac_market",
+    title: "Супермаркет «АТАК» — Рыбный отдел",
+    locationBadge: "Исход 1 из 3",
+    introText: "",
+    objectiveText: "",
+    hazardWarning: null,
+    progress: 0,
+    target: 3,
+    exitOpen: false,
+    escapesCompleted: [],
+    trapNearbyName: null,
+  },
   unlockedAchievements: [],
   minimap: {
     playerX: 0,
@@ -825,7 +839,10 @@ export default function UnderwaterGame() {
       {hud.started && !hud.showIntroStory && !photoMode && (
         <>
           {/* TOP-CENTER COMPASS WITH STORY WAYPOINT (cleanly below top action bar, zero overlap!) */}
-          {!hud.paused && !hud.home.inside && !hud.dungeon.active && (
+          {!hud.paused &&
+            !hud.home.inside &&
+            !hud.dungeon.active &&
+            hud.escape.phase === "none" && (
             <div className="pointer-events-none absolute top-16 left-1/2 z-10 -translate-x-1/2">
               <CompassBar
                 playerX={hud.minimap.playerX}
@@ -1001,6 +1018,12 @@ export default function UnderwaterGame() {
                 </div>
               )}
 
+              {hud.escape.trapNearbyName && hud.escape.phase === "none" && (
+                <div className="rounded-2xl border border-rose-400/60 bg-rose-950/80 px-3.5 py-1.5 text-[11px] font-black text-rose-100 shadow-lg backdrop-blur-md">
+                  Осторожно! Рядом {hud.escape.trapNearbyName} — не попадись на приманку!
+                </div>
+              )}
+
               {/* Active Jetstream Current / Hobo Stink Curse / Dungeon Combat Status / Buffs */}
               {hud.hoboFollowing && (
                 <div className="rounded-2xl border border-lime-400/50 bg-lime-950/75 px-3.5 py-1.5 text-[11px] font-extrabold text-lime-200 shadow-lg backdrop-blur-md">
@@ -1116,6 +1139,16 @@ export default function UnderwaterGame() {
                   }`}
                 >
                   Карта
+                </button>
+              )}
+
+              {hud.escape.phase === "escaping" && (
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.abortEscapeToOcean()}
+                  className="cursor-pointer rounded-xl border border-amber-300/45 bg-amber-500/20 px-3 py-2 text-xs font-extrabold text-amber-100 backdrop-blur-md transition hover:bg-amber-500/35"
+                >
+                  В Океан
                 </button>
               )}
 
@@ -1277,6 +1310,52 @@ export default function UnderwaterGame() {
 
           {/* CENTER FLOATING BANNERS (positioned cleanly clear of top-left quest & top-right buttons!) */}
           <div className="pointer-events-none absolute top-28 left-1/2 z-10 flex w-full max-w-md -translate-x-1/2 flex-col items-center gap-2 px-3">
+            {/* 3D CAPTURE ESCAPE MISSION HUD BAR (АТАК / Зоомагазин / Квартира людей!) */}
+            {hud.escape.phase === "escaping" && !hud.paused && (
+              <div className="pointer-events-auto w-full rounded-2xl border border-rose-400/60 bg-slate-950/88 px-4 py-2.5 shadow-[0_0_32px_rgba(244,63,94,0.38)] backdrop-blur-xl">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-black tracking-[0.16em] text-rose-300 uppercase">
+                    ПОБЕГ • {hud.escape.title}
+                  </span>
+                  <span className="font-mono text-[11px] font-black text-amber-200">
+                    {hud.escape.progress}/{hud.escape.target}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/15">
+                  <div
+                    className={`h-full rounded-full transition-all duration-200 ${
+                      hud.escape.exitOpen
+                        ? "bg-gradient-to-r from-emerald-400 to-cyan-300"
+                        : "bg-gradient-to-r from-amber-400 to-rose-400"
+                    }`}
+                    style={{
+                      width: `${Math.round(
+                        (hud.escape.progress / Math.max(1, hud.escape.target)) *
+                          100
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] font-bold text-cyan-100/90">
+                  <span className="leading-snug">{hud.escape.objectiveText}</span>
+                  {!hud.escape.exitOpen && (
+                    <button
+                      type="button"
+                      onClick={() => engineRef.current?.triggerAttack()}
+                      className="shrink-0 cursor-pointer rounded-lg bg-amber-400 px-2.5 py-1 text-[10px] font-black text-slate-950 hover:brightness-110"
+                    >
+                      Сломать [F]
+                    </button>
+                  )}
+                </div>
+                {hud.escape.hazardWarning && (
+                  <div className="mt-1.5 rounded-xl bg-rose-500/25 px-3 py-1 text-center text-[11px] font-black text-rose-200">
+                    {hud.escape.hazardWarning}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* ANCIENT KRAKEN BOSS HEALTH BAR (Leviathan Canyon!) */}
             {hud.boss.active && !hud.boss.defeated && !hud.paused && (
               <div className="pointer-events-auto w-full rounded-2xl border border-fuchsia-400/55 bg-slate-950/85 px-4 py-2.5 shadow-[0_0_32px_rgba(192,132,252,0.4)] backdrop-blur-xl">
@@ -1644,11 +1723,12 @@ export default function UnderwaterGame() {
             </div>
           )}
 
-          {/* LIVE MINI-MAP RADAR (Bottom-Right, hidden inside Dungeon, Home or Expedition Maps) */}
+          {/* LIVE MINI-MAP RADAR (Bottom-Right, hidden inside Dungeon, Home, Escape Tank or Expedition Maps) */}
           {!hud.paused &&
             !hud.activeNpc &&
             !hud.dungeon.active &&
             !hud.home.inside &&
+            hud.escape.phase === "none" &&
             hud.activeMap === "main_ocean" && (
               <div
                 onClick={() => setAtlasOpen(true)}
@@ -1822,7 +1902,9 @@ export default function UnderwaterGame() {
                 stamina={hud.stamina}
                 aboveWater={hud.aboveWater}
                 inDungeon={
-                  hud.dungeon.active || (hud.boss.active && !hud.boss.defeated)
+                  hud.dungeon.active ||
+                  (hud.boss.active && !hud.boss.defeated) ||
+                  hud.escape.phase === "escaping"
                 }
                 onAttack={() => engineRef.current?.triggerAttack()}
               />
@@ -1902,6 +1984,51 @@ export default function UnderwaterGame() {
           )}
         </>
       )}
+      {/* CAPTURE TRAP INTRO MODAL ("ТЕБЯ ПОЙМАЛИ!" — 3 OUTCOMES!) */}
+      {hud.started && hud.escape.phase === "intro" && (
+        <div className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-slate-950/78 p-4 backdrop-blur-md">
+          <div className="w-full max-w-lg rounded-3xl border-2 border-rose-400/70 bg-slate-950/96 p-6 shadow-[0_24px_90px_rgba(244,63,94,0.45)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-black tracking-[0.22em] text-rose-400 uppercase">
+                ТЕБЯ ПОЙМАЛИ В ЛОВУШКУ!
+              </span>
+              <span className="rounded-lg bg-white/10 px-2.5 py-1 font-mono text-[10px] font-bold text-amber-200">
+                Побегов: {hud.escape.escapesCompleted.length}/3
+              </span>
+            </div>
+
+            <div className="mt-2 inline-block rounded-full border border-amber-300/40 bg-amber-400/15 px-3 py-0.5 text-[11px] font-black text-amber-200">
+              {hud.escape.locationBadge}
+            </div>
+
+            <h2 className="mt-2 text-2xl font-black text-white sm:text-3xl">
+              {hud.escape.title}
+            </h2>
+
+            <p className="mt-3 text-sm leading-relaxed text-cyan-50/85">
+              {hud.escape.introText}
+            </p>
+
+            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => engineRef.current?.startEscapeFromIntro()}
+                className="flex-1 cursor-pointer rounded-2xl bg-gradient-to-r from-rose-500 via-orange-400 to-amber-300 py-3.5 text-sm font-black text-slate-950 shadow-xl transition hover:brightness-110 active:scale-[0.98]"
+              >
+                Начать побег!
+              </button>
+              <button
+                type="button"
+                onClick={() => engineRef.current?.cycleEscapeIntroScenario()}
+                className="cursor-pointer rounded-2xl border border-white/20 bg-white/10 px-4 py-3.5 text-xs font-extrabold text-white transition hover:bg-white/20"
+              >
+                Другой исход
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* WORLD ATLAS & EXPEDITION MAPS MODAL */}
       {hud.started && atlasOpen && (
         <WorldAtlasModal
@@ -1911,12 +2038,17 @@ export default function UnderwaterGame() {
           storyTargetRegionId={hud.story.waypoint?.targetRegionId}
           bottlesFound={hud.bottlesFound}
           totalBottles={hud.totalBottles}
+          escapesCompleted={hud.escape.escapesCompleted}
           onTravelMap={(mapId) => {
             engineRef.current?.travelToMap(mapId);
             setAtlasOpen(false);
           }}
           onTravelRegion={(regionId) => {
             engineRef.current?.travelToRegion(regionId);
+            setAtlasOpen(false);
+          }}
+          onTriggerTrapScenario={(scenario) => {
+            engineRef.current?.triggerQuickTrapEscape(scenario);
             setAtlasOpen(false);
           }}
           onClose={() => setAtlasOpen(false)}

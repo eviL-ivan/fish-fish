@@ -5,6 +5,7 @@ import {
   BUILDING_DEFS,
   BuildingTypeId,
   DEFAULT_CUSTOM_STYLE,
+  EscapeScenarioId,
   FishCustomStyle,
   FishSkinConfig,
   HomeFurnitureId,
@@ -57,6 +58,7 @@ export interface SavedProgress {
   maxComboEver: number;
   krakenDefeatedCount: number;
   galleonTreasuresEver: number;
+  escapedScenarios: EscapeScenarioId[];
 }
 
 export const DEFAULT_UPGRADES: UpgradeLevels = {
@@ -114,6 +116,7 @@ export class ProgressionManager {
   public maxComboEver = 0;
   public krakenDefeatedCount = 0;
   public galleonTreasuresEver = 0;
+  public escapedScenarios = new Set<EscapeScenarioId>();
 
   constructor() {
     this.load();
@@ -228,6 +231,9 @@ export class ProgressionManager {
       if (typeof parsed.galleonTreasuresEver === "number") {
         this.galleonTreasuresEver = parsed.galleonTreasuresEver;
       }
+      if (Array.isArray(parsed.escapedScenarios)) {
+        this.escapedScenarios = new Set(parsed.escapedScenarios);
+      }
     } catch {
       // Ignore malformed storage
     }
@@ -271,6 +277,7 @@ export class ProgressionManager {
       maxComboEver: this.maxComboEver,
       krakenDefeatedCount: this.krakenDefeatedCount,
       galleonTreasuresEver: this.galleonTreasuresEver,
+      escapedScenarios: Array.from(this.escapedScenarios),
     };
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -544,6 +551,7 @@ export class ProgressionManager {
       ghost_plunderer: this.galleonTreasuresEver >= 1,
       kraken_slayer: this.krakenDefeatedCount >= 1,
       ocean_guardian: this.storyChapterIndex >= 5,
+      master_escapist: this.escapedScenarios.size >= 3,
     };
 
     const newlyUnlocked: AchievementDef[] = [];
