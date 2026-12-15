@@ -23,6 +23,7 @@ import {
   MerchantsAndBuildingsManager,
 } from "./merchantsAndBuildings";
 import { OceanCreaturesManager } from "./oceanCreatures";
+import { OceanEventsManager } from "./oceanEvents";
 import { WorldDetailsManager } from "./worldDetails";
 import { OceanLifeAndDangerManager } from "./oceanLifeAndDanger";
 import { ProgressionManager } from "./progression";
@@ -110,6 +111,7 @@ export class UnderwaterEngine {
   private creatures: OceanCreaturesManager;
   private worldDetails: WorldDetailsManager;
   private expeditions: ExpeditionMapsManager;
+  private oceanEvents: OceanEventsManager;
   private vfx: VisualEffectsManager;
   private schools: FishSchoolManager;
   private collectibles: CollectiblesManager;
@@ -159,6 +161,7 @@ export class UnderwaterEngine {
   private nextPopupId = 1;
   private cachedStoryHud!: StoryChapterHudState;
   private currentBoosting = false;
+  private eventSpeedBonus = 1.0;
 
   // Fishing Hook Capture State
   private hookCapture: HookCaptureState = {
@@ -281,6 +284,7 @@ export class UnderwaterEngine {
     this.creatures = new OceanCreaturesManager(this.scene);
     this.worldDetails = new WorldDetailsManager(this.scene);
     this.expeditions = new ExpeditionMapsManager(this.scene);
+    this.oceanEvents = new OceanEventsManager(this.scene);
     this.vfx = new VisualEffectsManager(this.scene);
     this.schools = new FishSchoolManager(this.scene, 132);
     this.collectibles = new CollectiblesManager(this.scene, this.world.arches);
@@ -288,6 +292,7 @@ export class UnderwaterEngine {
 
     // Restore persistent counters & Fish Studio state before building player fish
     this.creatures.shellsStolenCount = this.progression.shellsStolenCount;
+    this.expeditions.krakenDefeatedCount = this.progression.krakenDefeatedCount;
     this.loadStudioState();
 
     // Player Fish
@@ -504,6 +509,10 @@ export class UnderwaterEngine {
             : this.comboCount >= 2
               ? 2
               : 1;
+    if (mult > this.progression.maxComboEver) {
+      this.progression.maxComboEver = mult;
+      this.checkAchievements();
+    }
     if (mult >= 2) {
       const extraPearls = bonusPearlBase > 0 ? Math.min(4, mult - 1) : 0;
       const extraXp = mult * 3;
@@ -566,6 +575,54 @@ export class UnderwaterEngine {
       // Immediately evaluate the next chapter so HUD transitions smoothly
       this.refreshStoryProgress();
     }
+    this.checkAchievements();
+  }
+
+  private checkAchievements(): void {
+    const unlocked = this.progression.evaluateAchievements(this.home.built);
+    if (unlocked.length === 0) return;
+    const first = unlocked[0];
+    this.audio.playFinishFanfare(true);
+    this.vfx.triggerAbilityBurst(this.playerPos, first.accent, 15);
+    this.addPopup(
+      `ДОСТИЖЕНИЕ: ${first.title} (+${first.reward} ж.)`,
+      first.accent,
+      "story"
+    );
+    this.showToast(
+      `Открыто достижение «${first.title}» (+${first.reward} жемчуга)!`,
+      4.5
+    );
+  }
+
+  public triggerNextOceanEvent(): void {
+    if (this.expeditions.activeMap !== "main_ocean" || this.dungeon.active || this.home.inside) {
+      this.showToast("События океана доступны в открытом океане!", 2.5);
+      this.emitHud();
+      return;
+    }
+    const ev = this.oceanEvents.triggerNextEvent(this.playerPos);
+    this.audio.resume();
+    this.audio.playSonar();
+    this.vfx.triggerAbilityBurst(this.playerPos, ev.accent, 14);
+    this.showToast(`Событие океана: ${ev.title}! ${ev.subtitle}`, 4.4);
+    this.emitHud();
+  }
+
+  private handleKrakenDefeated(): void {
+    this.progression.krakenDefeatedCount++;
+    const leveledUp = this.progression.addReward(50, 150);
+    this.progression.save();
+    this.audio.playFinishFanfare(true);
+    this.vfx.triggerAbilityBurst(this.playerPos, "#fde047", 22);
+    this.addPopup("КРАКЕН ПОВЕРЖЕН! +50 ж.", "#fde047", "story");
+    this.showToast(
+      "Победа над Древним Кракеном Бездны! (+50 жемчуга, +150 XP!)",
+      5.2
+    );
+    if (leveledUp) this.refreshPlayerScaleAndAura();
+    this.checkAchievements();
+    this.emitHud();
   }
 
   public triggerSpeciesAbility(): void {
@@ -599,6 +656,8 @@ export class UnderwaterEngine {
           Math.cos(this.yaw) * cosP
         );
         this.dungeon.triggerPlayerAttack(this.playerPos, fwd);
+      } else if (this.expeditions.activeMap === "leviathan_canyon") {
+        if (this.expeditions.damageBossDirect(34)) this.handleKrakenDefeated();
       }
     } else if (ability.id === "abyss_flash") {
       this.triggerSonarCall();
@@ -610,6 +669,8 @@ export class UnderwaterEngine {
           Math.cos(this.yaw) * cosP
         );
         this.dungeon.triggerPlayerAttack(this.playerPos, fwd);
+      } else if (this.expeditions.activeMap === "leviathan_canyon") {
+        if (this.expeditions.damageBossDirect(32)) this.handleKrakenDefeated();
       }
       this.showToast("Вспышка Бездны озарила океан и подсветила тайны!", 3.0);
     } else if (ability.id === "hyper_torpedo") {
@@ -621,6 +682,7 @@ export class UnderwaterEngine {
     } else if (ability.id === "reef_call") {
       this.stamina = 100;
       this.dungeon.healFull();
+      this.expeditions.healPlayerBoss();
       this.schools.inviteNearbyFish(this.playerPos, 65);
       this.schools.acceptPendingFlock();
       this.showToast("Зов Рифа! Силы и здоровье восстановлены на 100%!", 3.0);
@@ -738,7 +800,10 @@ export class UnderwaterEngine {
     } else if (code === "KeyX") {
       this.releaseFlockToSolo();
     } else if (code === "KeyF") {
-      if (this.dungeon.active) {
+      if (
+        this.dungeon.active ||
+        this.expeditions.activeMap === "leviathan_canyon"
+      ) {
         this.triggerAttack();
       } else {
         this.triggerSonarCall();
@@ -808,8 +873,15 @@ export class UnderwaterEngine {
       !this.pointerMoved &&
       performance.now() - this.pointerDownTime < 220;
     this.isDragging = false;
-    // Quick canvas click fires Hydro-Blast inside the Dungeon!
-    if (quickTap && this.started && this.dungeon.active && !this.paused && !this.dungeon.activeRiddle) {
+    // Quick canvas click fires Hydro-Blast inside the Dungeon OR Kraken Boss Arena!
+    if (
+      quickTap &&
+      this.started &&
+      (this.dungeon.active ||
+        this.expeditions.activeMap === "leviathan_canyon") &&
+      !this.paused &&
+      !this.dungeon.activeRiddle
+    ) {
       this.triggerAttack();
     }
   };
@@ -1249,7 +1321,9 @@ export class UnderwaterEngine {
       Math.sin(this.pitch),
       Math.cos(this.yaw) * cosP
     );
-    const fired = this.dungeon.triggerPlayerAttack(this.playerPos, forward);
+    const fired = this.dungeon.active
+      ? this.dungeon.triggerPlayerAttack(this.playerPos, forward)
+      : this.expeditions.firePlayerBlast(this.playerPos, forward);
     if (fired) {
       this.audio.playRing(1.35);
     }
@@ -2021,7 +2095,8 @@ export class UnderwaterEngine {
 
     const elixirMult =
       (this.turboElixirTimer > 0 ? 1.3 : 1.0) *
-      (this.home.wellRestedTimer > 0 ? 1.2 : 1.0);
+      (this.home.wellRestedTimer > 0 ? 1.2 : 1.0) *
+      this.eventSpeedBonus;
     const speedMult = this.progression.getSpeedMultiplier(skin) * elixirMult;
     const inRace = this.race.status === "racing";
     const baseCruise = (inRace ? 19.0 : 18.0) * speedMult;
@@ -2099,7 +2174,10 @@ export class UnderwaterEngine {
         this.airVelY = Math.max(10.5, fy * this.speed + this.geyserUpwardVel);
         this.audio.playBubble(1.55);
         this.vfx.triggerWaterSplash(this.playerPos.x, this.playerPos.z, 1.15);
+        this.progression.breachJumpsEver++;
+        this.progression.save();
         this.registerCombo("Прыжок над волнами!", 1);
+        this.checkAchievements();
         // 3 fresh-air leaps out of water also wash off the Hobo Fish stink!
         if (this.fishVillage.hoboFollowing) {
           this.hoboBreachWashCount += 1;
@@ -2470,6 +2548,9 @@ export class UnderwaterEngine {
         kind,
       })),
       boosting: this.currentBoosting,
+      oceanEvent: this.oceanEvents.getHudState(),
+      boss: this.expeditions.getBossHudState(),
+      unlockedAchievements: Array.from(this.progression.unlockedAchievements),
       minimap: {
         playerX: this.playerPos.x,
         playerZ: this.playerPos.z,
@@ -2716,6 +2797,33 @@ export class UnderwaterEngine {
       this.refreshStoryProgress();
       this.emitHud();
     }
+    const evRes = this.oceanEvents.update(
+      dt,
+      this.elapsed,
+      this.playerPos,
+      inMainOcean,
+      this.started && !this.showIntroStory
+    );
+    this.eventSpeedBonus = evRes.speedBonus;
+    if (evRes.pearlsGained > 0 || evRes.xpGained > 0) {
+      const leveledUp = this.progression.addReward(evRes.pearlsGained, evRes.xpGained);
+      if (leveledUp) this.refreshPlayerScaleAndAura();
+    }
+    if (evRes.treasureOpened) {
+      this.progression.galleonTreasuresEver++;
+      this.progression.save();
+      this.vfx.triggerAbilityBurst(this.playerPos, "#34d399", 16);
+      this.registerCombo("Клад события!", 2);
+      this.checkAchievements();
+    }
+    if (evRes.playedSound === "chest") this.audio.playFinishFanfare(true);
+    else if (evRes.playedSound === "pearl") this.audio.playPearl();
+    if (evRes.popupText) this.addPopup(evRes.popupText, "#fde047", "pearl");
+    if (evRes.toast) {
+      this.showToast(evRes.toast, 4.4);
+      this.emitHud();
+    }
+
     const expRes = this.expeditions.update(dt, this.elapsed, this.playerPos);
     if (expRes.pearlsGained > 0) {
       this.progression.addReward(expRes.pearlsGained, 20);
@@ -2730,6 +2838,23 @@ export class UnderwaterEngine {
       if (expRes.collectedLabel) {
         this.showToast(`Найдено: ${expRes.collectedLabel}`, 3.0);
       }
+      this.emitHud();
+    }
+    if (expRes.bossHit) {
+      this.audio.playBubble(1.5);
+    }
+    if (expRes.bossDefeatedNow) {
+      this.handleKrakenDefeated();
+    }
+    if (expRes.playerHitByBoss) {
+      this.audio.playCountdownBeep(false);
+    }
+    if (expRes.playerDefeatedByBoss) {
+      this.showToast(
+        "Кракен отбросил тебя ко входу Каньона! Используй [E] и уклоняйся от фиолетовых сфер!",
+        4.2
+      );
+      this.playerPos.set(0, LEVIATHAN_CANYON_Y - 6, 72);
       this.emitHud();
     }
     if (expRes.ringBoost) {

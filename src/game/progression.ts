@@ -1,4 +1,7 @@
 import {
+  ACHIEVEMENT_DEFS,
+  AchievementDef,
+  AchievementId,
   BUILDING_DEFS,
   BuildingTypeId,
   DEFAULT_CUSTOM_STYLE,
@@ -48,6 +51,12 @@ export interface SavedProgress {
   homeResources: HomeResources;
   ownedFurniture: HomeFurnitureId[];
   shellsStolenCount: number;
+  // 2.5 Achievements & Event Stats
+  unlockedAchievements: AchievementId[];
+  breachJumpsEver: number;
+  maxComboEver: number;
+  krakenDefeatedCount: number;
+  galleonTreasuresEver: number;
 }
 
 export const DEFAULT_UPGRADES: UpgradeLevels = {
@@ -100,6 +109,11 @@ export class ProgressionManager {
   };
   public ownedFurniture: HomeFurnitureId[] = [];
   public shellsStolenCount = 0;
+  public unlockedAchievements = new Set<AchievementId>();
+  public breachJumpsEver = 0;
+  public maxComboEver = 0;
+  public krakenDefeatedCount = 0;
+  public galleonTreasuresEver = 0;
 
   constructor() {
     this.load();
@@ -199,6 +213,21 @@ export class ProgressionManager {
       if (typeof parsed.shellsStolenCount === "number") {
         this.shellsStolenCount = parsed.shellsStolenCount;
       }
+      if (Array.isArray(parsed.unlockedAchievements)) {
+        this.unlockedAchievements = new Set(parsed.unlockedAchievements);
+      }
+      if (typeof parsed.breachJumpsEver === "number") {
+        this.breachJumpsEver = parsed.breachJumpsEver;
+      }
+      if (typeof parsed.maxComboEver === "number") {
+        this.maxComboEver = parsed.maxComboEver;
+      }
+      if (typeof parsed.krakenDefeatedCount === "number") {
+        this.krakenDefeatedCount = parsed.krakenDefeatedCount;
+      }
+      if (typeof parsed.galleonTreasuresEver === "number") {
+        this.galleonTreasuresEver = parsed.galleonTreasuresEver;
+      }
     } catch {
       // Ignore malformed storage
     }
@@ -237,6 +266,11 @@ export class ProgressionManager {
       homeResources: this.homeResources,
       ownedFurniture: this.ownedFurniture,
       shellsStolenCount: this.shellsStolenCount,
+      unlockedAchievements: Array.from(this.unlockedAchievements),
+      breachJumpsEver: this.breachJumpsEver,
+      maxComboEver: this.maxComboEver,
+      krakenDefeatedCount: this.krakenDefeatedCount,
+      galleonTreasuresEver: this.galleonTreasuresEver,
     };
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -496,5 +530,32 @@ export class ProgressionManager {
 
     if (newlyCompleted.length > 0) this.save();
     return { quests, newlyCompleted };
+  }
+
+  public evaluateAchievements(homeBuiltNow: boolean): AchievementDef[] {
+    const checks: Record<AchievementId, boolean> = {
+      sky_leaper: this.breachJumpsEver >= 3,
+      shell_bandit: this.shellsStolenCount >= 1,
+      bottle_reader: this.bottlesFoundCount >= 3,
+      reef_architect: this.placedBuildings.length >= 2,
+      combo_master: this.maxComboEver >= 4,
+      home_sweet_home: (homeBuiltNow || this.homeBuilt) && this.sleptInHome,
+      dungeon_raider: this.dungeonChestsOpenedEver >= 1,
+      ghost_plunderer: this.galleonTreasuresEver >= 1,
+      kraken_slayer: this.krakenDefeatedCount >= 1,
+      ocean_guardian: this.storyChapterIndex >= 5,
+    };
+
+    const newlyUnlocked: AchievementDef[] = [];
+    for (const def of ACHIEVEMENT_DEFS) {
+      if (checks[def.id] && !this.unlockedAchievements.has(def.id)) {
+        this.unlockedAchievements.add(def.id);
+        this.currency += def.reward;
+        this.xp += def.reward * 2;
+        newlyUnlocked.push(def);
+      }
+    }
+    if (newlyUnlocked.length > 0) this.save();
+    return newlyUnlocked;
   }
 }

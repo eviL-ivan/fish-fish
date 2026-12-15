@@ -23,6 +23,11 @@ interface FloatingDuck {
   phase: number;
 }
 
+interface LivingAnemone {
+  tentacles: THREE.Mesh[];
+  phase: number;
+}
+
 const BOTTLE_NOTES: string[] = [
   "Записка в бутылке: «День 42 — Краб-Отшельник угнал мой компас. Теперь плыву по звёздам!»",
   "Записка в бутылке: «Говорят, в Каньоне Левиафана спрятаны кристаллы дороже короны!»",
@@ -53,6 +58,7 @@ export class WorldDetailsManager {
   private clams: AnimatedClam[] = [];
   private bottles: MessageBottle[] = [];
   private ducks: FloatingDuck[] = [];
+  private anemones: LivingAnemone[] = [];
   private sporePoints?: THREE.Points;
 
   constructor(scene: THREE.Scene) {
@@ -576,6 +582,46 @@ export class WorldDetailsManager {
       scene.add(duck);
       this.ducks.push({ group: duck, baseX: dx, baseZ: dz, phase: i * 1.4 });
     }
+
+    // 24 Living Swaying Bioluminescent Coral Anemones on shallow reefs & village!
+    const anemCols = [0xf472b6, 0x22d3ee, 0xfbbf24, 0xc084fc, 0x34d399];
+    const stalkGeo = new THREE.CylinderGeometry(0.14, 0.24, 1.85, 6);
+    stalkGeo.translate(0, 0.92, 0);
+    const tipGeo = new THREE.SphereGeometry(0.2, 6, 6);
+    for (let i = 0; i < 24; i++) {
+      const ax = (rand() - 0.5) * 320;
+      const az = (rand() - 0.5) * 320;
+      const ay = getTerrainHeight(ax, az);
+      const col = anemCols[i % anemCols.length];
+      const baseMat = new THREE.MeshStandardMaterial({
+        color: col,
+        emissive: col,
+        emissiveIntensity: 0.42,
+        roughness: 0.35,
+      });
+      const tipMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const grp = new THREE.Group();
+      grp.position.set(ax, ay + 0.1, az);
+      const cushion = new THREE.Mesh(
+        new THREE.SphereGeometry(0.85, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6),
+        baseMat
+      );
+      grp.add(cushion);
+      const tentacles: THREE.Mesh[] = [];
+      for (let t = 0; t < 7; t++) {
+        const ta = (t / 7) * Math.PI * 2;
+        const r = t === 0 ? 0 : 0.42;
+        const stalk = new THREE.Mesh(stalkGeo, baseMat);
+        stalk.position.set(Math.cos(ta) * r, 0.3, Math.sin(ta) * r);
+        const tip = new THREE.Mesh(tipGeo, tipMat);
+        tip.position.y = 1.88;
+        stalk.add(tip);
+        grp.add(stalk);
+        tentacles.push(stalk);
+      }
+      scene.add(grp);
+      this.anemones.push({ tentacles, phase: i * 1.15 });
+    }
   }
 
   private buildInteractiveBottles(scene: THREE.Scene): void {
@@ -673,6 +719,13 @@ export class WorldDetailsManager {
       d.group.position.y = WATER_SURFACE_Y - 0.05 + Math.sin(time * 2.2 + d.phase) * 0.45;
       d.group.rotation.y = time * 0.35 + d.phase;
       d.group.rotation.z = Math.sin(time * 1.8 + d.phase) * 0.15;
+    }
+
+    for (const an of this.anemones) {
+      an.tentacles.forEach((t, idx) => {
+        t.rotation.z = Math.sin(time * 2.1 + an.phase + idx * 0.7) * 0.28;
+        t.rotation.x = Math.cos(time * 1.8 + an.phase + idx * 0.5) * 0.22;
+      });
     }
 
     let bottleNote: string | null = null;

@@ -146,6 +146,25 @@ const INITIAL_HUD: HudState = {
   combo: { count: 0, multiplier: 1, timerRatio: 0, lastAction: "" },
   popups: [],
   boosting: false,
+  oceanEvent: {
+    id: "calm",
+    title: "Спокойный Океан",
+    subtitle: "Чистые течения",
+    timeLeft: 26,
+    accent: "#94a3b8",
+    lightningFlash: 0,
+  },
+  boss: {
+    active: false,
+    name: "Древний Кракен Бездны",
+    hp: 180,
+    maxHp: 180,
+    defeated: false,
+    defeatedCount: 0,
+    playerHp: 100,
+    playerMaxHp: 100,
+  },
+  unlockedAchievements: [],
   minimap: {
     playerX: 0,
     playerZ: 18,
@@ -781,6 +800,14 @@ export default function UnderwaterGame() {
         />
       )}
 
+      {/* STORM LIGHTNING SKY FLASH OVERLAY */}
+      {hud.started && hud.oceanEvent.lightningFlash > 0.02 && (
+        <div
+          className="pointer-events-none absolute inset-0 z-[6] bg-sky-100"
+          style={{ opacity: hud.oceanEvent.lightningFlash * 0.42 }}
+        />
+      )}
+
       {/* PHOTO MODE EXIT PILL */}
       {hud.started && !hud.showIntroStory && photoMode && (
         <button
@@ -846,6 +873,41 @@ export default function UnderwaterGame() {
                   }
                 />
               )}
+
+              {/* Live Ocean Event Banner (Pearl Shower / Ghost Galleon / Firefly Tide / Storm!) */}
+              {!isRacing &&
+                !hud.paused &&
+                !hud.activeNpc &&
+                hud.activeMap === "main_ocean" &&
+                !hud.dungeon.active &&
+                !hud.home.inside &&
+                hud.oceanEvent.id !== "calm" && (
+                  <div className="pointer-events-auto w-full max-w-[270px] rounded-2xl border border-cyan-300/45 bg-slate-950/75 px-3.5 py-2 shadow-lg backdrop-blur-md">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="text-[10px] font-black tracking-[0.16em] uppercase"
+                        style={{ color: hud.oceanEvent.accent }}
+                      >
+                        Событие • {hud.oceanEvent.timeLeft}с
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          engineRef.current?.triggerNextOceanEvent()
+                        }
+                        className="cursor-pointer rounded-md bg-white/10 px-1.5 py-0.5 text-[9px] font-bold text-white/75 hover:bg-white/20"
+                      >
+                        След.
+                      </button>
+                    </div>
+                    <div className="mt-0.5 text-xs font-black text-white">
+                      {hud.oceanEvent.title}
+                    </div>
+                    <p className="mt-0.5 text-[10px] leading-snug text-cyan-100/75">
+                      {hud.oceanEvent.subtitle}
+                    </p>
+                  </div>
+                )}
 
               {/* Active Side Quest (desktop cleanly nested below story card) */}
               {!isRacing && !hud.paused && !hud.activeNpc && hud.activeQuest && (
@@ -1025,6 +1087,20 @@ export default function UnderwaterGame() {
                 )}
               </button>
 
+              {!isRacing &&
+                hud.activeMap === "main_ocean" &&
+                !hud.dungeon.active &&
+                !hud.home.inside && (
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.triggerNextOceanEvent()}
+                    title="Вызвать следующее живое событие океана"
+                    className="hidden cursor-pointer rounded-xl border border-emerald-300/35 bg-slate-950/60 px-3 py-2 text-xs font-extrabold text-emerald-200 backdrop-blur-md transition hover:bg-emerald-500/20 xl:inline-block"
+                  >
+                    Событие
+                  </button>
+                )}
+
               {!isRacing && (
                 <button
                   type="button"
@@ -1200,7 +1276,42 @@ export default function UnderwaterGame() {
           </div>
 
           {/* CENTER FLOATING BANNERS (positioned cleanly clear of top-left quest & top-right buttons!) */}
-          <div className="pointer-events-none absolute top-40 left-1/2 z-10 flex max-w-md -translate-x-1/2 flex-col items-center gap-2">
+          <div className="pointer-events-none absolute top-28 left-1/2 z-10 flex w-full max-w-md -translate-x-1/2 flex-col items-center gap-2 px-3">
+            {/* ANCIENT KRAKEN BOSS HEALTH BAR (Leviathan Canyon!) */}
+            {hud.boss.active && !hud.boss.defeated && !hud.paused && (
+              <div className="pointer-events-auto w-full rounded-2xl border border-fuchsia-400/55 bg-slate-950/85 px-4 py-2.5 shadow-[0_0_32px_rgba(192,132,252,0.4)] backdrop-blur-xl">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-black tracking-[0.16em] text-fuchsia-300 uppercase">
+                    Босс • {hud.boss.name}
+                  </span>
+                  <span className="font-mono text-[11px] font-black text-white">
+                    {hud.boss.hp}/{hud.boss.maxHp}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-white/15">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-rose-500 via-fuchsia-500 to-purple-400 transition-all duration-150"
+                    style={{
+                      width: `${Math.round(
+                        (hud.boss.hp / Math.max(1, hud.boss.maxHp)) * 100
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <div className="mt-1.5 flex items-center justify-between text-[10px] font-bold text-cyan-100/80">
+                  <span>
+                    Твоё HP: {hud.boss.playerHp}/{hud.boss.playerMaxHp}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.triggerAttack()}
+                    className="cursor-pointer rounded-lg bg-cyan-400 px-2.5 py-0.5 text-[10px] font-black text-slate-950 hover:brightness-110"
+                  >
+                    Гидро-Волна [F / клик]
+                  </button>
+                </div>
+              </div>
+            )}
             {hud.regionBanner && !isRacing && (
               <div className="rounded-2xl border border-white/20 bg-slate-950/75 px-6 py-2 text-center shadow-xl backdrop-blur-xl">
                 <div className="flex items-center justify-center gap-2 text-xs font-black tracking-[0.16em] text-white uppercase">
@@ -1710,7 +1821,9 @@ export default function UnderwaterGame() {
                 onInputChange={handleVirtualInput}
                 stamina={hud.stamina}
                 aboveWater={hud.aboveWater}
-                inDungeon={hud.dungeon.active}
+                inDungeon={
+                  hud.dungeon.active || (hud.boss.active && !hud.boss.defeated)
+                }
                 onAttack={() => engineRef.current?.triggerAttack()}
               />
             )}

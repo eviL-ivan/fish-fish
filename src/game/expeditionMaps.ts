@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ExpeditionMapId } from "./types";
+import { BossHudState, ExpeditionMapId } from "./types";
 
 export const SUNSET_ATOLL_Y = -420;
 export const LEVIATHAN_CANYON_Y = -520;
@@ -21,6 +21,13 @@ interface SpeedRing {
   cooldown: number;
 }
 
+interface BossProjectile {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  life: number;
+  fromPlayer: boolean;
+}
+
 export class ExpeditionMapsManager {
   private atollRoot = new THREE.Group();
   private canyonRoot = new THREE.Group();
@@ -28,9 +35,29 @@ export class ExpeditionMapsManager {
   private rings: SpeedRing[] = [];
   public activeMap: ExpeditionMapId = "main_ocean";
 
+  // 3D Ancient Kraken Boss in Leviathan Canyon!
+  private krakenGroup = new THREE.Group();
+  private krakenTentacles: THREE.Group[] = [];
+  private krakenCoreMesh!: THREE.Mesh;
+  private krakenMantleMat!: THREE.MeshStandardMaterial;
+  private krakenPos = new THREE.Vector3(0, LEVIATHAN_CANYON_Y + 2, -46);
+  private krakenHp = 180;
+  private readonly krakenMaxHp = 180;
+  private krakenDefeated = false;
+  public krakenDefeatedCount = 0;
+  private krakenAttackTimer = 2.5;
+  private krakenHitFlash = 0;
+  private playerBossHp = 100;
+  private readonly playerBossMaxHp = 100;
+  private playerAttackCd = 0;
+  private projectiles: BossProjectile[] = [];
+  private sceneRef: THREE.Scene;
+
   constructor(scene: THREE.Scene) {
+    this.sceneRef = scene;
     this.buildSunsetAtoll();
     this.buildLeviathanCanyon();
+    this.buildKrakenBoss();
     this.atollRoot.visible = false;
     this.canyonRoot.visible = false;
     scene.add(this.atollRoot, this.canyonRoot);
@@ -294,12 +321,185 @@ export class ExpeditionMapsManager {
     }
   }
 
+  private buildKrakenBoss(): void {
+    this.krakenMantleMat = new THREE.MeshStandardMaterial({
+      color: 0x6b21a8,
+      emissive: 0x3b0764,
+      emissiveIntensity: 0.75,
+      roughness: 0.32,
+      metalness: 0.25,
+    });
+    const crestMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.9,
+      metalness: 0.8,
+      roughness: 0.2,
+    });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const suckerMat = new THREE.MeshStandardMaterial({
+      color: 0xf472b6,
+      emissive: 0xdb2777,
+      emissiveIntensity: 0.85,
+    });
+
+    // Sculpted towering Kraken Mantle Dome + Lateral Fins
+    const mantle = new THREE.Mesh(
+      new THREE.SphereGeometry(5.6, 20, 16),
+      this.krakenMantleMat
+    );
+    mantle.scale.set(0.95, 1.48, 0.95);
+    mantle.position.y = 5.2;
+    this.krakenGroup.add(mantle);
+
+    for (const side of [-1, 1]) {
+      const fin = new THREE.Mesh(
+        new THREE.ConeGeometry(3.2, 6.5, 6),
+        this.krakenMantleMat
+      );
+      fin.rotation.z = side * 1.1;
+      fin.position.set(side * 5.2, 8.8, -0.5);
+      this.krakenGroup.add(fin);
+
+      // Blazing Abyssal Eyes
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(1.05, 12, 10), eyeMat);
+      eye.scale.set(0.95, 1.2, 0.7);
+      eye.position.set(side * 2.5, 1.8, 4.3);
+      const pupil = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 1.45, 0.35),
+        new THREE.MeshBasicMaterial({ color: 0x090d16 })
+      );
+      pupil.position.set(side * 2.5, 1.8, 4.95);
+      this.krakenGroup.add(eye, pupil);
+    }
+
+    // Golden Abyssal Crown Spikes
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.62, 2.8, 6), crestMat);
+      spike.position.set(Math.cos(a) * 3.8, 11.4, Math.sin(a) * 3.8);
+      spike.rotation.z = -Math.cos(a) * 0.4;
+      spike.rotation.x = Math.sin(a) * 0.4;
+      this.krakenGroup.add(spike);
+    }
+
+    // Pulsing Crystalline Heart Core (weak point glow!)
+    this.krakenCoreMesh = new THREE.Mesh(
+      new THREE.OctahedronGeometry(2.1, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x06b6d4,
+        emissiveIntensity: 1.9,
+        roughness: 0.1,
+      })
+    );
+    this.krakenCoreMesh.position.set(0, 0.2, 4.4);
+    this.krakenGroup.add(this.krakenCoreMesh);
+
+    // 8 Writhing Multi-Segment Tentacles with Glowing Suction Pads
+    for (let t = 0; t < 8; t++) {
+      const a = (t / 8) * Math.PI * 2;
+      const tentPivot = new THREE.Group();
+      tentPivot.position.set(Math.cos(a) * 3.4, -1.2, Math.sin(a) * 3.4);
+      tentPivot.rotation.y = -a;
+
+      for (let s = 0; s < 4; s++) {
+        const rad = 1.05 - s * 0.2;
+        const seg = new THREE.Mesh(
+          new THREE.CylinderGeometry(rad * 0.85, rad, 3.4, 8),
+          this.krakenMantleMat
+        );
+        seg.position.set(s * 1.45, -1.5 - s * 2.2, 0);
+        seg.rotation.z = 0.45 + s * 0.16;
+        const suck = new THREE.Mesh(new THREE.SphereGeometry(0.32, 6, 6), suckerMat);
+        suck.position.set(s * 1.45 + 0.65, -1.5 - s * 2.2, 0);
+        tentPivot.add(seg, suck);
+      }
+      this.krakenGroup.add(tentPivot);
+      this.krakenTentacles.push(tentPivot);
+    }
+
+    this.krakenGroup.position.set(0, 2, -46);
+    this.canyonRoot.add(this.krakenGroup);
+  }
+
+  public getBossHudState(): BossHudState {
+    return {
+      active: this.activeMap === "leviathan_canyon",
+      name: "Древний Кракен Бездны",
+      hp: Math.max(0, Math.round(this.krakenHp)),
+      maxHp: this.krakenMaxHp,
+      defeated: this.krakenDefeated,
+      defeatedCount: this.krakenDefeatedCount,
+      playerHp: Math.max(0, Math.round(this.playerBossHp)),
+      playerMaxHp: this.playerBossMaxHp,
+    };
+  }
+
+  public healPlayerBoss(): void {
+    this.playerBossHp = this.playerBossMaxHp;
+  }
+
+  public firePlayerBlast(
+    playerPos: THREE.Vector3,
+    forward: THREE.Vector3
+  ): boolean {
+    if (
+      this.activeMap !== "leviathan_canyon" ||
+      this.krakenDefeated ||
+      this.playerAttackCd > 0
+    ) {
+      return false;
+    }
+    this.playerAttackCd = 0.32;
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.65, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    mesh.position.copy(playerPos).addScaledVector(forward, 1.8);
+    this.sceneRef.add(mesh);
+
+    // Gentle aim-assist toward the giant Kraken when roughly facing it!
+    const toBoss = this.krakenPos.clone().sub(playerPos).normalize();
+    const dir = forward.clone().normalize();
+    const aimed = dir.dot(toBoss) > 0.35 ? dir.lerp(toBoss, 0.55).normalize() : dir;
+
+    this.projectiles.push({
+      mesh,
+      vel: aimed.multiplyScalar(58),
+      life: 2.2,
+      fromPlayer: true,
+    });
+    return true;
+  }
+
+  public damageBossDirect(amount: number): boolean {
+    if (this.activeMap !== "leviathan_canyon" || this.krakenDefeated) return false;
+    this.krakenHp = Math.max(0, this.krakenHp - amount);
+    this.krakenHitFlash = 0.25;
+    if (this.krakenHp <= 0) {
+      this.krakenDefeated = true;
+      this.krakenDefeatedCount++;
+      this.krakenGroup.visible = false;
+      return true;
+    }
+    return false;
+  }
+
+  private clearProjectiles(): void {
+    for (const p of this.projectiles) {
+      this.sceneRef.remove(p.mesh);
+    }
+    this.projectiles = [];
+  }
+
   public switchMap(mapId: ExpeditionMapId): THREE.Vector3 {
     this.activeMap = mapId;
     this.atollRoot.visible = mapId === "sunset_atoll";
     this.canyonRoot.visible = mapId === "leviathan_canyon";
+    this.clearProjectiles();
 
-    // Refresh collectibles on expedition entry so re-exploring is always rewarding!
+    // Refresh collectibles & Kraken boss on expedition entry!
     if (mapId !== "main_ocean") {
       for (const c of this.collectibles) {
         if (c.mapId === mapId) {
@@ -307,6 +507,13 @@ export class ExpeditionMapsManager {
           c.mesh.visible = true;
         }
       }
+    }
+    if (mapId === "leviathan_canyon") {
+      this.krakenHp = this.krakenMaxHp;
+      this.krakenDefeated = false;
+      this.krakenGroup.visible = true;
+      this.playerBossHp = this.playerBossMaxHp;
+      this.krakenAttackTimer = 3.0;
     }
 
     if (mapId === "sunset_atoll") {
@@ -338,9 +545,23 @@ export class ExpeditionMapsManager {
     pearlsGained: number;
     collectedLabel: string | null;
     ringBoost: boolean;
+    bossDefeatedNow: boolean;
+    bossHit: boolean;
+    playerHitByBoss: boolean;
+    playerDefeatedByBoss: boolean;
   } {
-    const res = { pearlsGained: 0, collectedLabel: null as string | null, ringBoost: false };
+    const res = {
+      pearlsGained: 0,
+      collectedLabel: null as string | null,
+      ringBoost: false,
+      bossDefeatedNow: false,
+      bossHit: false,
+      playerHitByBoss: false,
+      playerDefeatedByBoss: false,
+    };
     if (this.activeMap === "main_ocean") return res;
+
+    if (this.playerAttackCd > 0) this.playerAttackCd -= dt;
 
     for (const c of this.collectibles) {
       if (c.mapId !== this.activeMap || c.collected) continue;
@@ -364,6 +585,86 @@ export class ExpeditionMapsManager {
       if (r.cooldown <= 0 && playerPos.distanceTo(r.pos) < 7.2) {
         r.cooldown = 3.0;
         res.ringBoost = true;
+      }
+    }
+
+    // Update 3D Ancient Kraken Boss in Leviathan Canyon!
+    if (this.activeMap === "leviathan_canyon" && !this.krakenDefeated) {
+      const kx = Math.sin(time * 0.45) * 18;
+      const ky = 2.5 + Math.sin(time * 1.1) * 3.5;
+      const kz = -46 + Math.cos(time * 0.35) * 8;
+      this.krakenGroup.position.set(kx, ky, kz);
+      this.krakenPos.set(kx, LEVIATHAN_CANYON_Y + ky, kz);
+      this.krakenGroup.lookAt(playerPos.x, LEVIATHAN_CANYON_Y + ky, playerPos.z);
+
+      this.krakenCoreMesh.rotation.y = time * 2.5;
+      this.krakenCoreMesh.rotation.x = time * 1.4;
+      this.krakenTentacles.forEach((t, i) => {
+        t.rotation.z = Math.sin(time * 2.6 + i * 0.9) * 0.32;
+        t.rotation.x = Math.cos(time * 2.0 + i) * 0.18;
+      });
+
+      if (this.krakenHitFlash > 0) {
+        this.krakenHitFlash -= dt;
+        this.krakenMantleMat.emissive.setHex(0xf43f5e);
+        this.krakenMantleMat.emissiveIntensity = 1.8;
+      } else {
+        this.krakenMantleMat.emissive.setHex(0x3b0764);
+        this.krakenMantleMat.emissiveIntensity = 0.75;
+      }
+
+      // Kraken fires glowing violet abyssal energy orbs when player is within 85m
+      const distToPlayer = this.krakenPos.distanceTo(playerPos);
+      if (distToPlayer < 88) {
+        this.krakenAttackTimer -= dt;
+        if (this.krakenAttackTimer <= 0) {
+          this.krakenAttackTimer = 2.4;
+          const orb = new THREE.Mesh(
+            new THREE.SphereGeometry(1.15, 10, 8),
+            new THREE.MeshBasicMaterial({ color: 0xe879f9 })
+          );
+          orb.position.copy(this.krakenPos).add(new THREE.Vector3(0, 1, 0));
+          this.sceneRef.add(orb);
+          const dir = playerPos.clone().sub(orb.position).normalize();
+          this.projectiles.push({
+            mesh: orb,
+            vel: dir.multiplyScalar(27),
+            life: 4.0,
+            fromPlayer: false,
+          });
+        }
+      }
+    }
+
+    // Update Boss & Player Projectiles
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.life -= dt;
+      p.mesh.position.addScaledVector(p.vel, dt);
+
+      let remove = p.life <= 0;
+      if (p.fromPlayer && !this.krakenDefeated) {
+        if (p.mesh.position.distanceTo(this.krakenPos) < 8.8) {
+          remove = true;
+          res.bossHit = true;
+          const died = this.damageBossDirect(18);
+          if (died) res.bossDefeatedNow = true;
+        }
+      } else if (!p.fromPlayer) {
+        if (p.mesh.position.distanceTo(playerPos) < 2.6) {
+          remove = true;
+          res.playerHitByBoss = true;
+          this.playerBossHp = Math.max(0, this.playerBossHp - 14);
+          if (this.playerBossHp <= 0) {
+            res.playerDefeatedByBoss = true;
+            this.playerBossHp = this.playerBossMaxHp;
+          }
+        }
+      }
+
+      if (remove) {
+        this.sceneRef.remove(p.mesh);
+        this.projectiles.splice(i, 1);
       }
     }
 

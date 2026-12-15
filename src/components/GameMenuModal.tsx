@@ -3,6 +3,7 @@
 import React from "react";
 import { getUpgradeCost } from "@/game/progression";
 import {
+  ACHIEVEMENT_DEFS,
   FishSkinId,
   HudState,
   PLAYER_SKINS,
@@ -10,7 +11,7 @@ import {
   UpgradeId,
 } from "@/game/types";
 
-export type MenuTab = "quests" | "upgrades" | "atlas" | "fish";
+export type MenuTab = "quests" | "upgrades" | "atlas" | "achievements" | "fish";
 
 interface GameMenuModalProps {
   hud: HudState;
@@ -82,6 +83,11 @@ export default function GameMenuModal({
       id: "atlas",
       label: "Атлас мира",
       count: `${hud.relicsFound + hud.crabsFound + hud.secretsFound}`,
+    },
+    {
+      id: "achievements",
+      label: "Достижения",
+      count: `${hud.unlockedAchievements.length}/${ACHIEVEMENT_DEFS.length}`,
     },
     { id: "fish", label: "Рыбка и стая" },
   ];
@@ -496,6 +502,52 @@ export default function GameMenuModal({
                   Звук: {hud.muted ? "Выкл" : "Вкл"}
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* ACHIEVEMENTS TAB */}
+          {activeTab === "achievements" && (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {ACHIEVEMENT_DEFS.map((ach) => {
+                const done = hud.unlockedAchievements.includes(ach.id);
+                return (
+                  <div
+                    key={ach.id}
+                    className={`flex items-start justify-between gap-3 rounded-2xl border p-3.5 transition ${
+                      done
+                        ? "border-amber-300/45 bg-amber-400/12"
+                        : "border-white/10 bg-white/[0.03]"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{
+                            backgroundColor: done ? ach.accent : "#475569",
+                            boxShadow: done ? `0 0 10px ${ach.accent}` : "none",
+                          }}
+                        />
+                        <div className="text-sm font-black text-white">
+                          {ach.title}
+                        </div>
+                      </div>
+                      <p className="mt-1 text-xs leading-snug text-cyan-100/75">
+                        {ach.desc}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-lg px-2.5 py-1 font-mono text-[10px] font-black ${
+                        done
+                          ? "bg-amber-400/25 text-amber-200"
+                          : "bg-white/10 text-white/55"
+                      }`}
+                    >
+                      {done ? "Открыто" : `+${ach.reward} ж.`}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

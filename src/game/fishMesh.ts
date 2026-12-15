@@ -2885,6 +2885,52 @@ export function createFishRig(
           hatGrp.add(loop);
         }
         hatGrp.add(knot);
+      } else if (customStyle.hat === "diver_helmet") {
+        const brass = new THREE.MeshStandardMaterial({
+          color: 0xd97706,
+          metalness: 0.85,
+          roughness: 0.24,
+        });
+        const glass = new THREE.MeshStandardMaterial({
+          color: 0x67e8f9,
+          emissive: 0x06b6d4,
+          emissiveIntensity: 0.9,
+          roughness: 0.08,
+        });
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), brass);
+        dome.position.y = 0.2;
+        const collar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.34, 0.14, 14),
+          brass
+        );
+        collar.position.y = 0.02;
+        const viewport = new THREE.Mesh(new THREE.CircleGeometry(0.15, 14), glass);
+        viewport.position.set(0, 0.22, 0.31);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.032, 8, 16), brass);
+        rim.position.set(0, 0.22, 0.3);
+        hatGrp.add(dome, collar, viewport, rim);
+      } else if (customStyle.hat === "coral_wreath") {
+        const wreathBase = new THREE.Mesh(
+          new THREE.TorusGeometry(0.33, 0.055, 8, 20),
+          new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.45 })
+        );
+        wreathBase.rotation.x = Math.PI / 2;
+        wreathBase.position.y = 0.08;
+        hatGrp.add(wreathBase);
+        const flowerCols = [0xf472b6, 0xfacc15, 0x38bdf8, 0xfb7185];
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const blossom = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.085, 0),
+            new THREE.MeshStandardMaterial({
+              color: flowerCols[i % flowerCols.length],
+              emissive: flowerCols[i % flowerCols.length],
+              emissiveIntensity: 0.65,
+            })
+          );
+          blossom.position.set(Math.cos(a) * 0.33, 0.13, Math.sin(a) * 0.33);
+          hatGrp.add(blossom);
+        }
       }
       bodyParent.add(hatGrp);
     }
@@ -3041,6 +3087,62 @@ export function createFishRig(
           flame.position.set(side * 0.22, 0.52, -0.68);
           root.add(tank, flame);
         }
+      } else if (customStyle.backGear === "shark_turbines") {
+        const steel = new THREE.MeshStandardMaterial({
+          color: 0x334155,
+          metalness: 0.88,
+          roughness: 0.2,
+        });
+        const neonRing = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+        for (const side of [-1, 1]) {
+          const pod = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.17, 0.13, 0.88, 12),
+            steel
+          );
+          pod.rotation.x = Math.PI / 2;
+          pod.position.set(side * 0.44, 0.35, -0.18);
+          const intake = new THREE.Mesh(
+            new THREE.TorusGeometry(0.16, 0.03, 8, 16),
+            neonRing
+          );
+          intake.position.set(side * 0.44, 0.35, 0.26);
+          const jet = new THREE.Mesh(
+            new THREE.ConeGeometry(0.13, 0.52, 8),
+            new THREE.MeshBasicMaterial({
+              color: 0x38bdf8,
+              transparent: true,
+              opacity: 0.8,
+            })
+          );
+          jet.rotation.x = -Math.PI / 2;
+          jet.position.set(side * 0.44, 0.35, -0.82);
+          root.add(pod, intake, jet);
+        }
+      } else if (customStyle.backGear === "nautilus_shell") {
+        const pearlMat = new THREE.MeshStandardMaterial({
+          color: 0xfff1f2,
+          emissive: 0xf472b6,
+          emissiveIntensity: 0.25,
+          roughness: 0.2,
+          metalness: 0.25,
+        });
+        const stripeMat = new THREE.MeshStandardMaterial({
+          color: 0xf97316,
+          roughness: 0.32,
+        });
+        const shellGrp = new THREE.Group();
+        shellGrp.position.set(0, 0.56, -0.14);
+        const mainChamber = new THREE.Mesh(
+          new THREE.TorusGeometry(0.28, 0.16, 12, 20),
+          pearlMat
+        );
+        mainChamber.rotation.y = Math.PI / 2;
+        const innerSpiral = new THREE.Mesh(
+          new THREE.SphereGeometry(0.18, 10, 8),
+          stripeMat
+        );
+        shellGrp.add(mainChamber, innerSpiral);
+        root.add(shellGrp);
       }
     }
 
@@ -3056,7 +3158,11 @@ export function createFishRig(
               ? 0xf97316
               : customStyle.aura === "void_violet"
                 ? 0xc084fc
-                : 0xf472b6;
+                : customStyle.aura === "aurora"
+                  ? 0x34d399
+                  : customStyle.aura === "galaxy"
+                    ? 0x818cf8
+                    : 0xf472b6;
       const isRainbow = customStyle.aura === "rainbow";
       if (isRainbow) auraRainbowMats = [];
 
@@ -3074,6 +3180,22 @@ export function createFishRig(
       );
       auraRing.rotation.x = Math.PI / 2;
       auraGroup.add(auraRing);
+
+      // Extra tilted twin ring for Aurora & Galaxy cosmic auras!
+      if (customStyle.aura === "aurora" || customStyle.aura === "galaxy") {
+        const secondRing = new THREE.Mesh(
+          new THREE.TorusGeometry(1.66, 0.036, 8, 32),
+          new THREE.MeshBasicMaterial({
+            color: customStyle.aura === "aurora" ? 0x38bdf8 : 0xf472b6,
+            transparent: true,
+            opacity: 0.52,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        secondRing.rotation.set(Math.PI * 0.32, 0.4, 0.25);
+        auraGroup.add(secondRing);
+      }
 
       const orbGeo = new THREE.OctahedronGeometry(0.13, 0);
       for (let i = 0; i < 6; i++) {

@@ -871,7 +871,9 @@ export type FishAuraId =
   | "gold_stars"
   | "fire_ember"
   | "void_violet"
-  | "rainbow";
+  | "rainbow"
+  | "aurora"
+  | "galaxy";
 
 export type FishHatId =
   | "none"
@@ -879,11 +881,19 @@ export type FishHatId =
   | "pirate_hat"
   | "top_hat"
   | "halo"
-  | "bow";
+  | "bow"
+  | "diver_helmet"
+  | "coral_wreath";
 
 export type FishEyewearId = "none" | "sunglasses" | "monocle" | "cyber_visor";
 
-export type FishBackGearId = "none" | "fairy_wings" | "hero_cape" | "jetpack";
+export type FishBackGearId =
+  | "none"
+  | "fairy_wings"
+  | "hero_cape"
+  | "jetpack"
+  | "shark_turbines"
+  | "nautilus_shell";
 
 export interface FishCustomStyle {
   colorHex: string | null; // null = species default
@@ -935,6 +945,8 @@ export const STUDIO_AURAS: { id: FishAuraId; name: string; color: string }[] = [
   { id: "fire_ember", name: "Пламя вулкана", color: "#f97316" },
   { id: "void_violet", name: "Магия бездны", color: "#c084fc" },
   { id: "rainbow", name: "Радужный призматик", color: "#f472b6" },
+  { id: "aurora", name: "Северное сияние", color: "#34d399" },
+  { id: "galaxy", name: "Галактика бездны", color: "#818cf8" },
 ];
 
 export const STUDIO_HATS: { id: FishHatId; name: string }[] = [
@@ -944,6 +956,8 @@ export const STUDIO_HATS: { id: FishHatId; name: string }[] = [
   { id: "top_hat", name: "Цилиндр" },
   { id: "halo", name: "Нимб ангела" },
   { id: "bow", name: "Коралловый бантик" },
+  { id: "diver_helmet", name: "Шлем водолаза" },
+  { id: "coral_wreath", name: "Венок из кораллов" },
 ];
 
 export const STUDIO_EYEWEAR: { id: FishEyewearId; name: string }[] = [
@@ -958,6 +972,8 @@ export const STUDIO_BACK_GEAR: { id: FishBackGearId; name: string }[] = [
   { id: "fairy_wings", name: "Крылья феи" },
   { id: "hero_cape", name: "Плащ героя" },
   { id: "jetpack", name: "Пузырь-ранец" },
+  { id: "shark_turbines", name: "Акульи турбины" },
+  { id: "nautilus_shell", name: "Раковина наутилуса" },
 ];
 
 export interface HomeHudState {
@@ -1080,6 +1096,126 @@ export interface FloatingPopup {
   kind: "pearl" | "xp" | "combo" | "level" | "story";
 }
 
+export type OceanEventId =
+  | "calm"
+  | "pearl_shower"
+  | "firefly_tide"
+  | "ocean_storm"
+  | "ghost_galleon";
+
+export interface OceanEventHudState {
+  id: OceanEventId;
+  title: string;
+  subtitle: string;
+  timeLeft: number;
+  accent: string;
+  lightningFlash: number; // 0..1 screen flash during storm
+}
+
+export interface BossHudState {
+  active: boolean;
+  name: string;
+  hp: number;
+  maxHp: number;
+  defeated: boolean;
+  defeatedCount: number;
+  playerHp: number;
+  playerMaxHp: number;
+}
+
+export type AchievementId =
+  | "sky_leaper"
+  | "shell_bandit"
+  | "bottle_reader"
+  | "reef_architect"
+  | "combo_master"
+  | "kraken_slayer"
+  | "ghost_plunderer"
+  | "home_sweet_home"
+  | "dungeon_raider"
+  | "ocean_guardian";
+
+export interface AchievementDef {
+  id: AchievementId;
+  title: string;
+  desc: string;
+  reward: number;
+  accent: string;
+}
+
+export const ACHIEVEMENT_DEFS: AchievementDef[] = [
+  {
+    id: "sky_leaper",
+    title: "Прыжок к облакам",
+    desc: "Выпрыгни из воды в небо 3 раза",
+    reward: 10,
+    accent: "#38bdf8",
+  },
+  {
+    id: "shell_bandit",
+    title: "Вор ракушек",
+    desc: "Угони ракушку у краба-отшельника",
+    reward: 12,
+    accent: "#fb923c",
+  },
+  {
+    id: "bottle_reader",
+    title: "Почтальон глубин",
+    desc: "Прочитай 3 бутылки с записками",
+    reward: 15,
+    accent: "#2dd4bf",
+  },
+  {
+    id: "reef_architect",
+    title: "Архитектор рифа",
+    desc: "Построй 2 сооружения на дне океана",
+    reward: 15,
+    accent: "#a78bfa",
+  },
+  {
+    id: "combo_master",
+    title: "Король Дрифта ×4",
+    desc: "Набери множитель Комбо ×4 или выше",
+    reward: 18,
+    accent: "#fbbf24",
+  },
+  {
+    id: "home_sweet_home",
+    title: "Уютное гнёздышко",
+    desc: "Построй Подводный Дом и поспи в ракушке",
+    reward: 20,
+    accent: "#f472b6",
+  },
+  {
+    id: "dungeon_raider",
+    title: "Покоритель Загадок",
+    desc: "Открой сундук с сокровищами в Подземелье",
+    reward: 25,
+    accent: "#c084fc",
+  },
+  {
+    id: "ghost_plunderer",
+    title: "Охотник за Призраком",
+    desc: "Открой клад Призрачного Галеона или штормовой сундук",
+    reward: 25,
+    accent: "#34d399",
+  },
+  {
+    id: "kraken_slayer",
+    title: "Покоритель Кракена",
+    desc: "Победи Древнего Кракена в Каньоне Левиафана",
+    reward: 40,
+    accent: "#f43f5e",
+  },
+  {
+    id: "ocean_guardian",
+    title: "Легенда Океана",
+    desc: "Пройди все 5 глав кампании «Хроники Сердца Океана»",
+    reward: 50,
+    accent: "#fde047",
+  },
+];
+
 export interface HudState {
   started: boolean;
   showIntroStory: boolean;
@@ -1125,6 +1261,10 @@ export interface HudState {
   combo: ComboHudState;
   popups: FloatingPopup[];
   boosting: boolean;
+  // 2.5 Ocean Weather Events, Kraken Boss & Achievements
+  oceanEvent: OceanEventHudState;
+  boss: BossHudState;
+  unlockedAchievements: AchievementId[];
   minimap: MinimapSnapshot;
   // World Stats
   pearls: number;
