@@ -337,6 +337,107 @@ export default function NpcDialogModal({
             </div>
           )}
 
+          {npc.role === "fair_wheel" && (
+            <div className="rounded-2xl border border-fuchsia-300/35 bg-fuchsia-500/12 p-4">
+              <div className="text-xs font-extrabold tracking-widest text-fuchsia-200 uppercase">
+                Колесо Фортуны Большой Ярмарки
+              </div>
+              <p className="mt-1.5 text-sm text-white/85">
+                Крутани Колесо за 3 жемчужины — гарантированный приз: Джекпот
+                +12 жемчуга, +6 жемчуга, Эликсир Турбо или редкие ресурсы для
+                стройки дома!
+              </p>
+              <button
+                type="button"
+                disabled={hud.currency < 3}
+                onClick={() => onBuyItem("fair_spin")}
+                className={`mt-4 w-full rounded-xl py-3 text-sm font-black transition ${
+                  hud.currency >= 3
+                    ? "cursor-pointer bg-gradient-to-r from-fuchsia-400 to-amber-300 text-slate-950 shadow-lg hover:brightness-110"
+                    : "cursor-not-allowed bg-white/10 text-white/35"
+                }`}
+              >
+                Крутить Колесо Фортуны • 3 ж.
+              </button>
+            </div>
+          )}
+
+          {npc.role === "fair_chef" && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex flex-col justify-between rounded-2xl border border-rose-300/30 bg-rose-500/10 p-4">
+                <div>
+                  <div className="text-sm font-black text-white">
+                    Ярмарочный Пирожок с ламинарией
+                  </div>
+                  <p className="mt-1.5 text-xs text-white/75">
+                    45 сек супер-скорости + мгновенно восстанавливает 100% HP и
+                    выносливости!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={hud.currency < 2}
+                  onClick={() => onBuyItem("fair_pie")}
+                  className={`mt-3 w-full rounded-xl py-2.5 text-xs font-black transition ${
+                    hud.currency >= 2
+                      ? "cursor-pointer bg-rose-400 text-slate-950 hover:brightness-110"
+                      : "cursor-not-allowed bg-white/10 text-white/35"
+                  }`}
+                >
+                  Купить • 2 ж.
+                </button>
+              </div>
+
+              <div className="flex flex-col justify-between rounded-2xl border border-emerald-300/30 bg-emerald-500/10 p-4">
+                <div>
+                  <div className="text-sm font-black text-white">
+                    Набор Строителя Дома
+                  </div>
+                  <p className="mt-1.5 text-xs text-white/75">
+                    Сразу даёт +2 Коралловых блока, +2 Ракушки и +1 Кристалл для
+                    квеста на постройку дома!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={hud.currency < 5}
+                  onClick={() => onBuyItem("builder_pack")}
+                  className={`mt-3 w-full rounded-xl py-2.5 text-xs font-black transition ${
+                    hud.currency >= 5
+                      ? "cursor-pointer bg-emerald-400 text-slate-950 hover:brightness-110"
+                      : "cursor-not-allowed bg-white/10 text-white/35"
+                  }`}
+                >
+                  Купить • 5 ж.
+                </button>
+              </div>
+            </div>
+          )}
+
+          {npc.role === "fair_fortune" && (
+            <div className="rounded-2xl border border-cyan-300/35 bg-cyan-500/12 p-4">
+              <div className="text-xs font-extrabold tracking-widest text-cyan-200 uppercase">
+                Пророчество Фонаря Бездны
+              </div>
+              <p className="mt-1.5 text-sm text-white/85">
+                Узнай своё предсказание и подсвети все спрятанные затонувшие
+                реликвии в океане на 60 секунд!
+              </p>
+              <button
+                type="button"
+                disabled={hud.currency < 3}
+                onClick={() => onBuyItem("fortune_reveal")}
+                className={`mt-4 w-full rounded-xl py-3 text-sm font-black transition ${
+                  hud.currency >= 3
+                    ? "cursor-pointer bg-gradient-to-r from-cyan-400 to-violet-400 text-slate-950 shadow-lg hover:brightness-110"
+                    : "cursor-not-allowed bg-white/10 text-white/35"
+                }`}
+              >
+                Узнать предсказание • 3 ж.
+              </button>
+            </div>
+          )}
+
           {npc.role === "sage" && (
             <div className="flex items-center justify-between rounded-2xl border border-emerald-300/25 bg-emerald-500/10 p-4">
               <div className="text-xs leading-relaxed text-emerald-100/90">

@@ -551,9 +551,10 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     const z = Math.sin(angle) * dist;
     const y = getTerrainHeight(x, z);
 
-    // Keep Fish Village plaza (32, 115) & Dungeon Portal plaza (74, 152) clear of random boulders!
-    if (Math.hypot(x - 32, z - 115) < 42) continue;
-    if (Math.hypot(x - 74, z - 152) < 22) continue;
+    // Keep Expanded Fish Village & Grand Fairground (40, 122), Home Site (-18, 88) & Dungeon Portal (98, 178) clear of random boulders!
+    if (Math.hypot(x - 40, z - 122) < 82) continue;
+    if (Math.hypot(x + 18, z - 88) < 22) continue;
+    if (Math.hypot(x - 98, z - 178) < 24) continue;
 
     const rock = new THREE.Mesh(rockBaseGeo, rockMat);
     const isDeep = y < -26;

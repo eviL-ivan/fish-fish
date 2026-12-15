@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { FishSkinConfig, FishSkinId } from "./types";
+import { FishCustomStyle, FishSkinConfig, FishSkinId, FishTattooId } from "./types";
 
 export interface FishRig {
   root: THREE.Group;
@@ -17,6 +17,8 @@ export interface FishRig {
   pufferGroup?: THREE.Group;
   pufferSpines?: THREE.Mesh[];
   puffAmount?: number;
+  auraGroup?: THREE.Group;
+  auraRainbowMats?: THREE.MeshBasicMaterial[];
   swimPhase: number;
   emissiveMaterials: THREE.MeshStandardMaterial[];
 }
@@ -789,8 +791,125 @@ function createFinTexture(skin: FishSkinConfig): THREE.CanvasTexture {
   return tex;
 }
 
-function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
-  const key = `${skin.id}-${skin.primary}-${skin.secondary}-${skin.accent}-${skin.pattern}`;
+function drawTattooAt(
+  ctx: CanvasRenderingContext2D,
+  tattoo: FishTattooId,
+  cx: number,
+  cy: number
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  if (tattoo === "anchor") {
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(0, -24, 9, 0, Math.PI * 2);
+    ctx.moveTo(0, -15);
+    ctx.lineTo(0, 24);
+    ctx.moveTo(-16, -6);
+    ctx.lineTo(16, -6);
+    ctx.moveTo(-22, 10);
+    ctx.quadraticCurveTo(0, 34, 22, 10);
+    ctx.stroke();
+    ctx.strokeStyle = "#fef08a";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+  } else if (tattoo === "lightning") {
+    ctx.fillStyle = "#38bdf8";
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(6, -32);
+    ctx.lineTo(-14, 2);
+    ctx.lineTo(2, 2);
+    ctx.lineTo(-8, 32);
+    ctx.lineTo(16, -4);
+    ctx.lineTo(0, -4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (tattoo === "stars") {
+    const pts: [number, number, number][] = [
+      [0, -4, 18],
+      [-24, 14, 11],
+      [22, -18, 10],
+    ];
+    for (const [sx, sy, sr] of pts) {
+      ctx.fillStyle = "#fde047";
+      ctx.strokeStyle = "#1e1b4b";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? sr : sr * 0.45;
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        if (i === 0) ctx.moveTo(sx + Math.cos(a) * rad, sy + Math.sin(a) * rad);
+        else ctx.lineTo(sx + Math.cos(a) * rad, sy + Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (tattoo === "tribal") {
+    ctx.strokeStyle = "#090d16";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(-34, 8);
+    ctx.bezierCurveTo(-18, -28, 8, -24, 24, -4);
+    ctx.bezierCurveTo(36, 10, 12, 26, -6, 10);
+    ctx.bezierCurveTo(-18, 0, 2, -10, 10, 0);
+    ctx.stroke();
+    ctx.strokeStyle = "#22d3ee";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  } else if (tattoo === "skull") {
+    // Pirate skull & crossbones tattoo!
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-22, -16);
+    ctx.lineTo(22, 18);
+    ctx.moveTo(22, -16);
+    ctx.lineTo(-22, 18);
+    ctx.stroke();
+    ctx.fillStyle = "#f8fafc";
+    ctx.strokeStyle = "#090d16";
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(0, -4, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(-9, 8, 18, 10);
+    ctx.strokeRect(-9, 8, 18, 10);
+    ctx.fillStyle = "#090d16";
+    ctx.beginPath();
+    ctx.arc(-6, -4, 4, 0, Math.PI * 2);
+    ctx.arc(6, -4, 4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (tattoo === "heart") {
+    ctx.fillStyle = "#fb7185";
+    ctx.strokeStyle = "#4c0519";
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 18);
+    ctx.bezierCurveTo(-28, -2, -24, -26, 0, -10);
+    ctx.bezierCurveTo(24, -26, 28, -2, 0, 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function createFishTexture(
+  skin: FishSkinConfig,
+  customStyle?: FishCustomStyle
+): THREE.CanvasTexture {
+  const customColor = customStyle?.colorHex ?? "";
+  const tattoo = customStyle?.tattoo ?? "none";
+  const key = `${skin.id}-${skin.primary}-${skin.secondary}-${skin.accent}-${skin.pattern}-${customColor}-${tattoo}`;
   const cached = textureCache.get(key);
   if (cached) return cached;
 
@@ -1168,6 +1287,27 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
     }
   }
 
+  // Custom Body Color Tint from Fish Studio Editor!
+  if (customStyle?.colorHex) {
+    ctx.save();
+    ctx.globalCompositeOperation = "multiply";
+    ctx.fillStyle = customStyle.colorHex;
+    ctx.globalAlpha = 0.72;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = customStyle.colorHex;
+    ctx.globalAlpha = 0.34;
+    ctx.fillRect(0, 0, w, h * 0.72);
+    ctx.restore();
+  }
+
+  // Symmetric Custom Tattoo painted directly onto BOTH left & right fish flanks!
+  if (tattoo !== "none") {
+    drawTattooAt(ctx, tattoo, w * 0.04, h * 0.5);
+    drawTattooAt(ctx, tattoo, w * 0.96, h * 0.5);
+    drawTattooAt(ctx, tattoo, w * 0.5, h * 0.5);
+  }
+
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
@@ -1178,16 +1318,21 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
 
 export function createFishRig(
   skin: FishSkinConfig,
-  options?: { scale?: number; deformableBody?: boolean }
+  options?: {
+    scale?: number;
+    deformableBody?: boolean;
+    customStyle?: FishCustomStyle;
+  }
 ): FishRig {
   const scale = options?.scale ?? 1;
   const deformableBody = options?.deformableBody ?? false;
+  const customStyle = options?.customStyle;
   const skinId = skin.id;
 
   const root = new THREE.Group();
   root.scale.setScalar(scale);
 
-  const texture = createFishTexture(skin);
+  const texture = createFishTexture(skin, customStyle);
   const scaleBump = getScaleBumpTexture();
   const bodyGeo = deformableBody
     ? getBodyGeometry(skinId).clone()
@@ -2565,6 +2710,344 @@ export function createFishRig(
     bodyParent.add(eyeGroup);
   }
 
+  // =========================================================================
+  // FISH STUDIO CUSTOM 3D ACCESSORIES (HATS, EYEWEAR, BACK GEAR) & AURAS!
+  // =========================================================================
+  let auraGroup: THREE.Group | undefined;
+  let auraRainbowMats: THREE.MeshBasicMaterial[] | undefined;
+
+  if (customStyle) {
+    const hatY = isPuffer
+      ? 0.78
+      : skinId === "idol" || skinId === "emperor"
+        ? 0.85
+        : skinId === "angler"
+          ? 0.68
+          : skinId === "seadragon"
+            ? 0.52
+            : skinId === "catfish"
+              ? 0.42
+              : skinId === "hammerhead"
+                ? 0.34
+                : 0.56;
+    const hatZ =
+      skinId === "hammerhead"
+        ? 1.15
+        : skinId === "seadragon"
+          ? 1.48
+          : skinId === "swordfish"
+            ? 1.1
+            : skinId === "catfish"
+              ? 0.92
+              : isPuffer
+                ? 0.36
+                : 0.55;
+
+    // 1. 3D HATS
+    if (customStyle.hat !== "none") {
+      const hatGrp = new THREE.Group();
+      hatGrp.position.set(0, hatY, hatZ);
+      if (customStyle.hat === "crown") {
+        const gold = new THREE.MeshStandardMaterial({
+          color: 0xffd700,
+          emissive: 0xd97706,
+          emissiveIntensity: 0.55,
+          metalness: 0.85,
+          roughness: 0.18,
+        });
+        const band = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.24, 0.22, 12),
+          gold
+        );
+        hatGrp.add(band);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const pt = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.2, 5), gold);
+          pt.position.set(Math.cos(a) * 0.23, 0.18, Math.sin(a) * 0.23);
+          hatGrp.add(pt);
+        }
+        const ruby = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.08, 0),
+          new THREE.MeshStandardMaterial({
+            color: 0xf43f5e,
+            emissive: 0xe11d48,
+            emissiveIntensity: 0.9,
+          })
+        );
+        ruby.position.set(0, 0.04, 0.27);
+        hatGrp.add(ruby);
+      } else if (customStyle.hat === "pirate_hat") {
+        const darkMat = new THREE.MeshStandardMaterial({
+          color: 0x1e1b24,
+          roughness: 0.6,
+        });
+        const trimMat = new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          metalness: 0.7,
+        });
+        const brim = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.48, 0.52, 0.08, 3),
+          darkMat
+        );
+        brim.rotation.y = Math.PI;
+        const dome = new THREE.Mesh(
+          new THREE.SphereGeometry(0.26, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+          darkMat
+        );
+        const crest = new THREE.Mesh(
+          new THREE.SphereGeometry(0.08, 8, 8),
+          trimMat
+        );
+        crest.position.set(0, 0.14, 0.24);
+        hatGrp.add(brim, dome, crest);
+      } else if (customStyle.hat === "top_hat") {
+        const blk = new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          roughness: 0.35,
+        });
+        const brim = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.38, 0.38, 0.05, 16),
+          blk
+        );
+        const cyl = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.26, 0.23, 0.44, 14),
+          blk
+        );
+        cyl.position.y = 0.24;
+        const rib = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.25, 0.24, 0.09, 14),
+          new THREE.MeshStandardMaterial({
+            color: 0xef4444,
+            emissive: 0x991b1b,
+            emissiveIntensity: 0.4,
+          })
+        );
+        rib.position.y = 0.09;
+        hatGrp.add(brim, cyl, rib);
+      } else if (customStyle.hat === "halo") {
+        const haloRing = new THREE.Mesh(
+          new THREE.TorusGeometry(0.36, 0.048, 10, 24),
+          new THREE.MeshBasicMaterial({ color: 0xfef08a })
+        );
+        haloRing.rotation.x = Math.PI / 2;
+        haloRing.position.y = 0.35;
+        hatGrp.add(haloRing);
+      } else if (customStyle.hat === "bow") {
+        const pinkMat = new THREE.MeshStandardMaterial({
+          color: 0xf472b6,
+          emissive: 0xdb2777,
+          emissiveIntensity: 0.45,
+          roughness: 0.25,
+        });
+        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), pinkMat);
+        for (const side of [-1, 1]) {
+          const loop = new THREE.Mesh(
+            new THREE.ConeGeometry(0.16, 0.32, 8),
+            pinkMat
+          );
+          loop.rotation.z = side * Math.PI * 0.45;
+          loop.position.set(side * 0.16, 0.05, 0);
+          hatGrp.add(loop);
+        }
+        hatGrp.add(knot);
+      }
+      bodyParent.add(hatGrp);
+    }
+
+    // 2. 3D EYEWEAR (Sunglasses / Monocle / Cyber Visor)
+    if (customStyle.eyewear !== "none") {
+      const ewGrp = new THREE.Group();
+      if (customStyle.eyewear === "sunglasses") {
+        const lensMat = new THREE.MeshStandardMaterial({
+          color: 0x090d16,
+          roughness: 0.08,
+          metalness: 0.85,
+        });
+        const frameMat = new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          metalness: 0.75,
+        });
+        for (const side of [-1, 1]) {
+          const lens = new THREE.Mesh(
+            new THREE.BoxGeometry(0.16, 0.18, 0.26),
+            lensMat
+          );
+          lens.position.set(side * (eyeX + 0.08), eyeY, eyeZ + 0.04);
+          ewGrp.add(lens);
+        }
+        const bridge = new THREE.Mesh(
+          new THREE.BoxGeometry(eyeX * 2 + 0.18, 0.05, 0.06),
+          frameMat
+        );
+        bridge.position.set(0, eyeY + 0.04, eyeZ + 0.14);
+        ewGrp.add(bridge);
+      } else if (customStyle.eyewear === "monocle") {
+        const goldFrame = new THREE.Mesh(
+          new THREE.TorusGeometry(0.16, 0.025, 8, 18),
+          new THREE.MeshStandardMaterial({
+            color: 0xfcd34d,
+            metalness: 0.85,
+            roughness: 0.15,
+          })
+        );
+        goldFrame.rotation.y = Math.PI / 2;
+        goldFrame.position.set(eyeX + 0.11, eyeY, eyeZ + 0.02);
+        const glass = new THREE.Mesh(
+          new THREE.CircleGeometry(0.15, 14),
+          new THREE.MeshBasicMaterial({
+            color: 0x7dd3fc,
+            transparent: true,
+            opacity: 0.35,
+            side: THREE.DoubleSide,
+          })
+        );
+        glass.rotation.y = Math.PI / 2;
+        glass.position.copy(goldFrame.position);
+        ewGrp.add(goldFrame, glass);
+      } else if (customStyle.eyewear === "cyber_visor") {
+        const visorMat = new THREE.MeshStandardMaterial({
+          color: 0x00f5d4,
+          emissive: 0x00f5d4,
+          emissiveIntensity: 1.5,
+          transparent: true,
+          opacity: 0.78,
+          roughness: 0.1,
+        });
+        const visor = new THREE.Mesh(
+          new THREE.CylinderGeometry(
+            eyeX + 0.14,
+            eyeX + 0.14,
+            0.2,
+            18,
+            1,
+            true,
+            -Math.PI * 0.55,
+            Math.PI * 1.1
+          ),
+          visorMat
+        );
+        visor.position.set(0, eyeY, eyeZ - 0.08);
+        ewGrp.add(visor);
+      }
+      bodyParent.add(ewGrp);
+    }
+
+    // 3. 3D BACK GEAR (Fairy Wings / Hero Cape / Bubble Jetpack)
+    if (customStyle.backGear !== "none") {
+      if (customStyle.backGear === "fairy_wings") {
+        const wingMat = new THREE.MeshStandardMaterial({
+          color: 0xe879f9,
+          emissive: 0x38bdf8,
+          emissiveIntensity: 0.85,
+          transparent: true,
+          opacity: 0.65,
+          side: THREE.DoubleSide,
+          roughness: 0.12,
+        });
+        const wGeo = new THREE.SphereGeometry(0.52, 12, 8);
+        wGeo.scale(1.6, 0.08, 0.72);
+        wGeo.translate(0.75, 0, 0);
+        for (const side of [-1, 1]) {
+          const wing = new THREE.Mesh(wGeo, wingMat);
+          if (side < 0) wing.scale.x = -1;
+          wing.position.set(side * 0.25, 0.35, -0.05);
+          wing.rotation.set(-0.2, side * -0.35, side * 0.45);
+          root.add(wing);
+          flutterParts.push(wing);
+        }
+      } else if (customStyle.backGear === "hero_cape") {
+        const cape = new THREE.Mesh(
+          new THREE.BoxGeometry(0.85, 0.06, 1.35),
+          new THREE.MeshStandardMaterial({
+            color: 0xef4444,
+            emissive: 0x991b1b,
+            emissiveIntensity: 0.35,
+            roughness: 0.45,
+          })
+        );
+        cape.position.set(0, 0.55, -0.45);
+        cape.rotation.x = 0.24;
+        root.add(cape);
+        flutterParts.push(cape);
+      } else if (customStyle.backGear === "jetpack") {
+        const chrome = new THREE.MeshStandardMaterial({
+          color: 0xe2e8f0,
+          metalness: 0.85,
+          roughness: 0.18,
+        });
+        const flameMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+        for (const side of [-1, 1]) {
+          const tank = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.14, 0.14, 0.72, 10),
+            chrome
+          );
+          tank.rotation.x = Math.PI / 2;
+          tank.position.set(side * 0.22, 0.52, -0.15);
+          const flame = new THREE.Mesh(
+            new THREE.ConeGeometry(0.12, 0.42, 8),
+            flameMat
+          );
+          flame.rotation.x = -Math.PI / 2;
+          flame.position.set(side * 0.22, 0.52, -0.68);
+          root.add(tank, flame);
+        }
+      }
+    }
+
+    // 4. ANIMATED 3D AURAS (Glowing Orbital Ring + 6 Sparkling Starlight Gems!)
+    if (customStyle.aura !== "none") {
+      auraGroup = new THREE.Group();
+      const auraHex =
+        customStyle.aura === "cyan_glow"
+          ? 0x22d3ee
+          : customStyle.aura === "gold_stars"
+            ? 0xfacc15
+            : customStyle.aura === "fire_ember"
+              ? 0xf97316
+              : customStyle.aura === "void_violet"
+                ? 0xc084fc
+                : 0xf472b6;
+      const isRainbow = customStyle.aura === "rainbow";
+      if (isRainbow) auraRainbowMats = [];
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: auraHex,
+        transparent: true,
+        opacity: 0.52,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      if (auraRainbowMats) auraRainbowMats.push(ringMat);
+      const auraRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.48, 0.045, 8, 32),
+        ringMat
+      );
+      auraRing.rotation.x = Math.PI / 2;
+      auraGroup.add(auraRing);
+
+      const orbGeo = new THREE.OctahedronGeometry(0.13, 0);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const orbMat = new THREE.MeshBasicMaterial({
+          color: auraHex,
+          transparent: true,
+          opacity: 0.88,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        if (auraRainbowMats) auraRainbowMats.push(orbMat);
+        const orb = new THREE.Mesh(orbGeo, orbMat);
+        orb.position.set(
+          Math.cos(a) * 1.52,
+          Math.sin(a * 2) * 0.42,
+          Math.sin(a) * 1.52
+        );
+        auraGroup.add(orb);
+      }
+      root.add(auraGroup);
+    }
+  }
+
   return {
     root,
     bodyMesh,
@@ -2581,6 +3064,8 @@ export function createFishRig(
     pufferGroup,
     pufferSpines,
     puffAmount: 0,
+    auraGroup,
+    auraRainbowMats,
     swimPhase: Math.random() * Math.PI * 2,
     emissiveMaterials: [bodyMat, finMat],
   };
@@ -2653,6 +3138,17 @@ export function animateFishRig(
     const spineScale = 1 + rig.puffAmount * 0.95;
     for (const sp of rig.pufferSpines) {
       sp.scale.set(1 + rig.puffAmount * 0.2, spineScale, 1 + rig.puffAmount * 0.2);
+    }
+  }
+
+  if (rig.auraGroup) {
+    rig.auraGroup.rotation.y += dt * 1.35;
+    rig.auraGroup.rotation.z = Math.sin(rig.swimPhase * 0.35) * 0.22;
+    if (rig.auraRainbowMats) {
+      const hue = (rig.swimPhase * 0.05) % 1;
+      rig.auraRainbowMats.forEach((m, idx) => {
+        m.color.setHSL((hue + idx * 0.14) % 1, 0.92, 0.62);
+      });
     }
   }
 

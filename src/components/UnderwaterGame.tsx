@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import FishStudioModal from "./FishStudioModal";
 import GameMenuModal, { MenuTab } from "./GameMenuModal";
 import MiniMap from "./MiniMap";
 import MobileControls, { VirtualInputState } from "./MobileControls";
@@ -11,6 +12,7 @@ import { getUpgradeCost } from "@/game/progression";
 import { UnderwaterEngine } from "@/game/UnderwaterEngine";
 import {
   BuildingTypeId,
+  DEFAULT_CUSTOM_STYLE,
   FishSkinId,
   HOME_BUILD_COST,
   HOME_FURNITURE_DEFS,
@@ -101,6 +103,8 @@ const INITIAL_HUD: HudState = {
   nearHermitCrabName: null,
   wearingShellColor: null,
   shellsStolenCount: 0,
+  studioUnlocked: false,
+  customStyle: { ...DEFAULT_CUSTOM_STYLE },
   minimap: {
     playerX: 0,
     playerZ: 18,
@@ -176,6 +180,7 @@ export default function UnderwaterGame() {
   const [menuTab, setMenuTab] = useState<MenuTab>("quests");
   const [builderOpen, setBuilderOpen] = useState(false);
   const [homeDecorOpen, setHomeDecorOpen] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
   const [touchUiEnabled, setTouchUiEnabled] = useState(false);
   const [splashPhase, setSplashPhase] = useState<"intro" | "fading" | "done">(
     "intro"
@@ -427,6 +432,13 @@ export default function UnderwaterGame() {
               </div>
 
               <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStudioOpen(true)}
+                  className="cursor-pointer rounded-full border border-fuchsia-300/45 bg-fuchsia-500/20 px-3 py-1.5 text-[11px] font-extrabold text-fuchsia-100 backdrop-blur-md transition hover:bg-fuchsia-500/35 sm:px-4 sm:py-2 sm:text-xs"
+                >
+                  Редактор
+                </button>
                 <button
                   type="button"
                   onClick={() => engineRef.current?.dropAquariumFood()}
@@ -915,6 +927,23 @@ export default function UnderwaterGame() {
                   <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-400" />
                 )}
               </button>
+
+              {!isRacing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBuilderOpen(false);
+                    setStudioOpen((s) => !s);
+                  }}
+                  className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-extrabold backdrop-blur-md transition ${
+                    studioOpen
+                      ? "border-fuchsia-300 bg-fuchsia-500/30 text-fuchsia-50"
+                      : "border-fuchsia-300/35 bg-slate-950/60 text-fuchsia-200 hover:bg-fuchsia-500/20"
+                  }`}
+                >
+                  Редактор
+                </button>
+              )}
 
               {hud.home.inside ? (
                 <>
@@ -1594,6 +1623,17 @@ export default function UnderwaterGame() {
             </div>
           )}
         </>
+      )}
+      {/* FISH STUDIO / CUSTOMIZATION EDITOR MODAL (works on Start Screen AND In-Game!) */}
+      {studioOpen && (
+        <FishStudioModal
+          unlocked={hud.studioUnlocked}
+          currency={hud.currency}
+          style={hud.customStyle}
+          onUnlock={() => engineRef.current?.unlockFishStudio()}
+          onChangeStyle={(next) => engineRef.current?.setCustomStyle(next)}
+          onClose={() => setStudioOpen(false)}
+        />
       )}
     </div>
   );

@@ -546,13 +546,13 @@ export const OCEAN_REGIONS: RegionInfo[] = [
   },
   {
     id: "fish_village",
-    name: "Рыбья Деревушка",
-    subtitle: "Уютные домики, весёлые торговцы, бродяга и Портал Подземелья",
+    name: "Рыбья Деревушка и Ярмарка",
+    subtitle: "Маяк, разные домики, Колесо Обозрения, весёлые торговцы и Портал",
     color: "#fb923c",
     fogHex: "#0e7f96",
-    x: 36,
-    z: 120,
-    radius: 62,
+    x: 40,
+    z: 122,
+    radius: 96,
   },
   {
     id: "shipwreck_bay",
@@ -623,7 +623,11 @@ export type MerchantItemId =
   | "soap_breeze"
   | "heal_shell"
   | "weapon_upgrade"
-  | "armor_upgrade";
+  | "armor_upgrade"
+  | "fair_pie"
+  | "builder_pack"
+  | "fair_spin"
+  | "fortune_reveal";
 
 export type NpcRole =
   | "merchant"
@@ -631,7 +635,10 @@ export type NpcRole =
   | "sage"
   | "village_shop"
   | "village_smith"
-  | "hobo";
+  | "hobo"
+  | "fair_wheel"
+  | "fair_chef"
+  | "fair_fortune";
 
 export interface WorldNpcInfo {
   id: string;
@@ -779,6 +786,110 @@ export const HOME_FURNITURE_DEFS: HomeFurnitureDef[] = [
   },
 ];
 
+export type FishTattooId =
+  | "none"
+  | "anchor"
+  | "lightning"
+  | "stars"
+  | "tribal"
+  | "skull"
+  | "heart";
+
+export type FishAuraId =
+  | "none"
+  | "cyan_glow"
+  | "gold_stars"
+  | "fire_ember"
+  | "void_violet"
+  | "rainbow";
+
+export type FishHatId =
+  | "none"
+  | "crown"
+  | "pirate_hat"
+  | "top_hat"
+  | "halo"
+  | "bow";
+
+export type FishEyewearId = "none" | "sunglasses" | "monocle" | "cyber_visor";
+
+export type FishBackGearId = "none" | "fairy_wings" | "hero_cape" | "jetpack";
+
+export interface FishCustomStyle {
+  colorHex: string | null; // null = species default
+  tattoo: FishTattooId;
+  aura: FishAuraId;
+  hat: FishHatId;
+  eyewear: FishEyewearId;
+  backGear: FishBackGearId;
+}
+
+export const DEFAULT_CUSTOM_STYLE: FishCustomStyle = {
+  colorHex: null,
+  tattoo: "none",
+  aura: "none",
+  hat: "none",
+  eyewear: "none",
+  backGear: "none",
+};
+
+export const FISH_STUDIO_UNLOCK_COST = 25;
+
+export const STUDIO_COLOR_PRESETS: { name: string; hex: string | null }[] = [
+  { name: "Родной окрас", hex: null },
+  { name: "Золотой слиток", hex: "#fbbf24" },
+  { name: "Коралловый рубин", hex: "#f43f5e" },
+  { name: "Неоновый изумруд", hex: "#10b981" },
+  { name: "Аметист глубин", hex: "#a855f7" },
+  { name: "Ледяной сапфир", hex: "#38bdf8" },
+  { name: "Розовый закат", hex: "#f472b6" },
+  { name: "Обсидиан бездны", hex: "#1e1b38" },
+  { name: "Жемчужный белый", hex: "#f8fafc" },
+  { name: "Солнечный мандарин", hex: "#f97316" },
+];
+
+export const STUDIO_TATTOOS: { id: FishTattooId; name: string }[] = [
+  { id: "none", name: "Нет" },
+  { id: "anchor", name: "Якорь моряка" },
+  { id: "lightning", name: "Молния шторма" },
+  { id: "stars", name: "Звёзды глубин" },
+  { id: "tribal", name: "Трайбл-волна" },
+  { id: "skull", name: "Череп пирата" },
+  { id: "heart", name: "Сердце рифа" },
+];
+
+export const STUDIO_AURAS: { id: FishAuraId; name: string; color: string }[] = [
+  { id: "none", name: "Нет", color: "#64748b" },
+  { id: "cyan_glow", name: "Бирюзовое сияние", color: "#22d3ee" },
+  { id: "gold_stars", name: "Золотые звёзды", color: "#facc15" },
+  { id: "fire_ember", name: "Пламя вулкана", color: "#f97316" },
+  { id: "void_violet", name: "Магия бездны", color: "#c084fc" },
+  { id: "rainbow", name: "Радужный призматик", color: "#f472b6" },
+];
+
+export const STUDIO_HATS: { id: FishHatId; name: string }[] = [
+  { id: "none", name: "Нет" },
+  { id: "crown", name: "Золотая корона" },
+  { id: "pirate_hat", name: "Пиратская треуголка" },
+  { id: "top_hat", name: "Цилиндр" },
+  { id: "halo", name: "Нимб ангела" },
+  { id: "bow", name: "Коралловый бантик" },
+];
+
+export const STUDIO_EYEWEAR: { id: FishEyewearId; name: string }[] = [
+  { id: "none", name: "Нет" },
+  { id: "sunglasses", name: "Крутые очки" },
+  { id: "monocle", name: "Золотой монокль" },
+  { id: "cyber_visor", name: "Неоновый визор" },
+];
+
+export const STUDIO_BACK_GEAR: { id: FishBackGearId; name: string }[] = [
+  { id: "none", name: "Нет" },
+  { id: "fairy_wings", name: "Крылья феи" },
+  { id: "hero_cape", name: "Плащ героя" },
+  { id: "jetpack", name: "Пузырь-ранец" },
+];
+
 export interface HomeHudState {
   built: boolean;
   inside: boolean;
@@ -872,6 +983,8 @@ export interface HudState {
   nearHermitCrabName: string | null;
   wearingShellColor: string | null;
   shellsStolenCount: number;
+  studioUnlocked: boolean;
+  customStyle: FishCustomStyle;
   minimap: MinimapSnapshot;
   // World Stats
   pearls: number;

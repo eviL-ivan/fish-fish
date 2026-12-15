@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { DungeonHudState, DungeonRiddle } from "./types";
 import { getTerrainHeight, WorldCollider } from "./worldBuilder";
 
-export const DUNGEON_PORTAL_POS = { x: 74, z: 152 };
+export const DUNGEON_PORTAL_POS = { x: 98, z: 178 };
 export const DUNGEON_ORIGIN_Y = -240;
 
 interface RiddleSpec {

@@ -19,6 +19,9 @@ import {
   BUILDING_DEFS,
   BuildingTypeId,
   CameraMode,
+  DEFAULT_CUSTOM_STYLE,
+  FISH_STUDIO_UNLOCK_COST,
+  FishCustomStyle,
   FishSkinConfig,
   FishSkinId,
   HOME_BUILD_COST,
@@ -102,8 +105,10 @@ export class UnderwaterEngine {
   private sunLight: THREE.DirectionalLight;
   private playerLight: THREE.PointLight;
 
-  // Player Fish State
+  // Player Fish State & Fish Studio Customization
   private playerSkin: FishSkinId = "clownfish";
+  private studioUnlocked = false;
+  private customStyle: FishCustomStyle = { ...DEFAULT_CUSTOM_STYLE };
   private playerRig: FishRig;
   private playerPos = new THREE.Vector3(0, 12, 18);
   private playerVel = new THREE.Vector3(0, 0, -4);
@@ -247,6 +252,9 @@ export class UnderwaterEngine {
     this.collectibles = new CollectiblesManager(this.scene, this.world.arches);
     this.race = new RaceManager(this.scene);
 
+    // Load saved Fish Studio unlock & custom style before building player fish!
+    this.loadStudioState();
+
     // Player Fish
     this.playerRig = this.buildPlayerFish(this.playerSkin);
     this.playerRig.root.position.copy(this.playerPos);
@@ -321,10 +329,92 @@ export class UnderwaterEngine {
     );
   }
 
+  private loadStudioState(): void {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem("coral_drift_studio_v1");
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        unlocked?: boolean;
+        style?: Partial<FishCustomStyle>;
+      };
+      if (typeof parsed.unlocked === "boolean") {
+        this.studioUnlocked = parsed.unlocked;
+      }
+      if (parsed.style) {
+        this.customStyle = { ...DEFAULT_CUSTOM_STYLE, ...parsed.style };
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  private saveStudioState(): void {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(
+        "coral_drift_studio_v1",
+        JSON.stringify({
+          unlocked: this.studioUnlocked,
+          style: this.customStyle,
+        })
+      );
+    } catch {
+      // Ignore
+    }
+  }
+
   private buildPlayerFish(skinId: FishSkinId): FishRig {
     const skin = PLAYER_SKINS.find((s) => s.id === skinId) ?? PLAYER_SKINS[0];
     const scale = 1.08 * this.progression.getFishScaleMultiplier();
-    return createFishRig(skin, { scale, deformableBody: true });
+    return createFishRig(skin, {
+      scale,
+      deformableBody: true,
+      customStyle: this.studioUnlocked ? this.customStyle : undefined,
+    });
+  }
+
+  public unlockFishStudio(): boolean {
+    if (this.studioUnlocked) return true;
+    if (!this.progression.spendCurrency(FISH_STUDIO_UNLOCK_COST)) {
+      this.showToast(
+        `Нужно ${FISH_STUDIO_UNLOCK_COST} жемчужин для открытия Редактора Рыб`,
+        2.6
+      );
+      this.emitHud();
+      return false;
+    }
+    this.studioUnlocked = true;
+    this.saveStudioState();
+    this.audio.resume();
+    this.audio.playFinishFanfare(true);
+    this.showToast(
+      "Редактор Рыб открыт! Меняй цвета, тату, ауры и 3D-аксессуары!",
+      4.0
+    );
+    this.emitHud();
+    return true;
+  }
+
+  public setCustomStyle(next: FishCustomStyle): void {
+    if (!this.studioUnlocked) return;
+    this.customStyle = { ...next };
+    this.saveStudioState();
+
+    const oldPos = this.playerRig.root.position.clone();
+    const oldQuat = this.playerRig.root.quaternion.clone();
+    this.scene.remove(this.playerRig.root);
+
+    this.playerRig = this.buildPlayerFish(this.playerSkin);
+    this.playerRig.root.position.copy(oldPos);
+    this.playerRig.root.quaternion.copy(oldQuat);
+    this.playerRig.root.visible = this.cameraMode === "third";
+    this.creatures.reattachShellIfWearing(this.playerRig.root);
+    this.scene.add(this.playerRig.root);
+
+    this.audio.resume();
+    this.audio.playBubble(1.35);
+    this.emitHud();
   }
 
   private refreshPlayerScaleAndAura(): void {
@@ -1014,6 +1104,91 @@ export class UnderwaterEngine {
       this.showToast(
         `Коралловый Щит Ур.${this.dungeon.armorLevel}! Макс. здоровье: ${this.dungeon.playerMaxHp}`,
         3.6
+      );
+      this.emitHud();
+      return true;
+    }
+
+    if (item === "fair_pie") {
+      if (!this.progression.spendCurrency(2)) return false;
+      this.progression.merchantTrades++;
+      this.progression.save();
+      this.turboElixirTimer = 45;
+      this.stamina = 100;
+      this.dungeon.healFull();
+      this.audio.playPearl();
+      this.showToast(
+        "Вкуснейший Ярмарочный пирожок! 45 сек супер-скорости + 100% HP!",
+        3.8
+      );
+      this.emitHud();
+      return true;
+    }
+
+    if (item === "builder_pack") {
+      if (!this.progression.spendCurrency(5)) return false;
+      this.progression.merchantTrades++;
+      this.progression.save();
+      this.home.addResource("coralWood", 2);
+      this.home.addResource("shellStone", 2);
+      this.home.addResource("glowCrystal", 1);
+      this.audio.playFinishFanfare(true);
+      this.showToast(
+        "Набор Строителя получен! +2 Коралла, +2 Ракушки, +1 Кристалл!",
+        3.8
+      );
+      this.refreshQuests();
+      this.emitHud();
+      return true;
+    }
+
+    if (item === "fair_spin") {
+      if (!this.progression.spendCurrency(3)) return false;
+      this.progression.merchantTrades++;
+      const roll = Math.random();
+      if (roll < 0.22) {
+        this.progression.addReward(12, 35);
+        this.audio.playFinishFanfare(true);
+        this.showToast("ДЖЕКПОТ ЯРМАРКИ! Колесо Фортуны принесло +12 жемчужин!", 4.5);
+      } else if (roll < 0.5) {
+        this.progression.addReward(6, 20);
+        this.audio.playPearl();
+        this.showToast("Удачный спин! Колесо Фортуны принесло +6 жемчужин!", 3.6);
+      } else if (roll < 0.78) {
+        this.home.addResource("coralWood", 2);
+        this.home.addResource("glowCrystal", 2);
+        this.audio.playPearl();
+        this.showToast("Приз Ярмарки: +2 Коралла и +2 Кристалла для твоего дома!", 3.8);
+      } else {
+        this.turboElixirTimer = 40;
+        this.stamina = 100;
+        this.audio.playRing(1.4);
+        this.showToast("Приз Ярмарки: 40 сек бесконечного Турбо-рывка!", 3.6);
+      }
+      this.progression.save();
+      this.refreshQuests();
+      this.emitHud();
+      return true;
+    }
+
+    if (item === "fortune_reveal") {
+      if (!this.progression.spendCurrency(3)) return false;
+      this.progression.merchantTrades++;
+      this.progression.save();
+      this.treasureMapTimer = 60;
+      const revealed = this.sunken.revealAllRelics(60);
+      const fortunes = [
+        "Фонарь шепчет: сегодня тебя ждёт золотой сундук в Подземелье!",
+        "Звёзды глубин сулят удачу на Колесе Фортуны и новую ракушку!",
+        "Берегись хитрого Бродяги — но добрые дела вернутся жемчугом!",
+      ];
+      const msg = fortunes[Math.floor(Math.random() * fortunes.length)];
+      this.audio.playSonar();
+      this.showToast(
+        revealed > 0
+          ? `${msg} (Подсвечено ${revealed} реликвий на 60с)`
+          : msg,
+        4.6
       );
       this.emitHud();
       return true;
@@ -1922,6 +2097,8 @@ export class UnderwaterEngine {
       nearHermitCrabName: this.creatures.nearHermitCrab?.name ?? null,
       wearingShellColor: this.creatures.wearingShellColor,
       shellsStolenCount: this.creatures.shellsStolenCount,
+      studioUnlocked: this.studioUnlocked,
+      customStyle: { ...this.customStyle },
       minimap: {
         playerX: this.playerPos.x,
         playerZ: this.playerPos.z,
