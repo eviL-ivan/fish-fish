@@ -162,7 +162,12 @@ function getBodyGeometry(skinId: FishSkinId): THREE.BufferGeometry {
   const cached = bodyGeoCache.get(skinId);
   if (cached) return cached;
 
-  const geo = new THREE.SphereGeometry(1, 26, 18);
+  const isPufferShape = skinId === "puffer" || skinId === "royal_puffer";
+  const geo = new THREE.SphereGeometry(
+    1,
+    isPufferShape ? 34 : 26,
+    isPufferShape ? 24 : 18
+  );
   const pos = geo.attributes.position;
 
   for (let i = 0; i < pos.count; i++) {
@@ -256,10 +261,13 @@ function getBodyGeometry(skinId: FishSkinId): THREE.BufferGeometry {
       );
       continue;
     } else if (skinId === "puffer" || skinId === "royal_puffer") {
-      // Truly plump, round chubby balloon pufferfish body (no pointy poles!)
-      const sx = x * 0.82;
-      const sy = y * 0.78;
-      const sz = z * 0.94;
+      // Silky sculpted adorable pufferfish body: round plump cheeks, soft creamy belly, gentle dainty taper to tail!
+      const rearTaper = zNorm < 0.26 ? 0.56 + 0.44 * Math.pow(zNorm / 0.26, 0.72) : 1.0;
+      const cheekFull = zNorm > 0.52 && zNorm < 0.88 ? 1.0 + 0.08 * Math.sin(((zNorm - 0.52) / 0.36) * Math.PI) : 1.0;
+      const bellyCurve = y < 0 ? 1.05 : 0.96;
+      const sx = x * 0.84 * rearTaper * cheekFull;
+      const sy = y * 0.79 * rearTaper * bellyCurve;
+      const sz = z * 0.98;
       pos.setXYZ(i, sx, sy, sz);
       continue;
     } else if (skinId === "swordfish") {
@@ -386,11 +394,13 @@ function getTailGeometry(skinId: FishSkinId): THREE.BufferGeometry {
     s.quadraticCurveTo(-0.45, -0.06, 0, -0.06);
     s.closePath();
   } else if (skinId === "puffer" || skinId === "royal_puffer") {
-    // Cute tiny rounded fan tail
+    // Graceful scalloped gossamer butterfly-fan tail!
     s.moveTo(0, 0.08);
-    s.quadraticCurveTo(-0.26, 0.38, -0.56, 0.3);
-    s.quadraticCurveTo(-0.64, 0, -0.56, -0.3);
-    s.quadraticCurveTo(-0.26, -0.38, 0, -0.08);
+    s.quadraticCurveTo(-0.24, 0.52, -0.68, 0.44);
+    s.quadraticCurveTo(-0.82, 0.22, -0.72, 0.08);
+    s.quadraticCurveTo(-0.86, 0, -0.72, -0.08);
+    s.quadraticCurveTo(-0.82, -0.22, -0.68, -0.44);
+    s.quadraticCurveTo(-0.24, -0.52, 0, -0.08);
     s.closePath();
   } else if (skinId === "angler") {
     // Ragged, spiky, scalloped deep-sea abyssal tail fin with protruding bony ray tips!
@@ -646,9 +656,11 @@ function getPectoralGeometry(skinId: FishSkinId): THREE.BufferGeometry {
     shape.lineTo(0.18, -0.22);
     shape.closePath();
   } else if (skinId === "puffer" || skinId === "royal_puffer") {
-    shape.moveTo(0, 0);
-    shape.quadraticCurveTo(0.14, 0.22, 0.36, 0.12);
-    shape.quadraticCurveTo(0.38, -0.14, 0.14, -0.18);
+    // Delicate translucent scalloped hummingbird-like fluttering pectoral wing!
+    shape.moveTo(0, 0.04);
+    shape.quadraticCurveTo(0.18, 0.32, 0.46, 0.18);
+    shape.quadraticCurveTo(0.54, 0, 0.44, -0.18);
+    shape.quadraticCurveTo(0.18, -0.28, 0, -0.06);
     shape.closePath();
   } else {
     shape.moveTo(0, 0);
@@ -739,41 +751,93 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
       ctx.stroke();
     }
   } else if (skin.pattern === "royal_puffer") {
-    // Stunning bioluminescent Royal Sapphire-Cyan Star Pufferfish with glowing golden rings & spots!
+    // Ethereal Royal Sapphire-Amethyst & Opalescent Pearl Fugu with luminous golden constellation rosettes!
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, "#102159");
-    g.addColorStop(0.5, "#1d4ed8");
-    g.addColorStop(0.7, "#93c5fd");
-    g.addColorStop(1, "#e0f2fe");
+    g.addColorStop(0, "#1e1b6e");
+    g.addColorStop(0.32, "#2563eb");
+    g.addColorStop(0.56, "#38bdf8");
+    g.addColorStop(0.72, "#e0f2fe");
+    g.addColorStop(1, "#fffafc");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
 
-    for (let i = 0; i < 68; i++) {
-      const sx = (i * 59) % w;
-      const sy = 14 + ((i * 31) % 146);
-      const r = 4.5 + (i % 4) * 2.4;
-      ctx.fillStyle = i % 3 === 0 ? "#facc15" : "#67e8f9";
+    // Soft pastel violet-aqua watercolor waves across the back
+    for (let i = 0; i < 16; i++) {
+      const wx = (i * 41) % w;
+      const wy = 24 + (i % 4) * 28;
+      const wg = ctx.createRadialGradient(wx, wy, 3, wx, wy, 30);
+      wg.addColorStop(0, i % 2 === 0 ? "rgba(192, 132, 252, 0.45)" : "rgba(103, 232, 249, 0.45)");
+      wg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.arc(wx, wy, 30, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Luminous golden-pearl & aqua ringed ocelli spots (jewel-like!)
+    for (let i = 0; i < 42; i++) {
+      const sx = (i * 63 + 18) % w;
+      const sy = 16 + ((i * 29) % 128);
+      const r = 4 + (i % 4) * 2.1;
+      ctx.fillStyle = i % 3 === 0 ? "rgba(253, 224, 71, 0.85)" : "rgba(165, 243, 252, 0.85)";
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "#0f172a";
+      ctx.strokeStyle = i % 3 === 0 ? "rgba(255, 255, 255, 0.7)" : "rgba(30, 58, 138, 0.55)";
       ctx.lineWidth = 1.6;
       ctx.stroke();
     }
+    // Tiny sparkling starlight freckles
+    ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
+    for (let i = 0; i < 60; i++) {
+      ctx.beginPath();
+      ctx.arc((i * 47) % w, 12 + ((i * 37) % 156), 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (skin.pattern === "puffer") {
-    // Sunny golden-olive back, creamy spotted belly, leopard puffer spots!
+    // Gorgeous sunlit Peach-Honey & Creamy-Pearl Fugu with delicate watercolor amber rosettes & iridescent turquoise flecks!
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, "#d49b28");
-    g.addColorStop(0.54, "#f4ce6a");
-    g.addColorStop(0.68, "#fff8e0");
+    g.addColorStop(0, "#e88d3a");
+    g.addColorStop(0.32, "#f8be56");
+    g.addColorStop(0.56, "#fde69b");
+    g.addColorStop(0.7, "#fff9eb");
     g.addColorStop(1, "#ffffff");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.fillStyle = skin.accent;
-    for (let i = 0; i < 65; i++) {
+    // Soft warm apricot-coral dorsal marbling
+    for (let i = 0; i < 18; i++) {
+      const mx = (i * 43) % w;
+      const my = 18 + (i % 4) * 24;
+      const mg = ctx.createRadialGradient(mx, my, 2, mx, my, 26);
+      mg.addColorStop(0, "rgba(255, 138, 101, 0.42)");
+      mg.addColorStop(1, "rgba(255, 138, 101, 0)");
+      ctx.fillStyle = mg;
       ctx.beginPath();
-      ctx.arc(((i * 61) % w), 14 + ((i * 29) % 126), 5 + (i % 5) * 2.2, 0, Math.PI * 2);
+      ctx.arc(mx, my, 26, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Delicate soft cinnamon-gold ocelli rosettes with creamy pearl centers (cute, painterly, never muddy!)
+    for (let i = 0; i < 38; i++) {
+      const sx = (i * 61 + 14) % w;
+      const sy = 14 + ((i * 31) % 118);
+      const r = 4.2 + (i % 4) * 2.1;
+      const sg = ctx.createRadialGradient(sx, sy, 1, sx, sy, r);
+      sg.addColorStop(0, "rgba(255, 248, 225, 0.85)");
+      sg.addColorStop(0.55, "rgba(180, 96, 36, 0.68)");
+      sg.addColorStop(1, "rgba(180, 96, 36, 0)");
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle shimmering aqua-pearl iridescent sparkles along upper flanks!
+    for (let i = 0; i < 48; i++) {
+      ctx.fillStyle = i % 2 === 0 ? "rgba(125, 249, 255, 0.65)" : "rgba(255, 255, 255, 0.78)";
+      ctx.beginPath();
+      ctx.arc((i * 53) % w, 16 + ((i * 23) % 130), 1.6, 0, Math.PI * 2);
       ctx.fill();
     }
   } else if (skin.pattern === "swordfish") {
@@ -969,7 +1033,13 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
     ctx.fillRect(0, 110, w, 16);
   }
 
-  if (skin.pattern !== "catfish" && skin.pattern !== "shark" && skin.pattern !== "angler") {
+  if (
+    skin.pattern !== "catfish" &&
+    skin.pattern !== "shark" &&
+    skin.pattern !== "angler" &&
+    skin.pattern !== "puffer" &&
+    skin.pattern !== "royal_puffer"
+  ) {
     ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
     ctx.lineWidth = 1.4;
     for (let y = 20; y < h - 14; y += 22) {
@@ -1013,10 +1083,11 @@ export function createFishRig(
     skin.pattern === "seadragon" ||
     skin.pattern === "royal_puffer";
 
+  const isPufferSkin = skinId === "puffer" || skinId === "royal_puffer";
   const bodyMat = new THREE.MeshStandardMaterial({
     map: texture,
     bumpMap:
-      skinId === "catfish" || skinId === "hammerhead"
+      skinId === "catfish" || skinId === "hammerhead" || isPufferSkin
         ? null
         : skinId === "angler"
           ? getAnglerBumpTexture()
@@ -1025,35 +1096,71 @@ export function createFishRig(
     roughness:
       skinId === "hammerhead" || skinId === "swordfish"
         ? 0.18
-        : skinId === "angler"
-          ? 0.34
-          : 0.26,
+        : isPufferSkin
+          ? 0.21
+          : skinId === "angler"
+            ? 0.34
+            : 0.26,
     metalness:
       skinId === "swordfish" || skinId === "hammerhead"
         ? 0.32
-        : skinId === "angler"
-          ? 0.18
-          : 0.15,
-    emissive: new THREE.Color(skinId === "angler" ? "#100a24" : skin.emissive),
+        : isPufferSkin
+          ? 0.14
+          : skinId === "angler"
+            ? 0.18
+            : 0.15,
+    emissive: new THREE.Color(
+      skinId === "angler"
+        ? "#100a24"
+        : skinId === "puffer"
+          ? "#5c3410"
+          : skin.emissive
+    ),
     emissiveIntensity:
-      skinId === "angler" ? 0.32 : isGlowing ? 0.56 : 0.15,
+      skinId === "angler"
+        ? 0.32
+        : skinId === "puffer"
+          ? 0.22
+          : isGlowing
+            ? 0.56
+            : 0.15,
   });
 
   const finMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(skinId === "angler" ? "#1d1438" : skin.finColor),
-    roughness: 0.28,
+    color: new THREE.Color(
+      skinId === "angler"
+        ? "#1d1438"
+        : skinId === "puffer"
+          ? "#ffecd1"
+          : skin.finColor
+    ),
+    roughness: isPufferSkin ? 0.18 : 0.28,
     metalness: 0.1,
     transparent: true,
     opacity:
-      skinId === "angler"
-        ? 0.78
-        : skinId === "neon" || skinId === "lionfish" || skinId === "seadragon"
-          ? 0.82
-          : 0.92,
+      isPufferSkin
+        ? 0.74
+        : skinId === "angler"
+          ? 0.78
+          : skinId === "neon" || skinId === "lionfish" || skinId === "seadragon"
+            ? 0.82
+            : 0.92,
     side: THREE.DoubleSide,
-    emissive: new THREE.Color(skinId === "angler" ? "#152a45" : skin.emissive),
+    emissive: new THREE.Color(
+      skinId === "angler"
+        ? "#152a45"
+        : skinId === "puffer"
+          ? "#ffaa5c"
+          : skin.emissive
+    ),
     emissiveIntensity:
-      skinId === "angler" ? 0.42 : isGlowing ? 0.72 : 0.18,
+      skinId === "angler"
+        ? 0.42
+        : isPufferSkin
+          ? 0.48
+          : isGlowing
+            ? 0.72
+            : 0.18,
   });
 
   const isPuffer = skinId === "puffer" || skinId === "royal_puffer";
@@ -1674,23 +1781,29 @@ export function createFishRig(
     }
   }
 
-  // 5. PUFFERFISH & ROYAL FUGU: 48 Fibonacci Defensive Spines + Cute Pouty Lips!
+  // 5. GORGEOUS PUFFERFISH & ROYAL FUGU: Pearlescent Jewel-Tipped Spines, Rosy Cheeks, Sculpted Heart Lips!
   if (isPuffer && pufferGroup) {
     pufferSpines = [];
-    const spineGeo = new THREE.ConeGeometry(
-      skinId === "royal_puffer" ? 0.048 : 0.042,
-      skinId === "royal_puffer" ? 0.44 : 0.36,
-      5
-    );
-    spineGeo.translate(0, skinId === "royal_puffer" ? 0.22 : 0.18, 0);
+    const isRoyal = skinId === "royal_puffer";
+    const spineLen = isRoyal ? 0.34 : 0.28;
+    const spineGeo = new THREE.ConeGeometry(isRoyal ? 0.034 : 0.03, spineLen, 7);
+    spineGeo.translate(0, spineLen * 0.5, 0);
     const spineMat = new THREE.MeshStandardMaterial({
-      color: skinId === "royal_puffer" ? 0xfef08a : 0xfff3d1,
-      emissive: skinId === "royal_puffer" ? 0xf59e0b : 0x6b4f1d,
-      emissiveIntensity: skinId === "royal_puffer" ? 0.65 : 0.18,
-      roughness: 0.28,
+      color: isRoyal ? 0xe0f2fe : 0xfff8eb,
+      emissive: isRoyal ? 0x38bdf8 : 0xffb775,
+      emissiveIntensity: isRoyal ? 0.65 : 0.28,
+      roughness: 0.18,
+      metalness: 0.2,
+    });
+    const tipBeadGeo = new THREE.SphereGeometry(0.022, 6, 6);
+    const tipBeadMat = new THREE.MeshStandardMaterial({
+      color: isRoyal ? 0xfef08a : 0xffd166,
+      emissive: isRoyal ? 0xfacc15 : 0xff8c42,
+      emissiveIntensity: isRoyal ? 1.15 : 0.6,
+      roughness: 0.12,
     });
 
-    const count = 48;
+    const count = 46;
     const goldenAngle = Math.PI * (3 - Math.sqrt(5));
     const upVec = new THREE.Vector3(0, 1, 0);
     for (let i = 0; i < count; i++) {
@@ -1699,30 +1812,82 @@ export function createFishRig(
       const theta = goldenAngle * i;
       const nx = Math.cos(theta) * rad;
       const nz = Math.sin(theta) * rad;
-      // Leave small clear zone right around eyes & mouth at +Z
-      if (nz > 0.72 && Math.abs(nx) < 0.55) continue;
+      // Leave generous clean adorable face around eyes, rosy cheeks & lips!
+      if (nz > 0.58 && Math.abs(nx) < 0.68 && y > -0.35) continue;
+      // Leave clean rear tail peduncle
+      if (nz < -0.78) continue;
 
       const dir = new THREE.Vector3(nx, y, nz).normalize();
       const spine = new THREE.Mesh(spineGeo, spineMat);
-      // Seat each spine base firmly inside the plump ellipsoid surface so zero spines float!
-      spine.position.set(nx * 0.72, y * 0.68, nz * 0.82);
+      const bead = new THREE.Mesh(tipBeadGeo, tipBeadMat);
+      bead.position.set(0, spineLen * 0.96, 0);
+      spine.add(bead);
+
+      // Seat firmly inside the silky round body surface
+      spine.position.set(nx * 0.74, y * 0.7, nz * 0.85);
       spine.quaternion.setFromUnitVectors(upVec, dir);
       pufferGroup.add(spine);
       pufferSpines.push(spine);
     }
 
-    // Cute pouty lips seated directly on front snout
-    const lip = new THREE.Mesh(
-      new THREE.TorusGeometry(0.14, 0.055, 8, 16),
-      new THREE.MeshStandardMaterial({
-        color: skinId === "royal_puffer" ? 0x38bdf8 : 0xff8fab,
-        emissive: skinId === "royal_puffer" ? 0x0284c7 : 0x000000,
-        emissiveIntensity: skinId === "royal_puffer" ? 0.4 : 0,
-        roughness: 0.32,
-      })
+    // Adorable Soft Rosy Cheek Blushes beneath each jewel eye!
+    const blushMat = new THREE.MeshStandardMaterial({
+      color: isRoyal ? 0xf472b6 : 0xff758f,
+      emissive: isRoyal ? 0xdb2777 : 0xff4d6d,
+      emissiveIntensity: 0.48,
+      transparent: true,
+      opacity: 0.62,
+      roughness: 0.35,
+    });
+    const blushGeo = new THREE.SphereGeometry(0.14, 12, 10);
+    for (const side of [-1, 1]) {
+      const blush = new THREE.Mesh(blushGeo, blushMat);
+      blush.scale.set(0.45, 0.72, 1.15);
+      blush.position.set(side * 0.54, 0.02, 0.7);
+      pufferGroup.add(blush);
+    }
+
+    // Dainty Glossy Heart-Shaped Cute Lips!
+    const lipMat = new THREE.MeshStandardMaterial({
+      color: isRoyal ? 0x7dd3fc : 0xff8fab,
+      emissive: isRoyal ? 0x0ea5e9 : 0xe11d48,
+      emissiveIntensity: 0.25,
+      roughness: 0.16,
+      metalness: 0.1,
+    });
+    const upperLip = new THREE.Mesh(
+      new THREE.TorusGeometry(0.1, 0.044, 8, 16, Math.PI),
+      lipMat
     );
-    lip.position.set(0, -0.06, 0.92);
-    pufferGroup.add(lip);
+    upperLip.position.set(0, -0.02, 0.96);
+    upperLip.rotation.x = 0.15;
+    const lowerLip = new THREE.Mesh(
+      new THREE.TorusGeometry(0.095, 0.046, 8, 16, Math.PI),
+      lipMat
+    );
+    lowerLip.position.set(0, -0.05, 0.96);
+    lowerLip.rotation.z = Math.PI;
+    lowerLip.rotation.x = -0.15;
+    pufferGroup.add(upperLip, lowerLip);
+
+    // Optional Royal Jewel Crown Crest on Royal Fugu!
+    if (isRoyal) {
+      const crestMat = new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.85,
+        metalness: 0.75,
+        roughness: 0.18,
+      });
+      for (const offset of [-0.14, 0, 0.14]) {
+        const gem = new THREE.Mesh(
+          new THREE.OctahedronGeometry(offset === 0 ? 0.11 : 0.08, 0),
+          crestMat
+        );
+        gem.position.set(offset, 0.79 - Math.abs(offset) * 0.25, 0.36);
+        pufferGroup.add(gem);
+      }
+    }
   }
 
   // 6. SWORDFISH / SAILFISH: Long Sharp Sword Bill + Fin Rib Spines on Towering Sail!
@@ -1938,7 +2103,7 @@ export function createFishRig(
                   : 0.78;
   const eyeScale =
     isPuffer
-      ? 1.55
+      ? 1.72
       : skinId === "mandarin"
         ? 1.25
         : skinId === "angler"
@@ -1947,14 +2112,57 @@ export function createFishRig(
             ? 0.95
             : 1.0;
 
+  // Expressive Iridescent Jewel Eyes with Starlight Catchlights for Fugu!
+  const pufferIrisMat = isPuffer
+    ? new THREE.MeshStandardMaterial({
+        color: skinId === "royal_puffer" ? 0xfacc15 : 0x2dd4bf,
+        emissive: skinId === "royal_puffer" ? 0xd97706 : 0x0d9488,
+        emissiveIntensity: 0.7,
+        roughness: 0.08,
+        metalness: 0.25,
+      })
+    : null;
+  const glintMat = isPuffer
+    ? new THREE.MeshBasicMaterial({ color: 0xffffff })
+    : null;
+
   for (const side of [-1, 1]) {
     const eyeGroup = new THREE.Group();
     eyeGroup.position.set(side * eyeX, eyeY, eyeZ);
     eyeGroup.scale.setScalar(eyeScale);
     const white = new THREE.Mesh(sharedEyeWhiteGeo, eyeWhiteMat);
-    const pupil = new THREE.Mesh(sharedEyePupilGeo, eyePupilMat);
-    pupil.position.set(side * 0.052, 0.008, 0.05);
-    eyeGroup.add(white, pupil);
+    eyeGroup.add(white);
+
+    if (isPuffer && pufferIrisMat && glintMat) {
+      // Layered Pixar-style glossy jewel eye: shimmering iris + deep dark pupil + 2 bright white starlight glints!
+      const iris = new THREE.Mesh(
+        new THREE.SphereGeometry(0.086, 12, 10),
+        pufferIrisMat
+      );
+      iris.position.set(side * 0.034, 0.004, 0.038);
+
+      const pupil = new THREE.Mesh(sharedEyePupilGeo, eyePupilMat);
+      pupil.scale.setScalar(0.92);
+      pupil.position.set(side * 0.056, 0.006, 0.056);
+
+      const bigGlint = new THREE.Mesh(
+        new THREE.SphereGeometry(0.028, 8, 8),
+        glintMat
+      );
+      bigGlint.position.set(side * 0.088, 0.044, 0.088);
+
+      const tinyGlint = new THREE.Mesh(
+        new THREE.SphereGeometry(0.014, 6, 6),
+        glintMat
+      );
+      tinyGlint.position.set(side * 0.072, -0.024, 0.098);
+
+      eyeGroup.add(iris, pupil, bigGlint, tinyGlint);
+    } else {
+      const pupil = new THREE.Mesh(sharedEyePupilGeo, eyePupilMat);
+      pupil.position.set(side * 0.052, 0.008, 0.05);
+      eyeGroup.add(pupil);
+    }
     bodyParent.add(eyeGroup);
   }
 
