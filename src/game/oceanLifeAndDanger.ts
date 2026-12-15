@@ -67,11 +67,24 @@ interface WildAnglerEntity {
   phase: number;
 }
 
+interface WildPufferEntity {
+  rig: FishRig;
+  center: THREE.Vector3;
+  orbitRadius: number;
+  orbitSpeed: number;
+  angle: number;
+  baseY: number;
+  phase: number;
+  bounceCooldown: number;
+  wasPuffed: boolean;
+}
+
 export interface OceanDangerAndLifeEvents {
   caughtByBoat: { boatName: string; hookPos: THREE.Vector3 } | null;
   crabFound: RareCrabInfo | null;
   secretFound: SecretSpotInfo | null;
   currentPush: { name: string; force: THREE.Vector3 } | null;
+  pufferBounce: THREE.Vector3 | null;
 }
 
 function mulberry32(seed: number) {
@@ -91,6 +104,7 @@ export class OceanLifeAndDangerManager {
   private currents: CurrentStream[] = [];
   private secrets: SecretEntity[] = [];
   private wildAnglers: WildAnglerEntity[] = [];
+  private wildPuffers: WildPufferEntity[] = [];
   private distantFishMesh: THREE.InstancedMesh;
   private distantSchools: DistantSchoolGroup[] = [];
   private distantOffsets: THREE.Vector3[] = [];
@@ -108,7 +122,53 @@ export class OceanLifeAndDangerManager {
     this.buildJetstreamCurrents(scene);
     this.buildSecrets(scene, foundSecretIds);
     this.buildWildAnglers(scene);
+    this.buildWildPuffers(scene);
     this.distantFishMesh = this.buildDistantFishSchools(scene, rand);
+  }
+
+  private buildWildPuffers(scene: THREE.Scene): void {
+    const goldPuffer = PLAYER_SKINS.find((s) => s.id === "puffer")!;
+    const royalPuffer = PLAYER_SKINS.find((s) => s.id === "royal_puffer")!;
+    const spots = [
+      // Coral Lagoon & around spawn so player spots them right away!
+      { cx: -88, cz: 58, r: 12, yOff: 6, speed: 0.24, scale: 1.15, royal: false },
+      { cx: -122, cz: 32, r: 15, yOff: 7, speed: -0.21, scale: 1.05, royal: false },
+      { cx: -65, cz: 78, r: 14, yOff: 8, speed: 0.26, scale: 1.2, royal: true },
+      { cx: -30, cz: 62, r: 16, yOff: 7, speed: -0.22, scale: 1.1, royal: false },
+      // Fish Village & Dungeon approaches
+      { cx: 18, cz: 96, r: 11, yOff: 6, speed: 0.25, scale: 1.15, royal: true },
+      { cx: 52, cz: 128, r: 14, yOff: 8, speed: -0.2, scale: 1.25, royal: true },
+      { cx: 64, cz: 102, r: 13, yOff: 7, speed: 0.23, scale: 1.05, royal: false },
+      // Kelp Forest, Shipwreck Bay & Colosseum Ruins
+      { cx: -265, cz: 215, r: 18, yOff: 9, speed: 0.2, scale: 1.3, royal: false },
+      { cx: -305, cz: 255, r: 16, yOff: 8, speed: -0.22, scale: 1.15, royal: true },
+      { cx: 145, cz: -38, r: 20, yOff: 10, speed: 0.19, scale: 1.25, royal: false },
+      { cx: 185, cz: -55, r: 17, yOff: 9, speed: -0.24, scale: 1.1, royal: true },
+      { cx: 342, cz: -195, r: 18, yOff: 9, speed: 0.21, scale: 1.3, royal: true },
+      { cx: 268, cz: 278, r: 16, yOff: 8, speed: -0.23, scale: 1.2, royal: false },
+      { cx: -375, cz: -165, r: 18, yOff: 10, speed: 0.18, scale: 1.25, royal: true },
+    ];
+
+    spots.forEach((s, idx) => {
+      const rig = createFishRig(s.royal ? royalPuffer : goldPuffer, {
+        scale: s.scale,
+      });
+      const ground = getTerrainHeight(s.cx, s.cz);
+      const baseY = Math.min(WATER_SURFACE_Y - 5, ground + s.yOff);
+      rig.root.position.set(s.cx + s.r, baseY, s.cz);
+      scene.add(rig.root);
+      this.wildPuffers.push({
+        rig,
+        center: new THREE.Vector3(s.cx, 0, s.cz),
+        orbitRadius: s.r,
+        orbitSpeed: s.speed,
+        angle: idx * 0.9,
+        baseY,
+        phase: idx * 1.4,
+        bounceCooldown: 0,
+        wasPuffed: false,
+      });
+    });
   }
 
   private buildWildAnglers(scene: THREE.Scene): void {
@@ -871,6 +931,7 @@ export class OceanLifeAndDangerManager {
     let crabFound: RareCrabInfo | null = null;
     let secretFound: SecretSpotInfo | null = null;
     let currentPush: { name: string; force: THREE.Vector3 } | null = null;
+    let pufferBounce: THREE.Vector3 | null = null;
 
     // 1. Update Fishing Boats & Dangling Baited Hooks
     for (const b of this.boats) {
@@ -1003,6 +1064,37 @@ export class OceanLifeAndDangerManager {
       animateFishRig(a.rig, dt, 0.52);
     }
 
+    // 5b. Wild Interactive Inflating Pufferfish (Дикие Фугу)!
+    // They puff up HUGE with defensive spines whenever you swim near, and playfully bounce you if touched!
+    for (const pf of this.wildPuffers) {
+      if (pf.bounceCooldown > 0) pf.bounceCooldown -= dt;
+      pf.angle += dt * pf.orbitSpeed;
+      const px = pf.center.x + Math.cos(pf.angle) * pf.orbitRadius;
+      const pz = pf.center.z + Math.sin(pf.angle) * pf.orbitRadius;
+      const py =
+        Math.max(getTerrainHeight(px, pz) + 3.2, pf.baseY) +
+        Math.sin(time * 1.4 + pf.phase) * 1.4;
+      pf.rig.root.position.set(px, py, pz);
+      const dir = Math.sign(pf.orbitSpeed);
+      pf.rig.root.rotation.y = Math.atan2(
+        -Math.sin(pf.angle) * dir,
+        Math.cos(pf.angle) * dir
+      );
+
+      const dist = pf.rig.root.position.distanceTo(playerPos);
+      const scared = dist < 13.5 ? 1 : 0;
+      animateFishRig(pf.rig, dt, scared ? 0.85 : 0.35, 0, scared);
+
+      if (dist < 3.6 && pf.bounceCooldown <= 0) {
+        pf.bounceCooldown = 1.6;
+        pufferBounce = playerPos
+          .clone()
+          .sub(pf.rig.root.position)
+          .normalize()
+          .multiplyScalar(22);
+      }
+    }
+
     // 6. Animate 520+ Clearly Visible Distant Fish Schools!
     for (const sch of this.distantSchools) {
       sch.angle += dt * sch.orbitSpeed;
@@ -1034,6 +1126,6 @@ export class OceanLifeAndDangerManager {
     }
     this.distantFishMesh.instanceMatrix.needsUpdate = true;
 
-    return { caughtByBoat, crabFound, secretFound, currentPush };
+    return { caughtByBoat, crabFound, secretFound, currentPush, pufferBounce };
   }
 }

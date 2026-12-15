@@ -255,7 +255,7 @@ function getBodyGeometry(skinId: FishSkinId): THREE.BufferGeometry {
         z * lengthScale
       );
       continue;
-    } else if (skinId === "puffer") {
+    } else if (skinId === "puffer" || skinId === "royal_puffer") {
       // Truly plump, round chubby balloon pufferfish body (no pointy poles!)
       const sx = x * 0.82;
       const sy = y * 0.78;
@@ -385,7 +385,7 @@ function getTailGeometry(skinId: FishSkinId): THREE.BufferGeometry {
     s.quadraticCurveTo(-0.85, -0.45, -1.0, -0.32);
     s.quadraticCurveTo(-0.45, -0.06, 0, -0.06);
     s.closePath();
-  } else if (skinId === "puffer") {
+  } else if (skinId === "puffer" || skinId === "royal_puffer") {
     // Cute tiny rounded fan tail
     s.moveTo(0, 0.08);
     s.quadraticCurveTo(-0.26, 0.38, -0.56, 0.3);
@@ -483,7 +483,7 @@ function getDorsalGeometry(skinId: FishSkinId): THREE.BufferGeometry {
     s.lineTo(-1.32, 0.02);
     s.lineTo(0.88, -0.08);
     s.closePath();
-  } else if (skinId === "puffer") {
+  } else if (skinId === "puffer" || skinId === "royal_puffer") {
     // Cute tiny fluttering rear dorsal fin
     s.moveTo(-0.1, 0);
     s.quadraticCurveTo(-0.28, 0.34, -0.52, 0.22);
@@ -595,7 +595,7 @@ function getVentralGeometry(skinId: FishSkinId): THREE.BufferGeometry {
     s.quadraticCurveTo(-0.1, -0.72, -0.95, -0.62);
     s.lineTo(-0.62, 0.06);
     s.closePath();
-  } else if (skinId === "puffer") {
+  } else if (skinId === "puffer" || skinId === "royal_puffer") {
     s.moveTo(-0.1, 0);
     s.quadraticCurveTo(-0.28, -0.28, -0.48, -0.16);
     s.lineTo(-0.42, 0.04);
@@ -645,7 +645,7 @@ function getPectoralGeometry(skinId: FishSkinId): THREE.BufferGeometry {
     shape.lineTo(0.5, -0.26);
     shape.lineTo(0.18, -0.22);
     shape.closePath();
-  } else if (skinId === "puffer") {
+  } else if (skinId === "puffer" || skinId === "royal_puffer") {
     shape.moveTo(0, 0);
     shape.quadraticCurveTo(0.14, 0.22, 0.36, 0.12);
     shape.quadraticCurveTo(0.38, -0.14, 0.14, -0.18);
@@ -736,6 +736,28 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
       ctx.beginPath();
       ctx.moveTo(gx, 96);
       ctx.quadraticCurveTo(gx - 5, 128, gx, 160);
+      ctx.stroke();
+    }
+  } else if (skin.pattern === "royal_puffer") {
+    // Stunning bioluminescent Royal Sapphire-Cyan Star Pufferfish with glowing golden rings & spots!
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "#102159");
+    g.addColorStop(0.5, "#1d4ed8");
+    g.addColorStop(0.7, "#93c5fd");
+    g.addColorStop(1, "#e0f2fe");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    for (let i = 0; i < 68; i++) {
+      const sx = (i * 59) % w;
+      const sy = 14 + ((i * 31) % 146);
+      const r = 4.5 + (i % 4) * 2.4;
+      ctx.fillStyle = i % 3 === 0 ? "#facc15" : "#67e8f9";
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 1.6;
       ctx.stroke();
     }
   } else if (skin.pattern === "puffer") {
@@ -988,7 +1010,8 @@ export function createFishRig(
     skin.pattern === "neon" ||
     skin.pattern === "mandarin" ||
     skin.pattern === "angler" ||
-    skin.pattern === "seadragon";
+    skin.pattern === "seadragon" ||
+    skin.pattern === "royal_puffer";
 
   const bodyMat = new THREE.MeshStandardMaterial({
     map: texture,
@@ -1033,10 +1056,10 @@ export function createFishRig(
       skinId === "angler" ? 0.42 : isGlowing ? 0.72 : 0.18,
   });
 
-  // For Pufferfish, wrap body & spines inside pufferGroup so it can dynamically inflate!
+  const isPuffer = skinId === "puffer" || skinId === "royal_puffer";
   let pufferGroup: THREE.Group | undefined;
   let pufferSpines: THREE.Mesh[] | undefined;
-  const bodyParent = skinId === "puffer" ? (pufferGroup = new THREE.Group()) : root;
+  const bodyParent = isPuffer ? (pufferGroup = new THREE.Group()) : root;
   if (pufferGroup) root.add(pufferGroup);
 
   const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
@@ -1044,7 +1067,7 @@ export function createFishRig(
   bodyParent.add(bodyMesh);
 
   let bodyBasePositions: Float32Array | undefined;
-  if (deformableBody && skinId !== "puffer") {
+  if (deformableBody && !isPuffer) {
     const pos = bodyGeo.attributes.position as THREE.BufferAttribute;
     bodyBasePositions = new Float32Array(pos.array.length);
     bodyBasePositions.set(pos.array as Float32Array);
@@ -1059,7 +1082,7 @@ export function createFishRig(
           ? -1.55
           : skinId === "catfish"
             ? -1.48
-            : skinId === "puffer"
+            : isPuffer
               ? -0.92
               : skinId === "idol" || skinId === "emperor"
                 ? -1.04
@@ -1076,7 +1099,7 @@ export function createFishRig(
   const dorsalY =
     skinId === "idol" || skinId === "emperor"
       ? 0.68
-      : skinId === "puffer"
+      : isPuffer
         ? 0.62
         : skinId === "hammerhead" || skinId === "swordfish"
           ? 0.36
@@ -1096,7 +1119,7 @@ export function createFishRig(
   const ventralY =
     skinId === "idol" || skinId === "emperor"
       ? -0.58
-      : skinId === "puffer"
+      : isPuffer
         ? -0.62
         : skinId === "angler"
           ? -0.32
@@ -1108,7 +1131,7 @@ export function createFishRig(
   root.add(ventralFin);
 
   const pecX =
-    skinId === "puffer"
+    isPuffer
       ? 0.68
       : skinId === "angler"
         ? 0.58
@@ -1651,19 +1674,23 @@ export function createFishRig(
     }
   }
 
-  // 5. PUFFERFISH: 44 Fibonacci Defensive Spines + Cute Pouty Lips!
-  if (skinId === "puffer" && pufferGroup) {
+  // 5. PUFFERFISH & ROYAL FUGU: 48 Fibonacci Defensive Spines + Cute Pouty Lips!
+  if (isPuffer && pufferGroup) {
     pufferSpines = [];
-    const spineGeo = new THREE.ConeGeometry(0.042, 0.34, 5);
-    spineGeo.translate(0, 0.17, 0);
+    const spineGeo = new THREE.ConeGeometry(
+      skinId === "royal_puffer" ? 0.048 : 0.042,
+      skinId === "royal_puffer" ? 0.44 : 0.36,
+      5
+    );
+    spineGeo.translate(0, skinId === "royal_puffer" ? 0.22 : 0.18, 0);
     const spineMat = new THREE.MeshStandardMaterial({
-      color: 0xfff3d1,
-      emissive: 0x6b4f1d,
-      emissiveIntensity: 0.18,
-      roughness: 0.35,
+      color: skinId === "royal_puffer" ? 0xfef08a : 0xfff3d1,
+      emissive: skinId === "royal_puffer" ? 0xf59e0b : 0x6b4f1d,
+      emissiveIntensity: skinId === "royal_puffer" ? 0.65 : 0.18,
+      roughness: 0.28,
     });
 
-    const count = 44;
+    const count = 48;
     const goldenAngle = Math.PI * (3 - Math.sqrt(5));
     const upVec = new THREE.Vector3(0, 1, 0);
     for (let i = 0; i < count; i++) {
@@ -1684,10 +1711,15 @@ export function createFishRig(
       pufferSpines.push(spine);
     }
 
-    // Cute pouty coral-pink lips seated directly on front snout
+    // Cute pouty lips seated directly on front snout
     const lip = new THREE.Mesh(
       new THREE.TorusGeometry(0.14, 0.055, 8, 16),
-      new THREE.MeshStandardMaterial({ color: 0xff8fab, roughness: 0.35 })
+      new THREE.MeshStandardMaterial({
+        color: skinId === "royal_puffer" ? 0x38bdf8 : 0xff8fab,
+        emissive: skinId === "royal_puffer" ? 0x0284c7 : 0x000000,
+        emissiveIntensity: skinId === "royal_puffer" ? 0.4 : 0,
+        roughness: 0.32,
+      })
     );
     lip.position.set(0, -0.06, 0.92);
     pufferGroup.add(lip);
@@ -1865,7 +1897,7 @@ export function createFishRig(
   const eyeX =
     skinId === "hammerhead"
       ? 0.84
-      : skinId === "puffer"
+      : isPuffer
         ? 0.42
         : skinId === "angler"
           ? 0.46
@@ -1881,7 +1913,7 @@ export function createFishRig(
       ? 0.06
       : skinId === "seadragon"
         ? 0.28
-        : skinId === "puffer"
+        : isPuffer
           ? 0.24
           : skinId === "angler"
             ? 0.3
@@ -1897,7 +1929,7 @@ export function createFishRig(
           ? 1.24
           : skinId === "catfish"
             ? 1.12
-            : skinId === "puffer"
+            : isPuffer
               ? 0.68
               : skinId === "angler"
                 ? 0.86
@@ -1905,7 +1937,7 @@ export function createFishRig(
                   ? 0.72
                   : 0.78;
   const eyeScale =
-    skinId === "puffer"
+    isPuffer
       ? 1.55
       : skinId === "mandarin"
         ? 1.25
@@ -1951,7 +1983,8 @@ export function animateFishRig(
   rig: FishRig,
   dt: number,
   speedRatio: number,
-  turnAmount = 0
+  turnAmount = 0,
+  forcePuff = 0
 ): void {
   const freq = 5.4 + speedRatio * 11.5;
   rig.swimPhase += dt * freq;
@@ -1996,23 +2029,23 @@ export function animateFishRig(
     }
   }
 
-  // Dynamic Pufferfish Inflation on Boost (or gentle rhythmic puff in preview)!
+  // Dynamic Pufferfish / Fugu Inflation on Boost, Proximity Scare, or Preview Pulse!
   if (rig.pufferGroup && rig.pufferSpines) {
-    const targetPuff = speedRatio > 0.95 ? 1 : 0;
+    const targetPuff = Math.max(forcePuff, speedRatio > 0.92 ? 1 : 0);
     rig.puffAmount = THREE.MathUtils.lerp(
       rig.puffAmount ?? 0,
       targetPuff,
-      Math.min(1, dt * 6)
+      Math.min(1, dt * 7.5)
     );
-    const puffScale = 1 + rig.puffAmount * 0.34;
+    const puffScale = 1 + rig.puffAmount * 0.56;
     rig.pufferGroup.scale.set(
       puffScale,
       puffScale,
-      1 + rig.puffAmount * 0.22
+      1 + rig.puffAmount * 0.42
     );
-    const spineScale = 1 + rig.puffAmount * 0.45;
+    const spineScale = 1 + rig.puffAmount * 0.95;
     for (const sp of rig.pufferSpines) {
-      sp.scale.set(1, spineScale, 1);
+      sp.scale.set(1 + rig.puffAmount * 0.2, spineScale, 1 + rig.puffAmount * 0.2);
     }
   }
 

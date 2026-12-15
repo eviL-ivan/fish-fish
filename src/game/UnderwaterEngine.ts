@@ -1327,7 +1327,10 @@ export class UnderwaterEngine {
       this.playerRig.root.position.copy(this.playerPos);
       this.playerRig.root.rotation.order = "YXZ";
       this.playerRig.root.rotation.set(-this.pitch, this.yaw, 0);
-      animateFishRig(this.playerRig, dt, 0.5, 0);
+      // Gentle rhythmic puff demonstration for Fugu species right in the aquarium preview!
+      const previewPuff =
+        Math.sin(this.elapsed * 1.6) > 0.35 ? 0.85 : 0;
+      animateFishRig(this.playerRig, dt, 0.5, 0, previewPuff);
       return;
     }
 
@@ -1867,6 +1870,13 @@ export class UnderwaterEngine {
         4.4
       );
       this.refreshQuests();
+      this.emitHud();
+    }
+
+    if (lifeEvents.pufferBounce && this.started && !this.dungeon.active) {
+      this.playerPos.addScaledVector(lifeEvents.pufferBounce, 0.22);
+      this.audio.playBubble(1.6);
+      this.showToast("Пых! Дикая рыба-фугу надулась и оттолкнула тебя шипами!", 2.4);
       this.emitHud();
     }
 

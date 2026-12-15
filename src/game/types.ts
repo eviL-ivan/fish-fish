@@ -5,6 +5,7 @@ export type FishSkinId =
   | "lionfish"
   | "hammerhead"
   | "puffer"
+  | "royal_puffer"
   | "swordfish"
   | "seadragon"
   | "bluetang"
@@ -22,6 +23,7 @@ export type FishBodyShape =
   | "lionfish"
   | "shark"
   | "puffer"
+  | "royal_puffer"
   | "swordfish"
   | "seadragon";
 
@@ -54,6 +56,7 @@ export interface FishSkinConfig {
     | "lionfish"
     | "shark"
     | "puffer"
+    | "royal_puffer"
     | "swordfish"
     | "seadragon"
     | "tang"
@@ -204,6 +207,28 @@ export const PLAYER_SKINS: FishSkinConfig[] = [
     storyText:
       "Милый и круглощёкий лишь на первый взгляд — стоит нажать рывок, как ты мгновенно раздуваешься в грозный шипастый шар! Весь риф знает: с таким колючим путешественником лучше дружить.",
     conditionNote: "Старт в Лагуне • Надувается и ощетинивается при рывке!",
+  },
+  {
+    id: "royal_puffer",
+    name: "Королевский Фугу",
+    title: "Неоновый Иглобрюх",
+    subtitle: "Сапфировый фугу со светящимися шипами",
+    shape: "puffer",
+    primary: "#1e3a8a",
+    secondary: "#67e8f9",
+    accent: "#facc15",
+    finColor: "#38bdf8",
+    emissive: "#0ea5e9",
+    pattern: "royal_puffer",
+    swatch: ["#1e3a8a", "#67e8f9", "#facc15"],
+    startRegionId: "fish_village",
+    startRegionName: "Рыбья Деревушка",
+    startPos: [26, 10, 108],
+    stats: { speed: 3, stamina: 5, sonar: 4, glow: 5 },
+    storyTitle: "Защитник Рыбьей Деревушки",
+    storyText:
+      "Двоюродный брат знаменитого кузнеца Пыха! Твои сапфировые пятна светятся в сумерках, а при рывке и атаке ты раздуваешься в огромный золотисто-шипастый шар, от которого разбегаются даже боевые жабы Подземелья.",
+    conditionNote: "Старт в Рыбьей Деревушке • Светящиеся шипы и мега-раздутие!",
   },
   {
     id: "swordfish",
