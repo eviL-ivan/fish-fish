@@ -52,7 +52,7 @@ export function CompassBar({
   }
 
   return (
-    <div className="pointer-events-none relative hidden h-8 w-64 overflow-hidden rounded-full border border-white/15 bg-slate-950/60 shadow-lg backdrop-blur-md xl:block">
+    <div className="pointer-events-none relative hidden h-8 w-64 overflow-hidden rounded-full border border-white/15 bg-slate-950/60 shadow-lg backdrop-blur-md lg:block">
       {/* Subtle center tick */}
       <div className="absolute top-0 bottom-0 left-1/2 w-px -translate-x-1/2 bg-cyan-300/35" />
 

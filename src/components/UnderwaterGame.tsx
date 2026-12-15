@@ -797,9 +797,9 @@ export default function UnderwaterGame() {
       {/* ================================================================ */}
       {hud.started && !hud.showIntroStory && !photoMode && (
         <>
-          {/* TOP-CENTER COMPASS WITH STORY WAYPOINT (xl+ desktop) */}
+          {/* TOP-CENTER COMPASS WITH STORY WAYPOINT (cleanly below top action bar, zero overlap!) */}
           {!hud.paused && !hud.home.inside && !hud.dungeon.active && (
-            <div className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2">
+            <div className="pointer-events-none absolute top-16 left-1/2 z-10 -translate-x-1/2">
               <CompassBar
                 playerX={hud.minimap.playerX}
                 playerZ={hud.minimap.playerZ}
