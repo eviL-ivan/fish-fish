@@ -1,0 +1,1640 @@
+import * as THREE from "three";
+import { UnderwaterAudio } from "./audio";
+import { FishSchoolManager } from "./boids";
+import { CollectiblesManager } from "./collectibles";
+import { animateFishRig, createFishRig, FishRig } from "./fishMesh";
+import {
+  detectRegion,
+  MerchantsAndBuildingsManager,
+} from "./merchantsAndBuildings";
+import { OceanLifeAndDangerManager } from "./oceanLifeAndDanger";
+import { ProgressionManager } from "./progression";
+import { RaceManager } from "./raceSystem";
+import { SunkenWorldManager } from "./sunkenWorld";
+import {
+  BUILDING_DEFS,
+  BuildingTypeId,
+  CameraMode,
+  FishSkinConfig,
+  FishSkinId,
+  HookCaptureState,
+  HudState,
+  MerchantItemId,
+  OCEAN_REGIONS,
+  PLAYER_SKINS,
+  QuestState,
+  RegionInfo,
+  TimeMode,
+  UpgradeId,
+  WorldNpcInfo,
+} from "./types";
+import {
+  buildUnderwaterWorld,
+  getTerrainHeight,
+  UnderwaterWorld,
+  WATER_SURFACE_Y,
+  WORLD_RADIUS,
+} from "./worldBuilder";
+
+interface TrailBubble {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  life: number;
+  maxLife: number;
+}
+
+interface FoodFlake {
+  mesh: THREE.Mesh;
+  velY: number;
+  life: number;
+}
+
+interface SonarWave {
+  mesh: THREE.Mesh;
+  material: THREE.MeshBasicMaterial;
+  age: number;
+  active: boolean;
+}
+
+const NIGHT_FOG_COLOR = new THREE.Color("#030e22");
+const ABYSS_FOG_COLOR = new THREE.Color("#020816");
+const DAY_SKY_LIGHT = new THREE.Color("#88f5ff");
+const NIGHT_SKY_LIGHT = new THREE.Color("#1d4ed8");
+const DAY_GROUND_LIGHT = new THREE.Color("#c8a878");
+const NIGHT_GROUND_LIGHT = new THREE.Color("#0c1f3a");
+const DAY_SUN_COLOR = new THREE.Color("#fff6d6");
+const NIGHT_SUN_COLOR = new THREE.Color("#5ec4ff");
+
+export class UnderwaterEngine {
+  private container: HTMLElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private world: UnderwaterWorld;
+  private sunken: SunkenWorldManager;
+  private oceanLife: OceanLifeAndDangerManager;
+  private merchantsAndBuildings: MerchantsAndBuildingsManager;
+  private schools: FishSchoolManager;
+  private collectibles: CollectiblesManager;
+  private race: RaceManager;
+  private progression = new ProgressionManager();
+  private audio = new UnderwaterAudio();
+
+  // Lighting & Depth Atmosphere
+  private fog: THREE.FogExp2;
+  private currentDayFog = new THREE.Color(OCEAN_REGIONS[0].fogHex);
+  private targetRegionFog = new THREE.Color(OCEAN_REGIONS[0].fogHex);
+  private hemiLight: THREE.HemisphereLight;
+  private sunLight: THREE.DirectionalLight;
+  private playerLight: THREE.PointLight;
+
+  // Player Fish State
+  private playerSkin: FishSkinId = "clownfish";
+  private playerRig: FishRig;
+  private playerPos = new THREE.Vector3(0, 12, 18);
+  private playerVel = new THREE.Vector3(0, 0, -4);
+  private yaw = Math.PI;
+  private pitch = 0;
+  private roll = 0;
+  private speed = 6;
+  private stamina = 100;
+  private ringBoostTimer = 0;
+  private turboElixirTimer = 0;
+  private treasureMapTimer = 0;
+  private geyserUpwardVel = 0;
+  private airVelY = 0;
+  private aboveWater = false;
+  private inCurrentName: string | null = null;
+  private ringsPassed = 0;
+
+  // Fishing Hook Capture State
+  private hookCapture: HookCaptureState = {
+    active: false,
+    progress: 0,
+    timeLeft: 0,
+    boatName: "",
+  };
+  private hookAnchorPos = new THREE.Vector3();
+  private hookImmuneTimer = 0;
+
+  // Regions & NPCs
+  private currentRegion: RegionInfo = OCEAN_REGIONS[0];
+  private regionBanner: RegionInfo | null = null;
+  private regionBannerTimer = 0;
+  private nearbyNpc: WorldNpcInfo | null = null;
+  private activeNpc: WorldNpcInfo | null = null;
+  private blessedNpcIds = new Set<string>();
+
+  // Camera
+  private cameraMode: CameraMode = "third";
+  private camPos = new THREE.Vector3(0, 14, 28);
+  private camLook = new THREE.Vector3(0, 12, 6);
+  private orbitYawOffset = 0;
+  private isDragging = false;
+  private lastPointerX = 0;
+  private lastPointerY = 0;
+
+  // Effects
+  private trailBubbles: TrailBubble[] = [];
+  private foodFlakes: FoodFlake[] = [];
+  private bubbleSpawnAcc = 0;
+  private sonarWave: SonarWave;
+
+  // Atmosphere & Flow
+  private timeMode: TimeMode = "day";
+  private nightMix = 0;
+  private started = false;
+  private showIntroStory = false;
+  private paused = false;
+  private cachedQuests: QuestState[] = [];
+  private toastText: string | null = null;
+  private toastTimer = 0;
+  private keys = new Set<string>();
+  private rafId = 0;
+  private lastTime = 0;
+  private elapsed = 0;
+  private hudEmitAcc = 0;
+  private onHudUpdate: (state: HudState) => void;
+  private disposed = false;
+
+  constructor(container: HTMLElement, onHudUpdate: (state: HudState) => void) {
+    this.container = container;
+    this.onHudUpdate = onHudUpdate;
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: "high-performance",
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = null; // SkyDome handles full panoramic sky + ocean horizon!
+    this.fog = new THREE.FogExp2(this.currentDayFog.getHex(), 0.0046);
+    this.scene.fog = this.fog;
+
+    // Vast 10x view distance so distant schools, whales, clouds & ruins shine!
+    this.camera = new THREE.PerspectiveCamera(
+      62,
+      container.clientWidth / Math.max(1, container.clientHeight),
+      0.15,
+      720
+    );
+
+    this.hemiLight = new THREE.HemisphereLight(
+      DAY_SKY_LIGHT.getHex(),
+      DAY_GROUND_LIGHT.getHex(),
+      1.4
+    );
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(DAY_SUN_COLOR.getHex(), 1.95);
+    this.sunLight.position.set(85, 160, 60);
+    this.scene.add(this.sunLight);
+
+    this.playerLight = new THREE.PointLight(0x72efdd, 0.9, 42, 1.3);
+    this.scene.add(this.playerLight);
+
+    // Build 10x Ocean World, Ruins/Relics, Boats/Crabs/Currents/Distant Fish, NPCs & Buildings
+    this.world = buildUnderwaterWorld(this.scene);
+    this.sunken = new SunkenWorldManager(
+      this.scene,
+      this.progression.foundRelicIds
+    );
+    this.oceanLife = new OceanLifeAndDangerManager(
+      this.scene,
+      this.progression.foundCrabIds,
+      this.progression.foundSecretIds
+    );
+    this.merchantsAndBuildings = new MerchantsAndBuildingsManager(
+      this.scene,
+      this.progression.placedBuildings
+    );
+    this.schools = new FishSchoolManager(this.scene, 132);
+    this.collectibles = new CollectiblesManager(this.scene, this.world.arches);
+    this.race = new RaceManager(this.scene);
+
+    // Player Fish
+    this.playerRig = this.buildPlayerFish(this.playerSkin);
+    this.playerRig.root.position.copy(this.playerPos);
+    this.scene.add(this.playerRig.root);
+
+    // Trail bubble pool
+    const bGeo = new THREE.SphereGeometry(0.16, 8, 8);
+    const bMat = new THREE.MeshStandardMaterial({
+      color: 0xe6fbff,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.65,
+      roughness: 0.05,
+    });
+    for (let i = 0; i < 52; i++) {
+      const mesh = new THREE.Mesh(bGeo, bMat);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.trailBubbles.push({
+        mesh,
+        vel: new THREE.Vector3(),
+        life: 0,
+        maxLife: 1,
+      });
+    }
+
+    // Aquarium Food Flakes Pool (interactive main menu!)
+    const flakeGeo = new THREE.OctahedronGeometry(0.18, 0);
+    const flakeMat = new THREE.MeshStandardMaterial({
+      color: 0xffbe0b,
+      emissive: 0xfb8500,
+      emissiveIntensity: 0.75,
+    });
+    for (let i = 0; i < 16; i++) {
+      const mesh = new THREE.Mesh(flakeGeo, flakeMat);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.foodFlakes.push({ mesh, velY: -0.9, life: 0 });
+    }
+
+    // Sonar expanding wave
+    const sonarGeo = new THREE.TorusGeometry(1, 0.12, 10, 44);
+    const sonarMat = new THREE.MeshBasicMaterial({
+      color: 0x7ef9ff,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sonarMesh = new THREE.Mesh(sonarGeo, sonarMat);
+    sonarMesh.visible = false;
+    this.scene.add(sonarMesh);
+    this.sonarWave = {
+      mesh: sonarMesh,
+      material: sonarMat,
+      age: 0,
+      active: false,
+    };
+
+    this.refreshQuests();
+    this.bindEvents();
+    this.emitHud();
+
+    this.lastTime = performance.now();
+    this.loop(this.lastTime);
+  }
+
+  private getCurrentSkinConfig(): FishSkinConfig {
+    return (
+      PLAYER_SKINS.find((s) => s.id === this.playerSkin) ?? PLAYER_SKINS[0]
+    );
+  }
+
+  private buildPlayerFish(skinId: FishSkinId): FishRig {
+    const skin = PLAYER_SKINS.find((s) => s.id === skinId) ?? PLAYER_SKINS[0];
+    const scale = 1.08 * this.progression.getFishScaleMultiplier();
+    return createFishRig(skin, { scale, deformableBody: true });
+  }
+
+  private refreshPlayerScaleAndAura(): void {
+    const scale = 1.08 * this.progression.getFishScaleMultiplier();
+    this.playerRig.root.scale.setScalar(scale);
+  }
+
+  private refreshQuests(): void {
+    const { quests, newlyCompleted } = this.progression.evaluateQuests(
+      this.collectibles.getCollectedCount(),
+      this.sunken.getRelics().length
+    );
+    this.cachedQuests = quests;
+    if (newlyCompleted.length > 0) {
+      const first = newlyCompleted[0];
+      this.audio.playFinishFanfare(true);
+      this.showToast(
+        `Квест выполнен: «${first.title}» (+${first.reward} жемчуга)`,
+        4.2
+      );
+    }
+  }
+
+  private bindEvents(): void {
+    window.addEventListener("resize", this.handleResize);
+    window.addEventListener("keydown", this.handleKeyDown);
+    window.addEventListener("keyup", this.handleKeyUp);
+
+    const dom = this.renderer.domElement;
+    dom.addEventListener("pointerdown", this.handlePointerDown);
+    window.addEventListener("pointermove", this.handlePointerMove);
+    window.addEventListener("pointerup", this.handlePointerUp);
+  }
+
+  private handleResize = (): void => {
+    if (this.disposed) return;
+    const w = this.container.clientWidth;
+    const h = Math.max(1, this.container.clientHeight);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  };
+
+  private handleKeyDown = (e: KeyboardEvent): void => {
+    const code = e.code;
+    if (
+      ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(
+        code
+      )
+    ) {
+      e.preventDefault();
+    }
+
+    // During intro story, Space/Enter starts swimming
+    if (this.showIntroStory && (code === "Space" || code === "Enter")) {
+      this.dismissIntroStory();
+      return;
+    }
+
+    // Hook escape mash!
+    if (this.hookCapture.active && code === "Space") {
+      this.struggleHookEscape();
+      return;
+    }
+
+    if (code === "Escape" && this.started) {
+      if (this.activeNpc) {
+        this.closeNpc();
+      } else {
+        this.setPaused(!this.paused);
+      }
+      return;
+    }
+
+    this.keys.add(code);
+    if (!this.started || this.showIntroStory || this.paused || this.activeNpc)
+      return;
+    this.audio.resume();
+
+    if (code === "KeyT" && this.nearbyNpc) {
+      this.openNearbyNpc();
+    } else if (code === "KeyG") {
+      this.acceptFlockInvites();
+    } else if (code === "KeyX") {
+      this.releaseFlockToSolo();
+    } else if (code === "KeyF") {
+      this.triggerSonarCall();
+    } else if (code === "KeyN") {
+      this.toggleTimeMode();
+    } else if (code === "KeyV") {
+      this.toggleCameraMode();
+    }
+  };
+
+  private handleKeyUp = (e: KeyboardEvent): void => {
+    this.keys.delete(e.code);
+  };
+
+  private handlePointerDown = (e: PointerEvent): void => {
+    if (!this.started) {
+      // Clicking aquarium glass drops food flakes!
+      this.dropAquariumFood();
+      return;
+    }
+    if (this.showIntroStory || this.paused || this.activeNpc) return;
+    this.audio.resume();
+    this.isDragging = true;
+    this.lastPointerX = e.clientX;
+    this.lastPointerY = e.clientY;
+  };
+
+  private handlePointerMove = (e: PointerEvent): void => {
+    if (
+      !this.isDragging ||
+      !this.started ||
+      this.paused ||
+      this.activeNpc ||
+      this.hookCapture.active
+    ) {
+      return;
+    }
+    const dx = e.clientX - this.lastPointerX;
+    const dy = e.clientY - this.lastPointerY;
+    this.lastPointerX = e.clientX;
+    this.lastPointerY = e.clientY;
+
+    if (this.race.status !== "countdown") {
+      this.yaw -= dx * 0.0055;
+      this.pitch = THREE.MathUtils.clamp(
+        this.pitch - dy * 0.0045,
+        -1.05,
+        1.05
+      );
+    }
+  };
+
+  private handlePointerUp = (): void => {
+    this.isDragging = false;
+  };
+
+  // --- Public UI Controls ---
+
+  public dropAquariumFood(): void {
+    this.audio.resume();
+    this.audio.playBubble(1.35);
+    let dropped = 0;
+    for (const f of this.foodFlakes) {
+      if (f.life <= 0 && dropped < 5) {
+        f.mesh.position.set(
+          this.playerPos.x + (Math.random() - 0.5) * 6,
+          this.playerPos.y + 4.5 + Math.random() * 2,
+          this.playerPos.z + (Math.random() - 0.5) * 4
+        );
+        f.mesh.visible = true;
+        f.velY = -1.1 - Math.random() * 0.6;
+        f.life = 5.5;
+        dropped++;
+      }
+    }
+  }
+
+  public startGame(): void {
+    const skin = this.getCurrentSkinConfig();
+    const [sx, sy, sz] = skin.startPos;
+    const ground = getTerrainHeight(sx, sz);
+    this.playerPos.set(sx, Math.max(ground + 4.5, sy), sz);
+    this.yaw = Math.PI;
+    this.pitch = 0;
+    this.speed = 6;
+    this.started = true;
+    this.showIntroStory = true;
+    this.paused = false;
+    this.activeNpc = null;
+
+    this.currentRegion = detectRegion(sx, sz);
+    this.camPos.set(sx, this.playerPos.y + 4, sz + 11);
+    this.camLook.copy(this.playerPos);
+
+    this.audio.resume();
+    this.audio.playBubble(1.1);
+    this.emitHud();
+  }
+
+  public dismissIntroStory(): void {
+    this.showIntroStory = false;
+    this.regionBanner = this.currentRegion;
+    this.regionBannerTimer = 3.5;
+    this.audio.playBubble(1.25);
+    this.emitHud();
+  }
+
+  public setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (paused) this.activeNpc = null;
+    this.isDragging = false;
+    this.keys.clear();
+    this.emitHud();
+  }
+
+  public openNearbyNpc(): void {
+    if (!this.nearbyNpc) return;
+    this.activeNpc = this.nearbyNpc;
+    this.isDragging = false;
+    this.keys.clear();
+    this.audio.resume();
+    this.audio.playBubble(1.3);
+
+    // Wise Sage NPCs grant a friendly one-time pearl blessing when you first talk to them!
+    if (
+      this.nearbyNpc.role === "sage" &&
+      !this.blessedNpcIds.has(this.nearbyNpc.id)
+    ) {
+      this.blessedNpcIds.add(this.nearbyNpc.id);
+      this.progression.addReward(5, 15);
+      this.audio.playPearl();
+      this.showToast(
+        `${this.nearbyNpc.name} поделился мудростью и даром (+5 жемчуга)`,
+        3.6
+      );
+    }
+    this.emitHud();
+  }
+
+  public closeNpc(): void {
+    this.activeNpc = null;
+    this.emitHud();
+  }
+
+  public acceptFlockInvites(): void {
+    const joined = this.schools.acceptPendingFlock();
+    if (joined > 0) {
+      this.audio.playBubble(1.3);
+      this.showToast(`+${joined} рыбок приняли приглашение в твою стаю`, 2.6);
+      this.emitHud();
+    }
+  }
+
+  public releaseFlockToSolo(): void {
+    const released = this.schools.releaseFlock();
+    if (released > 0) {
+      this.audio.playBubble(0.85);
+      this.showToast("Стая отпущена — ты снова плывёшь соло", 2.4);
+      this.emitHud();
+    }
+  }
+
+  public struggleHookEscape(): void {
+    if (!this.hookCapture.active) return;
+    this.hookCapture.progress = Math.min(100, this.hookCapture.progress + 18);
+    this.audio.playBubble(1.4 + this.hookCapture.progress * 0.005);
+
+    if (this.hookCapture.progress >= 100) {
+      this.hookCapture.active = false;
+      this.hookImmuneTimer = 8;
+      this.stamina = 100;
+      this.ringBoostTimer = 1.6;
+      this.progression.hookEscapes++;
+      this.progression.addReward(4, 15);
+      this.audio.playRing(1.35);
+      this.showToast("Леска порвалась! Ты сорвался с крючка (+4 жемчуга)", 3.8);
+      this.refreshQuests();
+    }
+    this.emitHud();
+  }
+
+  public buyMerchantItem(item: MerchantItemId): boolean {
+    this.audio.resume();
+    if (item === "treasure_map") {
+      if (!this.progression.spendCurrency(5)) return false;
+      this.progression.merchantTrades++;
+      this.progression.save();
+      this.treasureMapTimer = 45;
+      const revealed = this.sunken.revealAllRelics(45);
+      this.audio.playPearl();
+      this.showToast(
+        revealed > 0
+          ? `Карта сокровищ подсветила ${revealed} реликвий на мини-карте и лучами`
+          : "Все реликвии океана уже найдены!",
+        4.2
+      );
+      this.refreshQuests();
+      this.emitHud();
+      return true;
+    }
+
+    if (item === "turbo_elixir") {
+      if (!this.progression.spendCurrency(4)) return false;
+      this.progression.merchantTrades++;
+      this.progression.save();
+      this.turboElixirTimer = 30;
+      this.stamina = 100;
+      this.audio.playRing(1.25);
+      this.showToast(
+        "Эликсир течений активен: 30 сек бесконечного рывка и суперскорости",
+        3.8
+      );
+      this.refreshQuests();
+      this.emitHud();
+      return true;
+    }
+
+    if (item === "flock_horn") {
+      if (!this.progression.spendCurrency(3)) return false;
+      this.progression.merchantTrades++;
+      this.progression.save();
+      const added = this.schools.forceRecruitNearPlayer(this.playerPos, 95);
+      this.audio.playSonar();
+      this.showToast(
+        `Горн океана созвал ${Math.max(added, this.schools.getFlockCount())} рыбок в стаю`,
+        3.5
+      );
+      this.refreshQuests();
+      this.emitHud();
+      return true;
+    }
+
+    return false;
+  }
+
+  public placeBuilding(type: BuildingTypeId): boolean {
+    this.audio.resume();
+    const def = BUILDING_DEFS.find((b) => b.id === type);
+    if (!def || !this.progression.canAffordBuilding(type)) {
+      this.showToast("Недостаточно жемчуга для этой постройки", 2.2);
+      this.emitHud();
+      return false;
+    }
+
+    const fx = Math.sin(this.yaw);
+    const fz = Math.cos(this.yaw);
+    let bx = this.playerPos.x + fx * 7.5;
+    let bz = this.playerPos.z + fz * 7.5;
+    const dist = Math.hypot(bx, bz);
+    if (dist > WORLD_RADIUS - 18) {
+      bx = (bx / dist) * (WORLD_RADIUS - 18);
+      bz = (bz / dist) * (WORLD_RADIUS - 18);
+    }
+
+    const placed = this.merchantsAndBuildings.addStructure(
+      type,
+      bx,
+      bz,
+      this.yaw + Math.PI
+    );
+    this.progression.recordBuilding(placed);
+    this.audio.playPearl();
+    this.showToast(`Построено на дне: «${def.name}»`, 3.0);
+    this.refreshQuests();
+    this.emitHud();
+    return true;
+  }
+
+  public buyUpgrade(id: UpgradeId): boolean {
+    this.audio.resume();
+    const res = this.progression.buyUpgrade(id);
+    if (res.ok) {
+      this.audio.playPearl();
+      this.refreshPlayerScaleAndAura();
+      this.showToast(`Улучшение повышено до уровня ${res.newLevel}`, 2.6);
+      this.emitHud();
+      return true;
+    }
+    return false;
+  }
+
+  public setSkin(skinId: FishSkinId): void {
+    if (skinId === this.playerSkin) return;
+    this.playerSkin = skinId;
+    const oldPos = this.playerRig.root.position.clone();
+    const oldQuat = this.playerRig.root.quaternion.clone();
+    this.scene.remove(this.playerRig.root);
+
+    this.playerRig = this.buildPlayerFish(skinId);
+    this.playerRig.root.position.copy(oldPos);
+    this.playerRig.root.quaternion.copy(oldQuat);
+    this.playerRig.root.visible = this.cameraMode === "third";
+    this.scene.add(this.playerRig.root);
+
+    if (this.started) {
+      this.audio.playBubble(1.25);
+    }
+    this.emitHud();
+  }
+
+  public toggleTimeMode(): void {
+    this.timeMode = this.timeMode === "day" ? "night" : "day";
+    this.audio.resume();
+    this.audio.playBubble(this.timeMode === "night" ? 0.75 : 1.25);
+    this.showToast(
+      this.timeMode === "night"
+        ? "Наступила биолюминесцентная ночь"
+        : "Солнечный день над океаном",
+      2.6
+    );
+    this.emitHud();
+  }
+
+  public toggleCameraMode(): void {
+    this.cameraMode = this.cameraMode === "third" ? "first" : "third";
+    this.playerRig.root.visible = this.cameraMode === "third";
+    this.showToast(
+      this.cameraMode === "first" ? "Вид глазами рыбки" : "Вид от третьего лица",
+      2.2
+    );
+    this.emitHud();
+  }
+
+  public toggleMute(): void {
+    this.audio.resume();
+    this.audio.setMuted(!this.audio.isMuted());
+    this.emitHud();
+  }
+
+  public triggerSonarCall(): void {
+    this.audio.resume();
+    this.audio.playSonar();
+
+    const skin = this.getCurrentSkinConfig();
+    this.sonarWave.active = true;
+    this.sonarWave.age = 0;
+    this.sonarWave.mesh.visible = true;
+    this.sonarWave.mesh.position.copy(this.playerPos);
+    this.sonarWave.mesh.lookAt(this.camera.position);
+    this.sonarWave.mesh.scale.setScalar(0.5);
+
+    const callRadius = this.progression.getFlockCallRadius();
+    const asking = this.schools.inviteNearbyFish(this.playerPos, callRadius);
+
+    const sonarRange = this.progression.getSonarRange(skin);
+    const relicPing = this.sunken.pingSonar(this.playerPos, sonarRange);
+
+    if (relicPing) {
+      this.showToast(
+        `Сонар уловил «${relicPing.name}» в ${relicPing.distance} м — луч подсвечен`,
+        3.6
+      );
+    } else if (asking > 0) {
+      this.showToast(
+        `Рядом ${asking} любопытных рыбок — нажми [G], чтобы принять их в стаю`,
+        3.0
+      );
+    } else {
+      this.showToast("Эхо сонара ушло в глубину океана", 2.2);
+    }
+    this.emitHud();
+  }
+
+  public startRace(): void {
+    if (!this.started) this.started = true;
+    this.showIntroStory = false;
+    this.paused = false;
+    this.activeNpc = null;
+    this.hookCapture.active = false;
+    this.audio.resume();
+
+    const pose = this.race.startRace();
+    this.playerPos.copy(pose.position);
+    this.yaw = pose.yaw;
+    this.pitch = pose.pitch;
+    this.roll = 0;
+    this.speed = 0;
+    this.stamina = 100;
+    this.ringBoostTimer = 0;
+    this.geyserUpwardVel = 0;
+    this.airVelY = 0;
+    this.playerVel.set(0, 0, 0);
+    this.collectibles.setFreeRingsVisible(false);
+
+    const forward = new THREE.Vector3(
+      Math.sin(this.yaw),
+      0,
+      Math.cos(this.yaw)
+    );
+    this.camPos
+      .copy(this.playerPos)
+      .addScaledVector(forward, -9.5)
+      .add(new THREE.Vector3(0, 3.2, 0));
+
+    this.showToast("Большая Гонка рифа! Проплывай через золотые кольца", 3.0);
+    this.emitHud();
+  }
+
+  public exitRace(): void {
+    this.race.stopRace();
+    this.collectibles.setFreeRingsVisible(true);
+    this.showToast("Возвращение в открытый океан", 2.2);
+    this.emitHud();
+  }
+
+  private showToast(msg: string, duration = 2.8): void {
+    this.toastText = msg;
+    this.toastTimer = duration;
+  }
+
+  private spawnTrailBubble(boosted: boolean): void {
+    if (this.aboveWater) return;
+    const slot = this.trailBubbles.find((b) => b.life <= 0);
+    if (!slot) return;
+
+    const back = new THREE.Vector3(
+      -Math.sin(this.yaw) * Math.cos(this.pitch),
+      -Math.sin(this.pitch),
+      -Math.cos(this.yaw) * Math.cos(this.pitch)
+    );
+    slot.mesh.position
+      .copy(this.playerPos)
+      .addScaledVector(back, 1.45)
+      .add(
+        new THREE.Vector3(
+          (Math.random() - 0.5) * 0.45,
+          (Math.random() - 0.5) * 0.35,
+          (Math.random() - 0.5) * 0.45
+        )
+      );
+    slot.mesh.visible = true;
+    slot.mesh.scale.setScalar(
+      boosted ? 0.8 + Math.random() * 1.15 : 0.45 + Math.random() * 0.6
+    );
+    slot.vel.set(
+      (Math.random() - 0.5) * 1.1,
+      1.8 + Math.random() * 1.6,
+      (Math.random() - 0.5) * 1.1
+    );
+    slot.maxLife = 1.1 + Math.random() * 0.8;
+    slot.life = slot.maxLife;
+  }
+
+  private updateAtmosphere(dt: number): void {
+    const skin = this.getCurrentSkinConfig();
+    this.targetRegionFog.set(this.currentRegion.fogHex);
+    this.currentDayFog.lerp(this.targetRegionFog, Math.min(1, dt * 1.4));
+
+    const targetNight = this.timeMode === "night" ? 1 : 0;
+    this.nightMix = THREE.MathUtils.lerp(
+      this.nightMix,
+      targetNight,
+      Math.min(1, dt * 2.2)
+    );
+
+    // Dynamic Abyssal Depth Darkening as you dive below y = -15 into the deep trenches!
+    const depthDarkness = THREE.MathUtils.clamp(
+      (-12 - this.playerPos.y) / 48,
+      0,
+      1
+    );
+    const camAbove = this.camera.position.y > WATER_SURFACE_Y + 0.3;
+
+    const bgColor = this.currentDayFog
+      .clone()
+      .lerp(NIGHT_FOG_COLOR, this.nightMix)
+      .lerp(ABYSS_FOG_COLOR, depthDarkness * 0.85);
+
+    this.fog.color.copy(bgColor);
+
+    // Crystal clear above water, wide clear visibility in shallow reef, atmospheric deep abyss!
+    const targetFogDensity = camAbove
+      ? 0.00055
+      : THREE.MathUtils.lerp(0.0045, 0.0068, this.nightMix) +
+        depthDarkness * 0.0062;
+    this.fog.density = THREE.MathUtils.lerp(
+      this.fog.density,
+      targetFogDensity,
+      Math.min(1, dt * 4)
+    );
+
+    this.hemiLight.color
+      .copy(DAY_SKY_LIGHT)
+      .lerp(NIGHT_SKY_LIGHT, this.nightMix);
+    this.hemiLight.groundColor
+      .copy(DAY_GROUND_LIGHT)
+      .lerp(NIGHT_GROUND_LIGHT, this.nightMix);
+    this.hemiLight.intensity =
+      THREE.MathUtils.lerp(1.42, 0.72, this.nightMix) *
+      (1 - depthDarkness * 0.62);
+
+    this.sunLight.color
+      .copy(DAY_SUN_COLOR)
+      .lerp(NIGHT_SUN_COLOR, this.nightMix);
+    this.sunLight.intensity =
+      THREE.MathUtils.lerp(1.95, 0.58, this.nightMix) *
+      (1 - depthDarkness * 0.75);
+
+    // Player bioluminescent lantern grows brighter in deep dark trenches & with Glow stat/Aura upgrade!
+    const auraBonus =
+      (this.progression.upgrades.aura - 1) * 0.55 +
+      (skin.stats.glow - 2) * 0.45;
+    this.playerLight.intensity =
+      THREE.MathUtils.lerp(0.75, 2.4, Math.max(this.nightMix, depthDarkness)) +
+      Math.max(0, auraBonus);
+    this.playerLight.position.copy(this.playerPos);
+
+    this.schools.setNightGlow(Math.max(this.nightMix, depthDarkness * 0.9));
+  }
+
+  private updatePlayer(dt: number): void {
+    const skin = this.getCurrentSkinConfig();
+    if (this.hookImmuneTimer > 0) this.hookImmuneTimer -= dt;
+
+    // Hook capture state — boat reels player slowly toward water surface!
+    if (this.hookCapture.active) {
+      this.hookCapture.timeLeft -= dt;
+      this.hookCapture.progress = Math.max(
+        0,
+        this.hookCapture.progress - 14 * dt
+      );
+      this.hookAnchorPos.y = Math.min(
+        WATER_SURFACE_Y - 1,
+        this.hookAnchorPos.y + 4.8 * dt
+      );
+      this.playerPos.lerp(this.hookAnchorPos, Math.min(1, dt * 8));
+      this.playerRig.root.position.copy(this.playerPos);
+      this.playerRig.root.rotation.set(
+        -0.85,
+        this.yaw + Math.sin(this.elapsed * 20) * 0.4,
+        Math.sin(this.elapsed * 24) * 0.5
+      );
+      animateFishRig(this.playerRig, dt, 1.8, 0);
+
+      if (this.hookCapture.timeLeft <= 0) {
+        // Pulled to boat -> comical splash-back escape with small pearl drop
+        this.hookCapture.active = false;
+        this.hookImmuneTimer = 9;
+        const lost = Math.min(2, this.progression.currency);
+        if (lost > 0) this.progression.spendCurrency(lost);
+        this.playerPos.set(0, 14, 18);
+        this.showToast(
+          lost > 0
+            ? `Рыбак вытянул тебя, но ты выпрыгнул обратно в лагуну (-${lost} жемчуга)`
+            : "Рыбак почти поймал тебя, но ты ловко выскользнул обратно в лагуну!",
+          4.2
+        );
+        this.emitHud();
+      }
+      return;
+    }
+
+    const isCountdown = this.race.status === "countdown";
+    let turnInput = 0;
+    let pitchInput = 0;
+    let forwardInput = 0;
+    let wantBoost = false;
+
+    if (this.started && !this.showIntroStory && !isCountdown) {
+      if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) turnInput += 1;
+      if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) turnInput -= 1;
+
+      if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) forwardInput += 1;
+      if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) forwardInput -= 1;
+
+      if (this.keys.has("Space") || this.keys.has("KeyE")) pitchInput += 1;
+      if (
+        this.keys.has("KeyC") ||
+        this.keys.has("ControlLeft") ||
+        this.keys.has("ControlRight") ||
+        this.keys.has("KeyQ")
+      ) {
+        pitchInput -= 1;
+      }
+
+      wantBoost =
+        (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")) &&
+        (this.stamina > 4 || this.turboElixirTimer > 0);
+    }
+
+    if (isCountdown || this.showIntroStory) {
+      this.speed = THREE.MathUtils.lerp(this.speed, 0, dt * 8);
+      this.roll = THREE.MathUtils.lerp(this.roll, 0, dt * 6);
+      this.playerRig.root.position.copy(this.playerPos);
+      this.playerRig.root.rotation.order = "YXZ";
+      this.playerRig.root.rotation.set(-this.pitch, this.yaw, this.roll);
+      animateFishRig(this.playerRig, dt, 0.38, 0);
+      return;
+    }
+
+    if (!this.started) {
+      // Interactive Aquarium Showcase Swim — chases dropped food flakes!
+      const activeFlake = this.foodFlakes.find((f) => f.life > 0);
+      if (activeFlake) {
+        const dir = activeFlake.mesh.position.clone().sub(this.playerPos);
+        const dist = dir.length();
+        if (dist < 1.2) {
+          activeFlake.life = 0;
+          activeFlake.mesh.visible = false;
+          this.audio.playBubble(1.5);
+        } else {
+          dir.normalize();
+          this.playerPos.addScaledVector(dir, 7.5 * dt);
+          this.yaw = Math.atan2(dir.x, dir.z);
+          this.pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.5, 0.5));
+        }
+      } else {
+        const tx = Math.sin(this.elapsed * 0.45) * 4.2;
+        const ty = 13.5 + Math.sin(this.elapsed * 0.85) * 1.1;
+        const tz = 13.5 + Math.cos(this.elapsed * 0.45) * 2.2;
+        const dx = tx - this.playerPos.x;
+        const dz = tz - this.playerPos.z;
+        this.playerPos.lerp(new THREE.Vector3(tx, ty, tz), Math.min(1, dt * 2.5));
+        if (Math.hypot(dx, dz) > 0.02) {
+          this.yaw = Math.atan2(dx, dz);
+        }
+        this.pitch = Math.sin(this.elapsed * 0.85) * 0.1;
+      }
+
+      this.playerRig.root.position.copy(this.playerPos);
+      this.playerRig.root.rotation.order = "YXZ";
+      this.playerRig.root.rotation.set(-this.pitch, this.yaw, 0);
+      animateFishRig(this.playerRig, dt, 0.55, 0);
+      return;
+    }
+
+    const turnSpeed = wantBoost ? 2.15 : 2.55;
+    this.yaw += turnInput * turnSpeed * dt;
+
+    if (pitchInput !== 0 && !this.aboveWater) {
+      this.pitch = THREE.MathUtils.clamp(
+        this.pitch + pitchInput * 1.8 * dt,
+        -1.05,
+        1.05
+      );
+    } else if (!this.isDragging && !this.aboveWater) {
+      this.pitch = THREE.MathUtils.lerp(this.pitch, 0, dt * 0.55);
+    }
+
+    if (this.ringBoostTimer > 0) this.ringBoostTimer -= dt;
+    if (this.turboElixirTimer > 0) this.turboElixirTimer -= dt;
+    if (this.treasureMapTimer > 0) this.treasureMapTimer -= dt;
+
+    const elixirMult = this.turboElixirTimer > 0 ? 1.3 : 1.0;
+    const speedMult = this.progression.getSpeedMultiplier(skin) * elixirMult;
+    const inRace = this.race.status === "racing";
+    const baseCruise = (inRace ? 19.0 : 18.0) * speedMult;
+    const boostMax = (inRace ? 32.5 : 32.0) * speedMult;
+
+    let targetSpeed = 4.6;
+    if (forwardInput > 0) {
+      targetSpeed = wantBoost ? boostMax : baseCruise;
+    } else if (forwardInput < 0) {
+      targetSpeed = -4.2;
+    } else if (wantBoost) {
+      targetSpeed = boostMax * 0.92;
+    }
+
+    if (this.ringBoostTimer > 0) {
+      targetSpeed = Math.max(targetSpeed, 36.0 * speedMult);
+    }
+
+    const isBoosting =
+      (wantBoost && forwardInput >= 0) || this.ringBoostTimer > 0;
+    if (wantBoost && this.ringBoostTimer <= 0 && this.turboElixirTimer <= 0) {
+      this.stamina = Math.max(
+        0,
+        this.stamina -
+          28 * this.progression.getStaminaDrainMultiplier(skin) * dt
+      );
+      if (Math.random() < dt * 9) {
+        this.schools.scatterNearPlayer(this.playerPos, 12);
+      }
+    } else {
+      this.stamina = Math.min(
+        100,
+        this.stamina +
+          22 * this.progression.getStaminaRegenMultiplier(skin) * dt
+      );
+    }
+
+    this.speed = THREE.MathUtils.lerp(
+      this.speed,
+      targetSpeed,
+      Math.min(1, dt * (isBoosting ? 5.2 : 3.2))
+    );
+
+    this.bubbleSpawnAcc +=
+      dt * (isBoosting ? 28 : Math.abs(this.speed) > 10 ? 7 : 1.5);
+    while (this.bubbleSpawnAcc >= 1) {
+      this.bubbleSpawnAcc -= 1;
+      this.spawnTrailBubble(isBoosting);
+    }
+
+    const cosP = Math.cos(this.pitch);
+    const fx = Math.sin(this.yaw) * cosP;
+    const fy = Math.sin(this.pitch);
+    const fz = Math.cos(this.yaw) * cosP;
+
+    if (this.geyserUpwardVel > 0.1) {
+      this.geyserUpwardVel = THREE.MathUtils.lerp(
+        this.geyserUpwardVel,
+        0,
+        dt * 2.2
+      );
+    }
+
+    // BREACHING / LEAPING ABOVE THE WATER SURFACE INTO THE SKY & CLOUDS!
+    const wasAbove = this.aboveWater;
+    if (this.playerPos.y >= WATER_SURFACE_Y) {
+      if (!wasAbove) {
+        // Launch smoothly upward into the sunlit sky!
+        this.airVelY = Math.max(10.5, fy * this.speed + this.geyserUpwardVel);
+        this.audio.playBubble(1.55);
+      }
+      this.aboveWater = true;
+      this.airVelY -= 24 * dt; // Gravity pulling gracefully back down
+      this.playerVel.set(fx * this.speed, this.airVelY, fz * this.speed);
+      this.pitch = THREE.MathUtils.clamp(this.airVelY * 0.055, -0.95, 0.95);
+    } else {
+      if (wasAbove) {
+        // Re-entered ocean with a splash!
+        this.aboveWater = false;
+        this.airVelY = 0;
+        this.audio.playBubble(0.8);
+      }
+      this.playerVel.set(
+        fx * this.speed,
+        fy * this.speed + this.geyserUpwardVel,
+        fz * this.speed
+      );
+    }
+
+    this.playerPos.addScaledVector(this.playerVel, dt);
+
+    // Keep inside massive 10x ocean bounds & above seabed
+    const horizDist = Math.hypot(this.playerPos.x, this.playerPos.z);
+    if (horizDist > WORLD_RADIUS - 14) {
+      const clamped = WORLD_RADIUS - 14;
+      this.playerPos.x = (this.playerPos.x / horizDist) * clamped;
+      this.playerPos.z = (this.playerPos.z / horizDist) * clamped;
+    }
+
+    const groundY = getTerrainHeight(this.playerPos.x, this.playerPos.z) + 1.6;
+    if (this.playerPos.y < groundY) {
+      this.playerPos.y = groundY;
+      if (this.pitch < 0)
+        this.pitch = THREE.MathUtils.lerp(this.pitch, 0, dt * 6);
+    }
+    if (this.playerPos.y > WATER_SURFACE_Y + 26) {
+      this.playerPos.y = WATER_SURFACE_Y + 26;
+      this.airVelY = Math.min(this.airVelY, 0);
+    }
+
+    const targetRoll = -turnInput * 0.42;
+    this.roll = THREE.MathUtils.lerp(
+      this.roll,
+      targetRoll,
+      Math.min(1, dt * 6.5)
+    );
+
+    this.playerRig.root.position.copy(this.playerPos);
+    this.playerRig.root.rotation.order = "YXZ";
+    this.playerRig.root.rotation.set(-this.pitch, this.yaw, this.roll);
+
+    const speedRatio = THREE.MathUtils.clamp(
+      Math.abs(this.speed) / 22,
+      0.15,
+      1.6
+    );
+    animateFishRig(this.playerRig, dt, speedRatio, turnInput);
+  }
+
+  private updateCamera(dt: number): void {
+    const isBoost =
+      this.ringBoostTimer > 0 ||
+      this.turboElixirTimer > 0 ||
+      this.inCurrentName !== null ||
+      ((this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")) &&
+        this.stamina > 5 &&
+        this.started);
+
+    const targetFov = isBoost ? 72 : 62;
+    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, dt * 5);
+      this.camera.updateProjectionMatrix();
+    }
+
+    if (!this.started) {
+      // Crystal Aquarium Showcase View: looking slightly upward so you see sky/clouds above water,
+      // distant swimming schools, and your hero fish right in front of the glass!
+      this.orbitYawOffset += dt * 0.2;
+      const targetPos = new THREE.Vector3(
+        Math.sin(this.orbitYawOffset) * 2.5,
+        12.4,
+        21.8
+      );
+      const targetLook = new THREE.Vector3(
+        this.playerPos.x * 0.5,
+        15.2,
+        2.0
+      );
+      this.camPos.lerp(targetPos, Math.min(1, dt * 3.5));
+      this.camLook.lerp(targetLook, Math.min(1, dt * 4.5));
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
+      return;
+    }
+
+    const cosP = Math.cos(this.pitch);
+    const forward = new THREE.Vector3(
+      Math.sin(this.yaw) * cosP,
+      Math.sin(this.pitch),
+      Math.cos(this.yaw) * cosP
+    );
+
+    if (this.cameraMode === "first") {
+      const eyePos = this.playerPos
+        .clone()
+        .addScaledVector(forward, 0.9)
+        .add(new THREE.Vector3(0, 0.25, 0));
+      this.camera.position.copy(eyePos);
+      this.camera.lookAt(eyePos.clone().addScaledVector(forward, 14));
+      return;
+    }
+
+    const dist = isBoost ? 9.5 : 8.2;
+    const desiredCamPos = this.playerPos
+      .clone()
+      .addScaledVector(forward, -dist)
+      .add(new THREE.Vector3(0, 2.5, 0));
+
+    const camFloor = getTerrainHeight(desiredCamPos.x, desiredCamPos.z) + 1.4;
+    if (desiredCamPos.y < camFloor) desiredCamPos.y = camFloor;
+
+    this.camPos.lerp(desiredCamPos, Math.min(1, dt * 6.8));
+    const desiredLook = this.playerPos
+      .clone()
+      .addScaledVector(forward, 7.0)
+      .add(new THREE.Vector3(0, 0.5, 0));
+    this.camLook.lerp(desiredLook, Math.min(1, dt * 8.5));
+
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+  }
+
+  private updateEffects(dt: number): void {
+    for (const b of this.trailBubbles) {
+      if (b.life <= 0) continue;
+      b.life -= dt;
+      if (b.life <= 0) {
+        b.mesh.visible = false;
+        continue;
+      }
+      b.mesh.position.addScaledVector(b.vel, dt);
+      const frac = b.life / b.maxLife;
+      b.mesh.scale.setScalar(0.35 + frac * 0.75);
+    }
+
+    for (const f of this.foodFlakes) {
+      if (f.life <= 0) continue;
+      f.life -= dt;
+      f.mesh.position.y += f.velY * dt;
+      f.mesh.rotation.y += dt * 2.5;
+      if (f.life <= 0) f.mesh.visible = false;
+    }
+
+    if (this.sonarWave.active) {
+      this.sonarWave.age += dt;
+      const t = this.sonarWave.age / 1.4;
+      if (t >= 1) {
+        this.sonarWave.active = false;
+        this.sonarWave.mesh.visible = false;
+      } else {
+        const radius =
+          0.8 + t * (this.progression.getSonarRange(this.getCurrentSkinConfig()) * 0.55);
+        this.sonarWave.mesh.scale.setScalar(radius);
+        this.sonarWave.mesh.lookAt(this.camera.position);
+        this.sonarWave.material.opacity = (1 - t) * 0.78;
+      }
+    }
+
+    if (this.toastTimer > 0) {
+      this.toastTimer -= dt;
+      if (this.toastTimer <= 0) this.toastText = null;
+    }
+
+    if (this.regionBannerTimer > 0) {
+      this.regionBannerTimer -= dt;
+      if (this.regionBannerTimer <= 0) this.regionBanner = null;
+    }
+  }
+
+  private emitHud(): void {
+    const skin = this.getCurrentSkinConfig();
+    const depth = Math.max(0, Math.round(WATER_SURFACE_Y - this.playerPos.y));
+    const levelInfo = this.progression.getLevelInfo();
+    const relics = this.sunken.getRelics();
+    const crabs = this.oceanLife.getCrabs();
+    const secrets = this.oceanLife.getSecrets();
+    const activeQuest = this.cachedQuests.find((q) => !q.completed) ?? null;
+    const nearestRelicHint = this.sunken.getNearestUndiscoveredRelic(
+      this.playerPos,
+      this.progression.getSonarRange(skin) * 0.85
+    );
+
+    this.onHudUpdate({
+      started: this.started,
+      showIntroStory: this.showIntroStory,
+      paused: this.paused,
+      currency: this.progression.currency,
+      fishLevel: levelInfo.level,
+      fishXp: levelInfo.currentXp,
+      fishXpNext: levelInfo.nextXp,
+      upgrades: { ...this.progression.upgrades },
+      currentRegion: this.currentRegion,
+      regionBanner: this.regionBanner,
+      nearbyNpc: this.nearbyNpc,
+      activeNpc: this.activeNpc,
+      buildings: [...this.progression.placedBuildings],
+      crabs,
+      crabsFound: crabs.filter((c) => c.found).length,
+      totalCrabs: crabs.length,
+      secrets,
+      secretsFound: secrets.filter((s) => s.found).length,
+      totalSecrets: secrets.length,
+      hookCapture: { ...this.hookCapture },
+      inCurrentName: this.inCurrentName,
+      aboveWater: this.aboveWater,
+      pendingFlockCount: this.schools.getPendingJoinCount(),
+      turboElixirTimer: Math.ceil(this.turboElixirTimer),
+      treasureMapTimer: Math.ceil(this.treasureMapTimer),
+      minimap: {
+        playerX: this.playerPos.x,
+        playerZ: this.playerPos.z,
+        playerYaw: this.yaw,
+        npcs: this.merchantsAndBuildings.getNpcList().map((n) => ({
+          x: n.x,
+          z: n.z,
+          name: n.name,
+          color: n.color,
+          role: n.role,
+        })),
+        relics: this.sunken.getRelicMapData(),
+        crabs: this.oceanLife.getCrabMapData(),
+        boats: this.oceanLife.getBoatMapData(),
+        buildings: this.progression.placedBuildings.map((b) => ({
+          x: b.x,
+          z: b.z,
+          type: b.type,
+        })),
+        landmarks: this.sunken.getLandmarkMapData(),
+        activeGate: this.race.getActiveGateCoords(),
+      },
+      pearls: this.collectibles.getCollectedCount(),
+      totalPearls: this.collectibles.getTotalPearls(),
+      relics,
+      relicsFound: relics.filter((r) => r.found).length,
+      totalRelics: relics.length,
+      landmarksFound: Array.from(this.progression.foundLandmarks),
+      quests: this.cachedQuests,
+      activeQuest,
+      nearestRelicHint,
+      flockCount: this.schools.getFlockCount(),
+      maxFlockEver: this.progression.maxFlockEver,
+      depth,
+      stamina: Math.round(this.stamina),
+      speed: Math.round(Math.max(0, this.speed) * 1.4),
+      ringsPassed: this.ringsPassed,
+      timeMode: this.timeMode,
+      cameraMode: this.cameraMode,
+      muted: this.audio.isMuted(),
+      skin: this.playerSkin,
+      toast: this.toastText,
+      raceStatus: this.race.status,
+      raceCountdown: Math.max(0, Math.ceil(this.race.countdown)),
+      raceGate: Math.min(this.race.currentGateIndex, this.race.getTotalGates()),
+      raceTotalGates: this.race.getTotalGates(),
+      racePosition: this.race.getPlayerPositionPlace(),
+      raceTotalRacers: 6,
+      raceTime: this.race.elapsedTime,
+      bestRaceTime: this.race.bestTime,
+      raceStandings: this.race.standings,
+    });
+  }
+
+  private loop = (now: number): void => {
+    if (this.disposed) return;
+    this.rafId = requestAnimationFrame(this.loop);
+
+    const rawDt = THREE.MathUtils.clamp((now - this.lastTime) / 1000, 0, 0.05);
+    this.lastTime = now;
+
+    if (this.paused || this.activeNpc) {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    const dt = rawDt;
+    this.elapsed += dt;
+
+    if (this.started && !this.showIntroStory) {
+      const reg = detectRegion(this.playerPos.x, this.playerPos.z);
+      if (reg.id !== this.currentRegion.id) {
+        this.currentRegion = reg;
+        this.regionBanner = reg;
+        this.regionBannerTimer = 3.2;
+        this.emitHud();
+      }
+    }
+
+    this.updateAtmosphere(dt);
+    this.updatePlayer(dt);
+    this.updateCamera(dt);
+    this.updateEffects(dt);
+
+    // Update ocean reef, sunken ruins, boats/crabs/currents/distant schools, NPCs & structures
+    this.world.update(this.elapsed, dt, this.nightMix);
+    const sunkenEvents = this.sunken.update(
+      this.elapsed,
+      dt,
+      this.playerPos,
+      this.progression.foundLandmarks,
+      this.nightMix
+    );
+
+    const canBeCaught =
+      this.started &&
+      !this.showIntroStory &&
+      !this.hookCapture.active &&
+      this.hookImmuneTimer <= 0 &&
+      this.race.status === "idle";
+
+    const lifeEvents = this.oceanLife.update(
+      this.elapsed,
+      dt,
+      this.playerPos,
+      canBeCaught
+    );
+
+    if (lifeEvents.caughtByBoat) {
+      this.hookCapture = {
+        active: true,
+        progress: 12,
+        timeLeft: 4.8,
+        boatName: lifeEvents.caughtByBoat.boatName,
+      };
+      this.hookAnchorPos.copy(lifeEvents.caughtByBoat.hookPos);
+      this.audio.playCountdownBeep(false);
+      this.emitHud();
+    }
+
+    if (lifeEvents.crabFound) {
+      const c = lifeEvents.crabFound;
+      this.progression.foundCrabIds.add(c.id);
+      this.progression.addReward(c.reward, 18);
+      this.audio.playPearl();
+      this.showToast(
+        `Найден краб (${c.rarity}): ${c.name} (+${c.reward} жемчуга)`,
+        3.8
+      );
+      this.refreshQuests();
+      this.emitHud();
+    }
+
+    if (lifeEvents.secretFound) {
+      const s = lifeEvents.secretFound;
+      this.progression.foundSecretIds.add(s.id);
+      this.progression.addReward(s.reward, 25);
+      this.audio.playFinishFanfare(true);
+      this.showToast(
+        `Секретный тайник открыт: «${s.name}» (+${s.reward} жемчуга)`,
+        4.4
+      );
+      this.refreshQuests();
+      this.emitHud();
+    }
+
+    if (lifeEvents.currentPush && !this.hookCapture.active && this.started) {
+      this.inCurrentName = lifeEvents.currentPush.name;
+      this.playerPos.addScaledVector(lifeEvents.currentPush.force, dt);
+      this.stamina = Math.min(100, this.stamina + 30 * dt);
+    } else {
+      this.inCurrentName = null;
+    }
+
+    const mbEvents = this.merchantsAndBuildings.update(
+      this.elapsed,
+      dt,
+      this.playerPos
+    );
+    this.nearbyNpc = mbEvents.nearbyNpc;
+
+    if (mbEvents.customArchBoost) {
+      this.audio.playRing(1.18);
+      this.ringBoostTimer = 2.0;
+      this.stamina = 100;
+      this.showToast("Турбо-поток твоей Арки-ускорителя!", 1.8);
+      this.emitHud();
+    }
+
+    if (mbEvents.farmPearlsHarvested > 0) {
+      this.progression.addReward(mbEvents.farmPearlsHarvested, 3);
+      this.audio.playBubble(1.4);
+      this.showToast(
+        `Жемчужная ферма принесла +${mbEvents.farmPearlsHarvested} жемчуга`,
+        2.4
+      );
+      this.emitHud();
+    }
+
+    if (sunkenEvents.relicFound) {
+      const r = sunkenEvents.relicFound;
+      this.progression.foundRelicIds.add(r.id);
+      const leveledUp = this.progression.addReward(r.reward, 22);
+      this.audio.playFinishFanfare(true);
+      this.stamina = 100;
+      this.showToast(
+        leveledUp
+          ? `Найдена реликвия «${r.name}» (+${r.reward} жемчуга) — Новый уровень!`
+          : `Найдена реликвия: «${r.name}» (+${r.reward} жемчуга)`,
+        4.4
+      );
+      this.refreshQuests();
+      this.emitHud();
+    }
+
+    if (sunkenEvents.landmarkDiscovered) {
+      const lm = sunkenEvents.landmarkDiscovered;
+      this.progression.foundLandmarks.add(lm.id);
+      this.progression.addReward(5, 16);
+      this.audio.playPearl();
+      this.showToast(`Открыта локация: ${lm.name} (+5 жемчуга)`, 4.0);
+      this.refreshQuests();
+      this.emitHud();
+    }
+
+    if (sunkenEvents.geyserBoost) {
+      this.geyserUpwardVel = 26;
+      this.stamina = 100;
+      this.audio.playRing(1.25);
+      this.progression.geysersRidden++;
+      this.progression.save();
+      this.showToast("Поток термального гейзера подбросил к поверхности!", 2.2);
+      this.refreshQuests();
+      this.emitHud();
+    }
+
+    const isBoosting =
+      (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")) &&
+      this.stamina > 5;
+    this.schools.update(
+      dt,
+      this.playerPos,
+      this.playerVel,
+      isBoosting,
+      this.started && !this.showIntroStory
+    );
+
+    const curFlock = this.schools.getFlockCount();
+    if (curFlock > this.progression.maxFlockEver) {
+      this.progression.maxFlockEver = curFlock;
+      this.refreshQuests();
+    }
+
+    const freeRingsActive = this.race.status === "idle";
+    const colEvents = this.collectibles.update(
+      this.elapsed,
+      dt,
+      this.playerPos,
+      this.camera.position,
+      freeRingsActive,
+      this.progression.getPearlMagnetRadius()
+    );
+    if (colEvents.pearlCollected) {
+      this.audio.playPearl();
+      this.stamina = 100;
+      this.progression.pearlsEver++;
+      const leveledUp = this.progression.addReward(2, 8);
+      this.showToast(
+        leveledUp
+          ? "Новый уровень рыбки! Жемчужина (+2)"
+          : "Жемчужина найдена (+2)",
+        2.5
+      );
+      this.refreshQuests();
+      this.emitHud();
+    }
+    if (colEvents.ringPassed) {
+      this.audio.playRing(1.0);
+      this.ringBoostTimer = 1.8;
+      this.stamina = Math.min(100, this.stamina + 45);
+      this.ringsPassed++;
+      this.progression.ringsTotal++;
+      this.progression.addReward(1, 5);
+      this.showToast("Ускорение в кольце течений (+1)", 1.8);
+      this.refreshQuests();
+      this.emitHud();
+    }
+
+    if (this.race.status !== "idle") {
+      const raceEvents = this.race.update(this.elapsed, dt, this.playerPos);
+      if (raceEvents.countdownTick !== null) {
+        this.audio.playCountdownBeep(raceEvents.countdownTick === 0);
+        this.emitHud();
+      }
+      if (raceEvents.gatePassed) {
+        const pitchBoost = 0.92 + (this.race.currentGateIndex / 12) * 0.45;
+        this.audio.playRing(pitchBoost);
+        this.ringBoostTimer = 1.35;
+        this.stamina = Math.min(100, this.stamina + 45);
+        this.emitHud();
+      }
+      if (raceEvents.raceFinished) {
+        this.audio.playFinishFanfare(raceEvents.playerWon);
+        const place = this.race.getPlayerPositionPlace();
+        this.progression.racesFinished++;
+        const raceReward = place === 1 ? 14 : place <= 3 ? 8 : 4;
+        if (place === 1) this.progression.racesWon++;
+        this.progression.addReward(raceReward, place === 1 ? 30 : 15);
+        this.showToast(
+          place === 1
+            ? `Победа в Большой Гонке! (+${raceReward} жемчуга)`
+            : `Финиш: ${place}-е место (+${raceReward} жемчуга)`,
+          4.5
+        );
+        this.refreshQuests();
+        this.emitHud();
+      }
+    }
+
+    this.renderer.render(this.scene, this.camera);
+
+    this.hudEmitAcc += dt;
+    if (this.hudEmitAcc >= 0.1) {
+      this.hudEmitAcc = 0;
+      this.emitHud();
+    }
+  };
+
+  public dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.rafId);
+    window.removeEventListener("resize", this.handleResize);
+    window.removeEventListener("keydown", this.handleKeyDown);
+    window.removeEventListener("keyup", this.handleKeyUp);
+    this.renderer.domElement.removeEventListener(
+      "pointerdown",
+      this.handlePointerDown
+    );
+    window.removeEventListener("pointermove", this.handlePointerMove);
+    window.removeEventListener("pointerup", this.handlePointerUp);
+    this.audio.dispose();
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentElement === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
+  }
+}

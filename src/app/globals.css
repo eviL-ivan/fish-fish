@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #06283d;
+  color: #f0faff;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+@keyframes pulseSoft {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.88;
+  }
+}
+
+@keyframes countdownPop {
+  0% {
+    transform: scale(0.55);
+    opacity: 0;
+  }
+  30% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.95);
+    opacity: 0.9;
+  }
+}
+
+.animate-pulse-soft {
+  animation: pulseSoft 2.6s ease-in-out infinite;
+}
+
+.animate-countdown {
+  animation: countdownPop 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes bubbleRise {
+  0% {
+    transform: translateY(0) translateX(0) scale(0.7);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.55;
+  }
+  85% {
+    opacity: 0.4;
+  }
+  100% {
+    transform: translateY(-92vh) translateX(14px) scale(1.15);
+    opacity: 0;
+  }
+}
+
+.aquarium-bubble {
+  animation: bubbleRise var(--dur, 7s) ease-in infinite;
+  animation-delay: var(--delay, 0s);
+}

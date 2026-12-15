@@ -1,0 +1,920 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import GameMenuModal, { MenuTab } from "./GameMenuModal";
+import MiniMap from "./MiniMap";
+import NpcDialogModal from "./NpcDialogModal";
+import ReefBuilderBar from "./ReefBuilderBar";
+import { getUpgradeCost } from "@/game/progression";
+import { UnderwaterEngine } from "@/game/UnderwaterEngine";
+import {
+  BuildingTypeId,
+  FishSkinId,
+  HudState,
+  MerchantItemId,
+  OCEAN_REGIONS,
+  PLAYER_SKINS,
+  UPGRADE_DEFS,
+  UpgradeId,
+} from "@/game/types";
+
+function formatTime(sec: number): string {
+  const mins = Math.floor(sec / 60);
+  const rem = sec % 60;
+  const whole = Math.floor(rem);
+  const tenths = Math.floor((rem - whole) * 10);
+  const mStr = mins > 0 ? `${String(mins).padStart(2, "0")}:` : "";
+  return `${mStr}${String(whole).padStart(2, "0")}.${tenths}`;
+}
+
+const AQUARIUM_BUBBLES = [
+  { left: "2.5%", size: 9, dur: "6.8s", delay: "0s" },
+  { left: "5%", size: 5, dur: "5.4s", delay: "1.6s" },
+  { left: "93%", size: 11, dur: "7.2s", delay: "0.7s" },
+  { left: "95.5%", size: 6, dur: "5.8s", delay: "2.4s" },
+  { left: "97%", size: 8, dur: "6.4s", delay: "1.1s" },
+];
+
+const INITIAL_HUD: HudState = {
+  started: false,
+  showIntroStory: false,
+  paused: false,
+  currency: 6,
+  fishLevel: 1,
+  fishXp: 0,
+  fishXpNext: 25,
+  upgrades: { speed: 1, stamina: 1, sonar: 1, flock: 1, aura: 1 },
+  currentRegion: OCEAN_REGIONS[0],
+  regionBanner: null,
+  nearbyNpc: null,
+  activeNpc: null,
+  buildings: [],
+  crabs: [],
+  crabsFound: 0,
+  totalCrabs: 10,
+  secrets: [],
+  secretsFound: 0,
+  totalSecrets: 5,
+  hookCapture: { active: false, progress: 0, timeLeft: 0, boatName: "" },
+  inCurrentName: null,
+  aboveWater: false,
+  pendingFlockCount: 0,
+  turboElixirTimer: 0,
+  treasureMapTimer: 0,
+  minimap: {
+    playerX: 0,
+    playerZ: 18,
+    playerYaw: Math.PI,
+    npcs: [],
+    relics: [],
+    crabs: [],
+    boats: [],
+    buildings: [],
+    landmarks: [],
+    activeGate: null,
+  },
+  pearls: 0,
+  totalPearls: 28,
+  relics: [],
+  relicsFound: 0,
+  totalRelics: 8,
+  landmarksFound: [],
+  quests: [],
+  activeQuest: null,
+  nearestRelicHint: null,
+  flockCount: 0,
+  maxFlockEver: 0,
+  depth: 36,
+  stamina: 100,
+  speed: 8,
+  ringsPassed: 0,
+  timeMode: "day",
+  cameraMode: "third",
+  muted: false,
+  skin: "clownfish",
+  toast: null,
+  raceStatus: "idle",
+  raceCountdown: 3,
+  raceGate: 0,
+  raceTotalGates: 12,
+  racePosition: 1,
+  raceTotalRacers: 6,
+  raceTime: 0,
+  bestRaceTime: null,
+  raceStandings: [],
+};
+
+function StatRow({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="w-24 text-[11px] font-bold text-white/65">{label}</span>
+      <div className="flex flex-1 gap-1">
+        {[1, 2, 3, 4, 5].map((i) => (
+          <div
+            key={i}
+            className="h-1.5 flex-1 rounded-full transition-all duration-300"
+            style={{
+              backgroundColor: i <= value ? color : "rgba(255,255,255,0.12)",
+            }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function UnderwaterGame() {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<UnderwaterEngine | null>(null);
+  const [hud, setHud] = useState<HudState>(INITIAL_HUD);
+  const [menuTab, setMenuTab] = useState<MenuTab>("quests");
+  const [builderOpen, setBuilderOpen] = useState(false);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const engine = new UnderwaterEngine(container, (nextState) => {
+      setHud(nextState);
+    });
+    engineRef.current = engine;
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === "KeyB") {
+        setBuilderOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      engine.dispose();
+      engineRef.current = null;
+    };
+  }, []);
+
+  const handleSelectSkin = (id: FishSkinId) => {
+    engineRef.current?.setSkin(id);
+  };
+
+  const handleOpenMenu = (tab: MenuTab) => {
+    setBuilderOpen(false);
+    setMenuTab(tab);
+    engineRef.current?.setPaused(true);
+  };
+
+  const handleCloseMenu = () => {
+    engineRef.current?.setPaused(false);
+  };
+
+  const handleBuyUpgrade = (id: UpgradeId) => {
+    engineRef.current?.buyUpgrade(id);
+  };
+
+  const handleBuyMerchantItem = (item: MerchantItemId) => {
+    engineRef.current?.buyMerchantItem(item);
+  };
+
+  const handlePlaceBuilding = (type: BuildingTypeId) => {
+    const ok = engineRef.current?.placeBuilding(type);
+    if (ok) setBuilderOpen(false);
+  };
+
+  const currentSkin =
+    PLAYER_SKINS.find((s) => s.id === hud.skin) ?? PLAYER_SKINS[0];
+
+  const isRacing =
+    hud.raceStatus === "countdown" || hud.raceStatus === "racing";
+
+  const canBuyAnyUpgrade = UPGRADE_DEFS.some(
+    (u) =>
+      hud.upgrades[u.id] < u.maxLevel &&
+      hud.currency >= getUpgradeCost(u.id, hud.upgrades[u.id])
+  );
+
+  return (
+    <div className="relative h-screen w-screen overflow-hidden bg-[#041d31]">
+      {/* Live 3D Ocean / Aquarium Canvas */}
+      <div
+        ref={mountRef}
+        className="h-full w-full cursor-grab active:cursor-grabbing"
+      />
+
+      {/* Subtle depth edge vignette */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(circle at 55% 45%, transparent 58%, rgba(2, 14, 28, 0.42) 100%)",
+        }}
+      />
+
+      {/* ================================================================ */}
+      {/* EDITORIAL INTERACTIVE AQUARIUM MAIN MENU                         */}
+      {/* ================================================================ */}
+      {!hud.started && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-4 sm:p-7">
+          {/* Beveled Aquarium Glass Perimeter & Subtle Specular Reflection */}
+          <div
+            className="pointer-events-none absolute inset-2.5 rounded-[2rem] border border-cyan-100/25 shadow-[inset_0_0_80px_rgba(34,211,238,0.22),inset_0_1px_0_rgba(255,255,255,0.45)] sm:inset-4"
+            style={{
+              background:
+                "linear-gradient(120deg, rgba(255,255,255,0.1) 0%, transparent 18%, transparent 82%, rgba(165,243,252,0.08) 100%)",
+            }}
+          />
+
+          {/* Subtle Rising Airstone Bubbles along Glass Edges */}
+          <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            {AQUARIUM_BUBBLES.map((b, idx) => (
+              <span
+                key={idx}
+                className="aquarium-bubble absolute -bottom-4 rounded-full border border-cyan-100/50 bg-cyan-200/15"
+                style={
+                  {
+                    left: b.left,
+                    width: `${b.size}px`,
+                    height: `${b.size}px`,
+                    "--dur": b.dur,
+                    "--delay": b.delay,
+                  } as React.CSSProperties
+                }
+              />
+            ))}
+          </div>
+
+          {/* Top Bar: Minimalist Branding + Live Aquarium Controls */}
+          <div className="relative z-10 flex items-start justify-between gap-4 px-2 pt-1">
+            <div>
+              <div className="text-[10px] font-extrabold tracking-[0.32em] text-cyan-200/80 uppercase">
+                Хроники океана • 7 регионов • Открытый 3D-мир
+              </div>
+              <h1 className="mt-1 bg-gradient-to-r from-white via-cyan-100 to-teal-300 bg-clip-text text-3xl font-black tracking-tight text-transparent sm:text-5xl">
+                КОРАЛЛОВЫЙ ДРИФТ
+              </h1>
+            </div>
+
+            <div className="pointer-events-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => engineRef.current?.dropAquariumFood()}
+                className="cursor-pointer rounded-full border border-amber-200/35 bg-slate-950/45 px-4 py-2 text-xs font-bold text-amber-100 backdrop-blur-md transition hover:bg-amber-400/25"
+              >
+                Покормить рыбку
+              </button>
+              <button
+                type="button"
+                onClick={() => engineRef.current?.toggleTimeMode()}
+                className="cursor-pointer rounded-full border border-white/20 bg-slate-950/45 px-4 py-2 text-xs font-bold text-white/90 backdrop-blur-md transition hover:bg-white/15"
+              >
+                {hud.timeMode === "day" ? "Освещение: День" : "Освещение: Ночь"}
+              </button>
+            </div>
+          </div>
+
+          {/* Middle Left: Translucent Character Origin Dossier (Center & Right remain wide open!) */}
+          <div className="relative z-10 my-auto flex items-center justify-between px-2">
+            <div className="pointer-events-auto w-full max-w-sm rounded-3xl border border-white/15 bg-slate-950/55 p-5 shadow-2xl backdrop-blur-xl">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-extrabold tracking-[0.2em] text-cyan-300 uppercase">
+                  {currentSkin.title}
+                </span>
+                <span className="rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5 text-[10px] font-bold text-cyan-100">
+                  Старт: {currentSkin.startRegionName}
+                </span>
+              </div>
+
+              <h2 className="mt-1.5 text-2xl font-black text-white">
+                {currentSkin.name}
+              </h2>
+
+              <p className="mt-2 text-xs leading-relaxed text-cyan-50/80">
+                {currentSkin.storyText}
+              </p>
+
+              <div className="mt-3 rounded-xl border border-cyan-300/20 bg-cyan-400/10 px-3 py-2 text-[11px] font-bold text-cyan-100">
+                {currentSkin.conditionNote}
+              </div>
+
+              {/* Starter Fish Stats */}
+              <div className="mt-4 space-y-2">
+                <StatRow
+                  label="Скорость"
+                  value={currentSkin.stats.speed}
+                  color="#38bdf8"
+                />
+                <StatRow
+                  label="Выносливость"
+                  value={currentSkin.stats.stamina}
+                  color="#34d399"
+                />
+                <StatRow
+                  label="Сонар / Усы"
+                  value={currentSkin.stats.sonar}
+                  color="#fbbf24"
+                />
+                <StatRow
+                  label="Свечение"
+                  value={currentSkin.stats.glow}
+                  color="#c084fc"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => engineRef.current?.startGame()}
+                className="mt-5 w-full cursor-pointer rounded-2xl bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 py-3.5 text-sm font-black tracking-wide text-slate-950 shadow-[0_8px_28px_rgba(45,212,191,0.42)] transition hover:scale-[1.015] hover:brightness-110 active:scale-[0.985]"
+              >
+                Начать путешествие
+              </button>
+            </div>
+
+            <div className="hidden max-w-[200px] text-right lg:block">
+              <div className="text-[10px] font-bold tracking-[0.2em] text-cyan-100/60 uppercase">
+                Живой аквариум
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-white/65">
+                Кликни по стеклу, чтобы бросить корм рыбке. Над волнами плывут
+                облака — в океане ты сможешь выпрыгнуть прямо к небу.
+              </p>
+            </div>
+          </div>
+
+          {/* Bottom Sleek Horizontal Fish Selector Rail (all 7 visible at desktop width) */}
+          <div className="pointer-events-auto relative z-10 px-2 pb-1">
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">
+              {PLAYER_SKINS.map((s) => {
+                const active = hud.skin === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => handleSelectSkin(s.id)}
+                    className={`flex min-w-0 cursor-pointer items-center gap-2 rounded-2xl border px-2.5 py-2 text-left backdrop-blur-md transition ${
+                      active
+                        ? "border-cyan-300 bg-slate-950/85 shadow-[0_0_24px_rgba(34,211,238,0.28)]"
+                        : "border-white/15 bg-slate-950/45 hover:border-white/30 hover:bg-slate-950/65"
+                    }`}
+                  >
+                    <div className="flex shrink-0 -space-x-1">
+                      {s.swatch.slice(0, 2).map((hex, i) => (
+                        <span
+                          key={i}
+                          className="h-3 w-3 rounded-full border border-white/40"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="truncate text-[11px] font-extrabold text-white">
+                        {s.name}
+                      </div>
+                      <div className="truncate text-[9px] text-white/55">
+                        {s.startRegionName}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================ */}
+      {/* STARTING ORIGIN STORY PROLOGUE OVERLAY                           */}
+      {/* ================================================================ */}
+      {hud.started && hud.showIntroStory && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/55 p-5 backdrop-blur-sm">
+          <div className="w-full max-w-xl rounded-3xl border border-cyan-200/25 bg-slate-950/90 p-7 text-center shadow-2xl backdrop-blur-xl">
+            <div className="text-[11px] font-extrabold tracking-[0.25em] text-cyan-300 uppercase">
+              Глава I • {currentSkin.startRegionName}
+            </div>
+            <h2 className="mt-2 text-3xl font-black text-white">
+              {currentSkin.storyTitle}
+            </h2>
+            <p className="mt-4 text-sm leading-relaxed text-cyan-50/90 sm:text-base">
+              {currentSkin.storyText}
+            </p>
+            <div className="mt-4 text-xs font-semibold text-white/55">
+              Ты начинаешь соло. Оглянись вокруг: в океане тебя ждут потоки,
+              руины, бездонные расщелины, редкие крабы, кальмары-торговцы и
+              рыбацкие лодки у поверхности.
+            </div>
+            <button
+              type="button"
+              onClick={() => engineRef.current?.dismissIntroStory()}
+              className="mt-6 cursor-pointer rounded-2xl bg-white px-8 py-3 text-sm font-black text-slate-950 shadow-lg transition hover:bg-cyan-100"
+            >
+              Выплыть в океан (Пробел)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================ */}
+      {/* IN-GAME ZERO-OVERLAP HUD                                         */}
+      {/* ================================================================ */}
+      {hud.started && !hud.showIntroStory && (
+        <>
+          {/* STRICT NON-OVERLAPPING TOP LAYOUT */}
+          <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex items-start justify-between gap-3">
+            {/* TOP-LEFT COLUMN: Stats Strip -> Active Quest -> Flock Invite */}
+            <div className="flex flex-col items-start gap-2">
+              <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-white/15 bg-slate-950/65 px-3 py-2 text-xs font-bold whitespace-nowrap shadow-lg backdrop-blur-md">
+                <button
+                  type="button"
+                  onClick={() => handleOpenMenu("upgrades")}
+                  className="cursor-pointer rounded-lg bg-cyan-400/20 px-2 py-0.5 font-mono text-[11px] font-black text-cyan-200 hover:bg-cyan-400/35"
+                >
+                  УР.{hud.fishLevel}
+                </button>
+                <span className="text-amber-200">Жемчуг {hud.currency}</span>
+                <span className="text-white/20">|</span>
+                <button
+                  type="button"
+                  onClick={() => handleOpenMenu("atlas")}
+                  className="cursor-pointer text-cyan-100 hover:text-white"
+                >
+                  Реликвии {hud.relicsFound}/{hud.totalRelics}
+                </button>
+                <span className="hidden text-white/20 md:inline">|</span>
+                <span className="hidden text-sky-200 md:inline">
+                  {hud.aboveWater ? "В воздухе!" : `${hud.depth} м`}
+                </span>
+              </div>
+
+              {/* Active Quest (cleanly nested below stats pill — NEVER overlaps buttons!) */}
+              {!isRacing && !hud.paused && !hud.activeNpc && hud.activeQuest && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenMenu("quests")}
+                  className="pointer-events-auto w-full max-w-[270px] cursor-pointer rounded-2xl border border-white/12 bg-slate-950/50 px-3.5 py-2.5 text-left backdrop-blur-md transition hover:border-cyan-300/40 hover:bg-slate-950/70"
+                >
+                  <div className="flex items-center justify-between text-[10px] font-extrabold tracking-widest text-cyan-300/85 uppercase">
+                    <span>Текущая цель</span>
+                    <span className="font-mono text-amber-200">
+                      +{hud.activeQuest.reward} ж.
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-xs font-extrabold text-white">
+                    {hud.activeQuest.title}
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/15">
+                      <div
+                        className="h-full rounded-full bg-cyan-400"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.round(
+                              (hud.activeQuest.progress /
+                                Math.max(1, hud.activeQuest.target)) *
+                                100
+                            )
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                    <span className="font-mono text-[10px] text-white/65">
+                      {hud.activeQuest.progress}/{hud.activeQuest.target}
+                    </span>
+                  </div>
+                </button>
+              )}
+
+              {/* Optional Flock Invite Prompt (Solo OR Flock by your choice!) */}
+              {!isRacing && !hud.paused && hud.pendingFlockCount > 0 && (
+                <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-cyan-300/40 bg-slate-950/75 px-3.5 py-2 text-xs font-bold text-cyan-50 shadow-lg backdrop-blur-md">
+                  <span>
+                    {hud.pendingFlockCount} рыб просятся в стаю
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.acceptFlockInvites()}
+                    className="cursor-pointer rounded-lg bg-cyan-400 px-2.5 py-1 text-[11px] font-black text-slate-950 hover:brightness-110"
+                  >
+                    Принять [G]
+                  </button>
+                </div>
+              )}
+
+              {/* Active Jetstream Current / Relic Proximity / Buffs */}
+              {hud.inCurrentName && (
+                <div className="rounded-full border border-cyan-300/45 bg-cyan-500/25 px-3.5 py-1 text-[11px] font-extrabold text-cyan-100 backdrop-blur-md">
+                  Поток: {hud.inCurrentName}
+                </div>
+              )}
+
+              {hud.nearestRelicHint && !isRacing && (
+                <div className="rounded-full border border-amber-300/40 bg-amber-500/20 px-3.5 py-1 text-[11px] font-extrabold text-amber-100 backdrop-blur-md">
+                  Поблизости: {hud.nearestRelicHint.name} (
+                  {hud.nearestRelicHint.distance} м)
+                </div>
+              )}
+
+              {(hud.turboElixirTimer > 0 || hud.treasureMapTimer > 0) && (
+                <div className="flex flex-wrap gap-1.5">
+                  {hud.turboElixirTimer > 0 && (
+                    <span className="rounded-full border border-fuchsia-300/40 bg-fuchsia-500/25 px-3 py-1 text-[11px] font-extrabold text-fuchsia-100 backdrop-blur-md">
+                      Турбо-эликсир: {hud.turboElixirTimer}с
+                    </span>
+                  )}
+                  {hud.treasureMapTimer > 0 && (
+                    <span className="rounded-full border border-amber-300/40 bg-amber-500/25 px-3 py-1 text-[11px] font-extrabold text-amber-100 backdrop-blur-md">
+                      Карта сокровищ: {hud.treasureMapTimer}с
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* TOP-RIGHT ROW: Clean Typographic Action Bar */}
+            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleOpenMenu("quests")}
+                className="relative cursor-pointer rounded-xl border border-white/20 bg-slate-950/65 px-3.5 py-2 text-xs font-extrabold text-white backdrop-blur-md transition hover:bg-white/15"
+              >
+                Меню
+                {canBuyAnyUpgrade && (
+                  <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-400" />
+                )}
+              </button>
+
+              {!isRacing ? (
+                <button
+                  type="button"
+                  onClick={() => setBuilderOpen((o) => !o)}
+                  className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-extrabold backdrop-blur-md transition ${
+                    builderOpen
+                      ? "border-emerald-300 bg-emerald-400/25 text-emerald-100"
+                      : "border-white/15 bg-slate-950/60 text-emerald-200 hover:bg-emerald-500/20"
+                  }`}
+                >
+                  Строить [B]
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.exitRace()}
+                  className="cursor-pointer rounded-xl border border-rose-300/40 bg-rose-500/85 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-rose-500"
+                >
+                  Выйти из гонки
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => engineRef.current?.triggerSonarCall()}
+                className="cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-cyan-200 backdrop-blur-md transition hover:bg-cyan-500/20"
+              >
+                Сонар [F]
+              </button>
+
+              {hud.flockCount > 0 && !isRacing && (
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.releaseFlockToSolo()}
+                  title="Отпустить стаю и плыть соло (X)"
+                  className="hidden cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/80 backdrop-blur-md hover:bg-white/15 md:inline-block"
+                >
+                  Стая: {hud.flockCount} (Соло [X])
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => engineRef.current?.toggleTimeMode()}
+                className="cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/85 backdrop-blur-md hover:bg-white/15"
+              >
+                {hud.timeMode === "day" ? "День" : "Ночь"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => engineRef.current?.toggleCameraMode()}
+                className="hidden cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/85 backdrop-blur-md hover:bg-white/15 sm:inline-block"
+              >
+                {hud.cameraMode === "third" ? "3-е лицо" : "От 1-го"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => engineRef.current?.toggleMute()}
+                className="cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/85 backdrop-blur-md hover:bg-white/15"
+              >
+                {hud.muted ? "Без зв." : "Звук"}
+              </button>
+            </div>
+          </div>
+
+          {/* CENTER FLOATING BANNERS (positioned cleanly clear of top-left quest & top-right buttons!) */}
+          <div className="pointer-events-none absolute top-40 left-1/2 z-10 flex max-w-md -translate-x-1/2 flex-col items-center gap-2">
+            {hud.regionBanner && !isRacing && (
+              <div className="rounded-2xl border border-white/20 bg-slate-950/75 px-6 py-2 text-center shadow-xl backdrop-blur-xl">
+                <div className="flex items-center justify-center gap-2 text-xs font-black tracking-[0.16em] text-white uppercase">
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: hud.regionBanner.color }}
+                  />
+                  <span>{hud.regionBanner.name}</span>
+                </div>
+                <div className="mt-0.5 text-[11px] text-cyan-100/75">
+                  {hud.regionBanner.subtitle}
+                </div>
+              </div>
+            )}
+
+            {isRacing && (
+              <div className="flex items-center gap-5 rounded-2xl border border-amber-300/45 bg-slate-950/75 px-6 py-2 shadow-xl backdrop-blur-xl">
+                <div className="text-center">
+                  <div className="text-[10px] font-bold tracking-widest text-amber-200/80 uppercase">
+                    Место
+                  </div>
+                  <div className="font-mono text-lg font-black text-white">
+                    {hud.racePosition}/{hud.raceTotalRacers}
+                  </div>
+                </div>
+                <div className="h-7 w-px bg-white/15" />
+                <div className="text-center">
+                  <div className="text-[10px] font-bold tracking-widest text-cyan-200/80 uppercase">
+                    Кольца
+                  </div>
+                  <div className="font-mono text-lg font-black text-cyan-200">
+                    {hud.raceGate}/{hud.raceTotalGates}
+                  </div>
+                </div>
+                <div className="h-7 w-px bg-white/15" />
+                <div className="text-center">
+                  <div className="text-[10px] font-bold tracking-widest text-white/60 uppercase">
+                    Время
+                  </div>
+                  <div className="font-mono text-lg font-black text-amber-300">
+                    {formatTime(hud.raceTime)}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {hud.toast && (
+              <div className="rounded-full border border-cyan-200/25 bg-slate-950/80 px-5 py-1.5 text-xs font-bold text-cyan-50 shadow-xl backdrop-blur-md">
+                {hud.toast}
+              </div>
+            )}
+          </div>
+
+          {/* FISHING HOOK CAPTURE ESCAPE MINI-GAME! */}
+          {hud.hookCapture.active && (
+            <div className="pointer-events-auto absolute top-1/2 left-1/2 z-30 w-full max-w-sm -translate-x-1/2 -translate-y-1/2 px-4">
+              <div className="rounded-3xl border-2 border-rose-400/80 bg-slate-950/90 p-5 text-center shadow-[0_0_50px_rgba(244,63,94,0.5)] backdrop-blur-xl">
+                <div className="text-[11px] font-black tracking-[0.22em] text-rose-400 uppercase">
+                  Опасность • {hud.hookCapture.boatName}
+                </div>
+                <h3 className="mt-1 text-xl font-black text-white">
+                  ТЕБЯ ПОЙМАЛИ НА КРЮЧОК!
+                </h3>
+                <p className="mt-1 text-xs text-rose-100/80">
+                  Быстро нажимай Пробел, чтобы порвать леску! Осталось{" "}
+                  <span className="font-mono font-bold text-white">
+                    {Math.max(0, hud.hookCapture.timeLeft).toFixed(1)} с
+                  </span>
+                </p>
+
+                <div className="mt-4 h-3 overflow-hidden rounded-full bg-white/15">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 transition-all duration-75"
+                    style={{ width: `${hud.hookCapture.progress}%` }}
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.struggleHookEscape()}
+                  className="mt-4 w-full cursor-pointer rounded-2xl bg-gradient-to-r from-rose-500 to-amber-400 py-3 text-sm font-black text-slate-950 shadow-lg active:scale-95"
+                >
+                  ВЫРВАТЬСЯ! (Пробел)
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* REGIONAL NPC INTERACTION PROMPT */}
+          {hud.nearbyNpc &&
+            !hud.paused &&
+            !hud.activeNpc &&
+            !hud.hookCapture.active &&
+            !isRacing && (
+              <div className="pointer-events-auto absolute bottom-24 left-1/2 z-20 -translate-x-1/2">
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.openNearbyNpc()}
+                  className="cursor-pointer rounded-2xl border border-white/30 bg-slate-950/85 px-6 py-2.5 text-sm font-black text-white shadow-2xl backdrop-blur-md transition hover:scale-105 hover:border-cyan-300"
+                >
+                  Поговорить: {hud.nearbyNpc.name} [T]
+                </button>
+              </div>
+            )}
+
+          {/* LIVE MINI-MAP RADAR (Bottom-Right) */}
+          {!hud.paused && !hud.activeNpc && (
+            <div className="absolute right-3 bottom-3 z-10">
+              <MiniMap
+                data={hud.minimap}
+                currentRegion={hud.currentRegion}
+              />
+            </div>
+          )}
+
+          {/* LIVE RACE STANDINGS */}
+          {isRacing && hud.raceStandings.length > 0 && (
+            <div className="pointer-events-none absolute top-28 right-3 hidden w-48 rounded-2xl border border-white/15 bg-slate-950/60 p-3 backdrop-blur-md md:block">
+              <div className="mb-1.5 text-[10px] font-extrabold tracking-widest text-cyan-200/80 uppercase">
+                Лидеры заплыва
+              </div>
+              <div className="space-y-1">
+                {hud.raceStandings.map((r) => (
+                  <div
+                    key={r.id}
+                    className={`flex items-center justify-between rounded-lg px-2 py-1 text-xs font-bold ${
+                      r.isPlayer
+                        ? "bg-amber-400/25 text-amber-100 ring-1 ring-amber-300/50"
+                        : "text-white/80"
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      <span className="w-4 text-white/50">{r.place}.</span>
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: r.color }}
+                      />
+                      <span className="truncate">{r.name}</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-white/55">
+                      {Math.round(r.progress * 100)}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* COUNTDOWN OVERLAY */}
+          {hud.raceStatus === "countdown" && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div
+                key={hud.raceCountdown}
+                className="animate-countdown text-center drop-shadow-[0_10px_40px_rgba(0,0,0,0.65)]"
+              >
+                <div className="text-xs font-extrabold tracking-[0.28em] text-cyan-200 uppercase">
+                  Большая Гонка рифа
+                </div>
+                <div className="bg-gradient-to-b from-amber-200 via-amber-400 to-orange-500 bg-clip-text text-8xl font-black text-transparent sm:text-9xl">
+                  {hud.raceCountdown > 0 ? hud.raceCountdown : "СТАРТ!"}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* FINISH PODIUM MODAL */}
+          {hud.raceStatus === "finished" && !hud.paused && !hud.activeNpc && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-md rounded-3xl border border-amber-300/35 bg-slate-950/90 p-6 text-center shadow-2xl backdrop-blur-xl">
+                <div className="text-xs font-extrabold tracking-[0.22em] text-amber-300 uppercase">
+                  Финиш заплыва
+                </div>
+                <h2 className="mt-1 text-3xl font-black text-white">
+                  {hud.racePosition === 1
+                    ? "Победа в гонке!"
+                    : `${hud.racePosition}-е место`}
+                </h2>
+                <p className="mt-1 font-mono text-sm text-cyan-200">
+                  Время: {formatTime(hud.raceTime)} с
+                  {hud.bestRaceTime !== null && (
+                    <span className="ml-3 text-amber-300">
+                      Рекорд: {formatTime(hud.bestRaceTime)} с
+                    </span>
+                  )}
+                </p>
+
+                <div className="mt-4 space-y-1.5 text-left">
+                  {hud.raceStandings.map((r) => (
+                    <div
+                      key={r.id}
+                      className={`flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold ${
+                        r.isPlayer
+                          ? "bg-amber-400/20 text-amber-100 ring-1 ring-amber-300/50"
+                          : "bg-white/5 text-white/80"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span className="w-5 text-white/50">#{r.place}</span>
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: r.color }}
+                        />
+                        <span>{r.name}</span>
+                      </span>
+                      <span className="font-mono text-cyan-200">
+                        {r.finishTime !== null
+                          ? `${formatTime(r.finishTime)} с`
+                          : "в пути"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-5 flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.startRace()}
+                    className="flex-1 cursor-pointer rounded-xl bg-amber-400 py-3 text-xs font-black text-slate-950 hover:brightness-110"
+                  >
+                    Реванш
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.exitRace()}
+                    className="flex-1 cursor-pointer rounded-xl border border-white/20 bg-white/10 py-3 text-xs font-bold text-white hover:bg-white/20"
+                  >
+                    В открытый океан
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* NPC DIALOG & SHOP MODAL */}
+          {hud.activeNpc && (
+            <NpcDialogModal
+              npc={hud.activeNpc}
+              hud={hud}
+              onClose={() => engineRef.current?.closeNpc()}
+              onBuyItem={handleBuyMerchantItem}
+              onBuyUpgrade={handleBuyUpgrade}
+              onStartRace={() => engineRef.current?.startRace()}
+            />
+          )}
+
+          {/* FULL GAME MENU MODAL */}
+          {hud.paused && (
+            <GameMenuModal
+              hud={hud}
+              activeTab={menuTab}
+              onTabChange={setMenuTab}
+              onClose={handleCloseMenu}
+              onBuyUpgrade={handleBuyUpgrade}
+              onSelectSkin={handleSelectSkin}
+              onReleaseFlock={() => engineRef.current?.releaseFlockToSolo()}
+              onToggleTime={() => engineRef.current?.toggleTimeMode()}
+              onToggleCamera={() => engineRef.current?.toggleCameraMode()}
+              onToggleMute={() => engineRef.current?.toggleMute()}
+            />
+          )}
+
+          {/* BOTTOM CENTER: BUILDER BAR + CLEAN SPEED / BOOST METER */}
+          {!hud.paused && !hud.activeNpc && !hud.hookCapture.active && (
+            <div className="pointer-events-none absolute right-44 bottom-3 left-4 z-10 flex flex-col items-center gap-2">
+              {builderOpen && !isRacing && (
+                <ReefBuilderBar
+                  currency={hud.currency}
+                  builtCount={hud.buildings.length}
+                  onBuild={handlePlaceBuilding}
+                  onClose={() => setBuilderOpen(false)}
+                />
+              )}
+
+              <div className="flex w-full max-w-xs items-center gap-3 rounded-2xl border border-white/15 bg-slate-950/60 px-4 py-2 backdrop-blur-md">
+                <span className="text-[10px] font-extrabold tracking-widest text-cyan-300 uppercase">
+                  Рывок
+                </span>
+                <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-teal-300 to-amber-300 transition-all duration-100"
+                    style={{ width: `${hud.stamina}%` }}
+                  />
+                </div>
+                <span className="w-14 text-right font-mono text-xs font-bold text-white/85">
+                  {hud.speed} узл.
+                </span>
+              </div>
+
+              <div className="hidden items-center gap-2.5 rounded-full border border-white/10 bg-slate-950/45 px-4 py-1 text-[11px] font-semibold whitespace-nowrap text-white/65 backdrop-blur-md xl:flex">
+                <span>WASD / Мышь — курс</span>
+                <span>•</span>
+                <span>Пробел / C — глубина и прыжок</span>
+                <span>•</span>
+                <span>Shift — рывок</span>
+                <span>•</span>
+                <span>F — сонар</span>
+                <span>•</span>
+                <span>B — строить</span>
+                <span>•</span>
+                <span>Esc — меню</span>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

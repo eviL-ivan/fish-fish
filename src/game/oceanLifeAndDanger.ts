@@ -1,0 +1,980 @@
+import * as THREE from "three";
+import { RareCrabInfo, SecretSpotInfo } from "./types";
+import { getTerrainHeight, WATER_SURFACE_Y } from "./worldBuilder";
+
+interface FishingBoatEntity {
+  name: string;
+  group: THREE.Group;
+  orbitCenter: THREE.Vector3;
+  orbitRadius: number;
+  orbitSpeed: number;
+  angle: number;
+  hookGroup: THREE.Group;
+  lineMesh: THREE.Line;
+  hookWorldPos: THREE.Vector3;
+  hookDepth: number;
+  phase: number;
+  cooldown: number;
+}
+
+interface CrabEntity {
+  info: RareCrabInfo;
+  group: THREE.Group;
+  leftClaw: THREE.Mesh;
+  rightClaw: THREE.Mesh;
+  legs: THREE.Mesh[];
+  homePos: THREE.Vector3;
+  position: THREE.Vector3;
+  phase: number;
+  halo: THREE.Mesh;
+}
+
+interface CurrentStream {
+  name: string;
+  curve: THREE.CatmullRomCurve3;
+  samples: { pos: THREE.Vector3; dir: THREE.Vector3 }[];
+  particles: THREE.Points;
+  particlePositions: Float32Array;
+  particleCount: number;
+}
+
+interface SecretEntity {
+  info: SecretSpotInfo;
+  position: THREE.Vector3;
+  orb: THREE.Mesh;
+  ring: THREE.Mesh;
+  phase: number;
+}
+
+interface DistantSchoolGroup {
+  center: THREE.Vector3;
+  orbitRadius: number;
+  orbitSpeed: number;
+  angle: number;
+  baseY: number;
+  startIndex: number;
+  count: number;
+}
+
+export interface OceanDangerAndLifeEvents {
+  caughtByBoat: { boatName: string; hookPos: THREE.Vector3 } | null;
+  crabFound: RareCrabInfo | null;
+  secretFound: SecretSpotInfo | null;
+  currentPush: { name: string; force: THREE.Vector3 } | null;
+}
+
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export class OceanLifeAndDangerManager {
+  private boats: FishingBoatEntity[] = [];
+  private crabs: CrabEntity[] = [];
+  private currents: CurrentStream[] = [];
+  private secrets: SecretEntity[] = [];
+  private distantFishMesh: THREE.InstancedMesh;
+  private distantSchools: DistantSchoolGroup[] = [];
+  private distantOffsets: THREE.Vector3[] = [];
+  private dummy = new THREE.Object3D();
+
+  constructor(
+    scene: THREE.Scene,
+    foundCrabIds: Set<string>,
+    foundSecretIds: Set<string>
+  ) {
+    const rand = mulberry32(991122);
+
+    this.buildFishingBoats(scene);
+    this.buildRareCrabs(scene, foundCrabIds);
+    this.buildJetstreamCurrents(scene);
+    this.buildSecrets(scene, foundSecretIds);
+    this.distantFishMesh = this.buildDistantFishSchools(scene, rand);
+  }
+
+  private buildFishingBoats(scene: THREE.Scene): void {
+    const boatSpecs = [
+      {
+        name: "Шхуна «Морской Волк»",
+        center: new THREE.Vector3(95, 0, -45),
+        radius: 65,
+        speed: 0.08,
+        depth: 22,
+      },
+      {
+        name: "Баркас «Удачливый Крюк»",
+        center: new THREE.Vector3(-90, 0, 55),
+        radius: 75,
+        speed: -0.075,
+        depth: 24,
+      },
+      {
+        name: "Лодка «Старый Рыбак»",
+        center: new THREE.Vector3(25, 0, 75),
+        radius: 58,
+        speed: 0.095,
+        depth: 20,
+      },
+      {
+        name: "Катер «Северный Ветер»",
+        center: new THREE.Vector3(-85, 0, -110),
+        radius: 70,
+        speed: 0.07,
+        depth: 26,
+      },
+      {
+        name: "Траулер «Волна»",
+        center: new THREE.Vector3(140, 0, 120),
+        radius: 68,
+        speed: -0.085,
+        depth: 25,
+      },
+    ];
+
+    const hullMat = new THREE.MeshStandardMaterial({
+      color: 0x7c4a28,
+      roughness: 0.78,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.5,
+    });
+    const redMat = new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      roughness: 0.6,
+    });
+    const hatMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      roughness: 0.5,
+    });
+    const baitMat = new THREE.MeshStandardMaterial({
+      color: 0xff3b30,
+      emissive: 0xff2a55,
+      emissiveIntensity: 1.1,
+      roughness: 0.2,
+    });
+    const hookMetalMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      metalness: 0.9,
+      roughness: 0.15,
+    });
+    const warnRingMat = new THREE.MeshBasicMaterial({
+      color: 0xff4d6d,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    boatSpecs.forEach((sp, idx) => {
+      const group = new THREE.Group();
+
+      // Boat wooden hull floating right at water surface (visible from below & above!)
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.2, 11.5), hullMat);
+      hull.position.y = 0.2;
+      const keel = new THREE.Mesh(
+        new THREE.BoxGeometry(4.4, 1.4, 10.2),
+        redMat
+      );
+      keel.position.y = -0.9;
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(2.8, 4.4, 4), hullMat);
+      bow.rotation.y = Math.PI / 4;
+      bow.rotation.x = Math.PI / 2;
+      bow.position.set(0, 0.2, 7.6);
+      const cabin = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 2.2, 3.6),
+        trimMat
+      );
+      cabin.position.set(0, 2.1, -1.6);
+
+      // Fisherman with yellow rain hat & long fishing rod!
+      const fisherBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.55, 1.8, 8),
+        hatMat
+      );
+      fisherBody.position.set(1.2, 2.2, 2.8);
+      const fisherHead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.42, 10, 10),
+        new THREE.MeshStandardMaterial({ color: 0xf1c27d })
+      );
+      fisherHead.position.set(1.2, 3.4, 2.8);
+      const rod = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.09, 6.2, 6),
+        hullMat
+      );
+      rod.position.set(3.2, 4.2, 3.5);
+      rod.rotation.z = -0.95;
+
+      group.add(hull, keel, bow, cabin, fisherBody, fisherHead, rod);
+      scene.add(group);
+
+      // Hanging fishing line + glowing baited hook + warning halo
+      const hookGroup = new THREE.Group();
+      const bobber = new THREE.Mesh(
+        new THREE.SphereGeometry(0.42, 10, 10),
+        baitMat
+      );
+      const hookCurve = new THREE.Mesh(
+        new THREE.TorusGeometry(0.55, 0.1, 8, 16, Math.PI * 1.35),
+        hookMetalMat
+      );
+      hookCurve.position.y = -0.75;
+      hookCurve.rotation.z = Math.PI * 0.85;
+      const warnRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.4, 1.8, 20),
+        warnRingMat
+      );
+      warnRing.rotation.x = Math.PI / 2;
+      hookGroup.add(bobber, hookCurve, warnRing);
+      scene.add(hookGroup);
+
+      const lineGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(),
+        new THREE.Vector3(0, -sp.depth, 0),
+      ]);
+      const lineMesh = new THREE.Line(
+        lineGeo,
+        new THREE.LineBasicMaterial({
+          color: 0xe2e8f0,
+          transparent: true,
+          opacity: 0.72,
+        })
+      );
+      scene.add(lineMesh);
+
+      this.boats.push({
+        name: sp.name,
+        group,
+        orbitCenter: sp.center,
+        orbitRadius: sp.radius,
+        orbitSpeed: sp.speed,
+        angle: idx * 1.3,
+        hookGroup,
+        lineMesh,
+        hookWorldPos: new THREE.Vector3(),
+        hookDepth: sp.depth,
+        phase: idx * 1.7,
+        cooldown: 0,
+      });
+    });
+  }
+
+  private buildRareCrabs(
+    scene: THREE.Scene,
+    foundCrabIds: Set<string>
+  ): void {
+    const specs: {
+      id: string;
+      name: string;
+      rarity: RareCrabInfo["rarity"];
+      color: string;
+      reward: number;
+      zone: string;
+      x: number;
+      z: number;
+    }[] = [
+      {
+        id: "crab_coral",
+        name: "Коралловый краб",
+        rarity: "обычный",
+        color: "#ff595e",
+        reward: 4,
+        zone: "Коралловая Лагуна",
+        x: 24,
+        z: 22,
+      },
+      {
+        id: "crab_sand",
+        name: "Песчаный бегун",
+        rarity: "обычный",
+        color: "#f4a261",
+        reward: 4,
+        zone: "Коралловая Лагуна",
+        x: -38,
+        z: 28,
+      },
+      {
+        id: "crab_emerald",
+        name: "Изумрудный отшельник",
+        rarity: "редкий",
+        color: "#10b981",
+        reward: 6,
+        zone: "Гигантский Лес Водорослей",
+        x: -165,
+        z: 142,
+      },
+      {
+        id: "crab_kelp",
+        name: "Моховой краб-паук",
+        rarity: "редкий",
+        color: "#34d399",
+        reward: 6,
+        zone: "Гигантский Лес Водорослей",
+        x: -140,
+        z: 92,
+      },
+      {
+        id: "crab_pirate",
+        name: "Пиратский золотой краб",
+        rarity: "эпический",
+        color: "#fbbf24",
+        reward: 10,
+        zone: "Бухта Затонувших Кораблей",
+        x: 170,
+        z: -52,
+      },
+      {
+        id: "crab_sapphire",
+        name: "Сапфировый храмовый краб",
+        rarity: "эпический",
+        color: "#38bdf8",
+        reward: 10,
+        zone: "Цитадель Посейдона",
+        x: -170,
+        z: -62,
+      },
+      {
+        id: "crab_marble",
+        name: "Мраморный краб-страж",
+        rarity: "редкий",
+        color: "#fb7185",
+        reward: 7,
+        zone: "Руины Затонувшего Города",
+        x: 162,
+        z: 148,
+      },
+      {
+        id: "crab_lava",
+        name: "Термальный рубиновый краб",
+        rarity: "эпический",
+        color: "#f43f5e",
+        reward: 10,
+        zone: "Долина Термальных Гейзеров",
+        x: -4,
+        z: 205,
+      },
+      {
+        id: "crab_abyss_crystal",
+        name: "Кристальный краб Бездны",
+        rarity: "легендарный",
+        color: "#c084fc",
+        reward: 16,
+        zone: "Бездонная Расщелина",
+        x: 14,
+        z: -215,
+      },
+      {
+        id: "crab_abyss_king",
+        name: "Король Глубокой Расщелины",
+        rarity: "легендарный",
+        color: "#00f5d4",
+        reward: 18,
+        zone: "Бездонная Расщелина",
+        x: -195,
+        z: 48,
+      },
+    ];
+
+    const bodyGeo = new THREE.SphereGeometry(0.9, 14, 10);
+    bodyGeo.scale(1.25, 0.52, 0.95);
+    const clawGeo = new THREE.SphereGeometry(0.42, 10, 8);
+    clawGeo.scale(1.35, 0.72, 0.78);
+    const legGeo = new THREE.CylinderGeometry(0.07, 0.04, 1.05, 6);
+    legGeo.translate(0, -0.5, 0);
+    const haloGeo = new THREE.RingGeometry(1.3, 1.6, 22);
+
+    specs.forEach((s, idx) => {
+      const ground = getTerrainHeight(s.x, s.z);
+      const found = foundCrabIds.has(s.id);
+      const group = new THREE.Group();
+      group.position.set(s.x, ground + 0.55, s.z);
+      const scale =
+        s.rarity === "легендарный" ? 1.55 : s.rarity === "эпический" ? 1.3 : 1.05;
+      group.scale.setScalar(scale);
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: s.color,
+        emissive: s.color,
+        emissiveIntensity:
+          s.rarity === "легендарный" ? 0.95 : s.rarity === "эпический" ? 0.45 : 0.18,
+        roughness: 0.3,
+        metalness: s.rarity === "эпический" ? 0.55 : 0.15,
+      });
+
+      const body = new THREE.Mesh(bodyGeo, mat);
+      group.add(body);
+
+      // Eyestalks
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+      for (const side of [-1, 1]) {
+        const stalk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.05, 0.05, 0.38, 6),
+          mat
+        );
+        stalk.position.set(side * 0.36, 0.42, 0.65);
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), eyeMat);
+        eye.position.set(side * 0.36, 0.62, 0.68);
+        group.add(stalk, eye);
+      }
+
+      // Waving pincers
+      const leftClaw = new THREE.Mesh(clawGeo, mat);
+      leftClaw.position.set(1.15, 0.15, 0.85);
+      const rightClaw = new THREE.Mesh(clawGeo, mat);
+      rightClaw.position.set(-1.15, 0.15, 0.85);
+      group.add(leftClaw, rightClaw);
+
+      // 6 skittering legs
+      const legs: THREE.Mesh[] = [];
+      for (const side of [-1, 1]) {
+        for (let l = 0; l < 3; l++) {
+          const leg = new THREE.Mesh(legGeo, mat);
+          leg.position.set(side * 0.85, 0.0, -0.35 + l * 0.35);
+          leg.rotation.z = side * -0.78;
+          group.add(leg);
+          legs.push(leg);
+        }
+      }
+
+      const halo = new THREE.Mesh(
+        haloGeo,
+        new THREE.MeshBasicMaterial({
+          color: s.color,
+          transparent: true,
+          opacity: found ? 0 : 0.55,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.y = -0.3;
+      halo.visible = !found;
+      group.add(halo);
+
+      scene.add(group);
+      this.crabs.push({
+        info: {
+          id: s.id,
+          name: s.name,
+          rarity: s.rarity,
+          color: s.color,
+          reward: s.reward,
+          zone: s.zone,
+          found,
+        },
+        group,
+        leftClaw,
+        rightClaw,
+        legs,
+        homePos: new THREE.Vector3(s.x, ground + 0.55, s.z),
+        position: group.position,
+        phase: idx * 1.15,
+        halo,
+      });
+    });
+  }
+
+  private buildJetstreamCurrents(scene: THREE.Scene): void {
+    // 4 fast underwater jetstream rivers connecting the huge 10x world regions!
+    const defs: { name: string; pts: [number, number, number][] }[] = [
+      {
+        name: "Восточный поток к Галеону",
+        pts: [
+          [28, 18, -12],
+          [72, 22, -26],
+          [118, 20, -45],
+          [155, 16, -55],
+        ],
+      },
+      {
+        name: "Западный поток к Храму",
+        pts: [
+          [-28, 18, -14],
+          [-74, 22, -32],
+          [-120, 20, -52],
+          [-160, 14, -64],
+        ],
+      },
+      {
+        name: "Северный поток к Расщелине",
+        pts: [
+          [4, 20, -48],
+          [14, 16, -105],
+          [6, 6, -155],
+          [10, -14, -198],
+        ],
+      },
+      {
+        name: "Южное Большое течение",
+        pts: [
+          [-148, 16, 120],
+          [-75, 20, 178],
+          [10, 22, 198],
+          [105, 18, 175],
+          [155, 16, 145],
+        ],
+      },
+    ];
+
+    defs.forEach((def) => {
+      const curve = new THREE.CatmullRomCurve3(
+        def.pts.map(([x, y, z]) => new THREE.Vector3(x, y, z))
+      );
+
+      // Pre-sample 28 segments for fast O(1) jetstream collision
+      const samples: { pos: THREE.Vector3; dir: THREE.Vector3 }[] = [];
+      for (let i = 0; i <= 28; i++) {
+        const u = i / 28;
+        samples.push({
+          pos: curve.getPointAt(u),
+          dir: curve.getTangentAt(u).normalize(),
+        });
+      }
+
+      // Translucent flowing ribbon tube + sparkling rushing particles
+      const tubeGeo = new THREE.TubeGeometry(curve, 48, 4.2, 10, false);
+      const tubeMat = new THREE.MeshBasicMaterial({
+        color: 0x67e8f9,
+        transparent: true,
+        opacity: 0.11,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      scene.add(new THREE.Mesh(tubeGeo, tubeMat));
+
+      const particleCount = 120;
+      const particlePositions = new Float32Array(particleCount * 3);
+      for (let i = 0; i < particleCount; i++) {
+        const p = curve.getPointAt(i / particleCount);
+        particlePositions[i * 3] = p.x;
+        particlePositions[i * 3 + 1] = p.y;
+        particlePositions[i * 3 + 2] = p.z;
+      }
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute(
+        "position",
+        new THREE.BufferAttribute(particlePositions, 3)
+      );
+      const particles = new THREE.Points(
+        pGeo,
+        new THREE.PointsMaterial({
+          color: 0xb8fbff,
+          size: 0.65,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      scene.add(particles);
+
+      this.currents.push({
+        name: def.name,
+        curve,
+        samples,
+        particles,
+        particlePositions,
+        particleCount,
+      });
+    });
+  }
+
+  private buildSecrets(
+    scene: THREE.Scene,
+    foundSecretIds: Set<string>
+  ): void {
+    const specs: {
+      id: string;
+      name: string;
+      lore: string;
+      zone: string;
+      reward: number;
+      x: number;
+      z: number;
+      yOffset: number;
+    }[] = [
+      {
+        id: "sec_trench_heart",
+        name: "Тайник Фиолетовой Бездны",
+        lore: "Спрятанная кристаллическая каверна на самом дне расщелины на глубине более 100 м.",
+        zone: "Бездонная Расщелина",
+        reward: 15,
+        x: 12,
+        z: -214,
+        yOffset: 2.5,
+      },
+      {
+        id: "sec_ship_hold",
+        name: "Тайный трюм капитана",
+        lore: "Потайная ниша под кормой затонувшего пиратского галеона с мешочком жемчуга.",
+        zone: "Бухта Затонувших Кораблей",
+        reward: 10,
+        x: 178,
+        z: -68,
+        yOffset: 2.2,
+      },
+      {
+        id: "sec_temple_vault",
+        name: "Алтарь Шёпота",
+        lore: "Забытая ниша за колоннами Цитадели Посейдона.",
+        zone: "Цитадель Посейдона",
+        reward: 10,
+        x: -188,
+        z: -74,
+        yOffset: 2.5,
+      },
+      {
+        id: "sec_kelp_grotto",
+        name: "Грот Старых Сомов",
+        lore: "Уютное убежище в самой гуще гигантских водорослей.",
+        zone: "Гигантский Лес Водорослей",
+        reward: 9,
+        x: -190,
+        z: 154,
+        yOffset: 2.4,
+      },
+      {
+        id: "sec_colosseum_arch",
+        name: "Ложа Императора",
+        lore: "Секретный тайник под обрушенной аркой Затонувшего Амфитеатра.",
+        zone: "Руины Затонувшего Города",
+        reward: 11,
+        x: 175,
+        z: 162,
+        yOffset: 2.8,
+      },
+    ];
+
+    const orbGeo = new THREE.OctahedronGeometry(0.95, 1);
+    const ringGeo = new THREE.TorusGeometry(1.55, 0.08, 8, 28);
+
+    specs.forEach((s, idx) => {
+      const ground = getTerrainHeight(s.x, s.z);
+      const found = foundSecretIds.has(s.id);
+      const pos = new THREE.Vector3(s.x, ground + s.yOffset, s.z);
+
+      const orb = new THREE.Mesh(
+        orbGeo,
+        new THREE.MeshStandardMaterial({
+          color: 0xe879f9,
+          emissive: 0xc026d3,
+          emissiveIntensity: 1.4,
+          roughness: 0.1,
+          transparent: true,
+          opacity: found ? 0.25 : 0.92,
+        })
+      );
+      orb.position.copy(pos);
+
+      const ring = new THREE.Mesh(
+        ringGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xf5d0fe,
+          transparent: true,
+          opacity: found ? 0 : 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      ring.position.copy(pos);
+      ring.visible = !found;
+
+      scene.add(orb, ring);
+      this.secrets.push({
+        info: {
+          id: s.id,
+          name: s.name,
+          lore: s.lore,
+          zone: s.zone,
+          reward: s.reward,
+          found,
+        },
+        position: pos,
+        orb,
+        ring,
+        phase: idx * 1.4,
+      });
+    });
+  }
+
+  private buildDistantFishSchools(
+    scene: THREE.Scene,
+    rand: () => number
+  ): THREE.InstancedMesh {
+    // 520 sleek fish silhouettes (with pinched tail & streamlined body) gliding in the mid-to-far distance!
+    const schoolCount = 14;
+    const perSchool = 38;
+    const totalCount = schoolCount * perSchool;
+
+    // Sculpted fish silhouette with tapered nose (+Z), thin lateral profile, pinched peduncle & flaring tail (-Z)!
+    const geo = new THREE.SphereGeometry(0.42, 10, 7);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const zNorm = (z / 0.42 + 1) * 0.5; // 0 at tail, 1 at nose
+      // Flared tail fin near zNorm < 0.22, narrow waist at 0.28, sleek body at 0.65
+      const heightMult =
+        zNorm < 0.22
+          ? 1.55 * (1 - zNorm * 2.5) + 0.35
+          : 1.15 * Math.sin(Math.pow(zNorm, 0.7) * Math.PI) + 0.15;
+      const widthMult =
+        zNorm < 0.25 ? 0.14 : 0.38 * Math.sin(Math.pow(zNorm, 0.75) * Math.PI);
+      pos.setXYZ(i, x * widthMult * 1.4, y * heightMult * 1.35, z * 3.1);
+    }
+    geo.computeVertexNormals();
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0x0e4f6b,
+      emissiveIntensity: 0.42,
+      roughness: 0.26,
+      metalness: 0.35,
+    });
+
+    const mesh = new THREE.InstancedMesh(geo, mat, totalCount);
+    const schoolPalette = [
+      new THREE.Color("#7ef9ff"),
+      new THREE.Color("#fde047"),
+      new THREE.Color("#fb7185"),
+      new THREE.Color("#38bdf8"),
+      new THREE.Color("#34d399"),
+      new THREE.Color("#c084fc"),
+      new THREE.Color("#fb923c"),
+    ];
+
+    for (let s = 0; s < schoolCount; s++) {
+      const a = (s / schoolCount) * Math.PI * 2 + 0.35;
+      // Place schools cleanly out in the mid-and-far ocean (85..245m) so they shimmer in the distance!
+      const ringDist = s < 6 ? 95 + s * 14 : 165 + (s - 6) * 18;
+      const cx = Math.cos(a) * ringDist;
+      const cz = Math.sin(a) * ringDist;
+      const color = schoolPalette[s % schoolPalette.length];
+
+      this.distantSchools.push({
+        center: new THREE.Vector3(cx, 0, cz),
+        orbitRadius: 28 + (s % 4) * 12,
+        orbitSpeed: (s % 2 === 0 ? 1 : -1) * (0.14 + (s % 4) * 0.03),
+        angle: a,
+        baseY: 14 + (s % 4) * 6.5,
+        startIndex: s * perSchool,
+        count: perSchool,
+      });
+
+      for (let k = 0; k < perSchool; k++) {
+        const idx = s * perSchool + k;
+        mesh.setColorAt(idx, color);
+        this.distantOffsets.push(
+          new THREE.Vector3(
+            (rand() - 0.5) * 20,
+            (rand() - 0.5) * 7.0,
+            (rand() - 0.5) * 24
+          )
+        );
+      }
+    }
+
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    scene.add(mesh);
+    return mesh;
+  }
+
+  public getCrabs(): RareCrabInfo[] {
+    return this.crabs.map((c) => ({ ...c.info }));
+  }
+
+  public getSecrets(): SecretSpotInfo[] {
+    return this.secrets.map((s) => ({ ...s.info }));
+  }
+
+  public getCrabMapData(): {
+    x: number;
+    z: number;
+    found: boolean;
+    rare: boolean;
+  }[] {
+    return this.crabs.map((c) => ({
+      x: c.position.x,
+      z: c.position.z,
+      found: c.info.found,
+      rare: c.info.rarity !== "обычный",
+    }));
+  }
+
+  public getBoatMapData(): { x: number; z: number }[] {
+    return this.boats.map((b) => ({
+      x: b.group.position.x,
+      z: b.group.position.z,
+    }));
+  }
+
+  public update(
+    time: number,
+    dt: number,
+    playerPos: THREE.Vector3,
+    canBeCaught: boolean
+  ): OceanDangerAndLifeEvents {
+    let caughtByBoat: { boatName: string; hookPos: THREE.Vector3 } | null =
+      null;
+    let crabFound: RareCrabInfo | null = null;
+    let secretFound: SecretSpotInfo | null = null;
+    let currentPush: { name: string; force: THREE.Vector3 } | null = null;
+
+    // 1. Update Fishing Boats & Dangling Baited Hooks
+    for (const b of this.boats) {
+      if (b.cooldown > 0) b.cooldown -= dt;
+      b.angle += dt * b.orbitSpeed;
+      const bx = b.orbitCenter.x + Math.cos(b.angle) * b.orbitRadius;
+      const bz = b.orbitCenter.z + Math.sin(b.angle) * b.orbitRadius;
+      const waveY = WATER_SURFACE_Y + Math.sin(time * 1.6 + b.phase) * 0.45;
+      b.group.position.set(bx, waveY, bz);
+
+      const dir = Math.sign(b.orbitSpeed);
+      const tx = -Math.sin(b.angle) * dir;
+      const tz = Math.cos(b.angle) * dir;
+      b.group.rotation.y = Math.atan2(tx, tz);
+      b.group.rotation.z = Math.sin(time * 1.4 + b.phase) * 0.05;
+
+      // Dangling hook gently bobbing below the fishing rod
+      const hx = bx + Math.cos(b.group.rotation.y) * 4.5 + Math.sin(time + b.phase) * 1.1;
+      const hz = bz - Math.sin(b.group.rotation.y) * 4.5 + Math.cos(time + b.phase) * 1.1;
+      const hy =
+        WATER_SURFACE_Y -
+        b.hookDepth +
+        Math.sin(time * 1.2 + b.phase) * 2.8;
+      b.hookWorldPos.set(hx, hy, hz);
+      b.hookGroup.position.copy(b.hookWorldPos);
+      b.hookGroup.rotation.y = time * 1.8;
+
+      // Update fishing line from rod tip down to hook
+      const rodTip = new THREE.Vector3(bx, waveY + 4.8, bz);
+      b.lineMesh.geometry.setFromPoints([rodTip, b.hookWorldPos]);
+
+      // Check if player fish swims right onto the baited hook!
+      if (
+        canBeCaught &&
+        b.cooldown <= 0 &&
+        playerPos.distanceTo(b.hookWorldPos) < 3.4
+      ) {
+        b.cooldown = 14;
+        caughtByBoat = {
+          boatName: b.name,
+          hookPos: b.hookWorldPos.clone(),
+        };
+      }
+    }
+
+    // 2. Scuttling Rare Crabs
+    for (const c of this.crabs) {
+      const scuttle = Math.sin(time * 1.3 + c.phase) * 2.8;
+      c.position.x = c.homePos.x + scuttle;
+      c.position.y = getTerrainHeight(c.position.x, c.position.z) + 0.55;
+      c.leftClaw.rotation.z = Math.sin(time * 4.2 + c.phase) * 0.35;
+      c.rightClaw.rotation.z = -Math.sin(time * 4.2 + c.phase + 0.6) * 0.35;
+
+      for (let i = 0; i < c.legs.length; i++) {
+        c.legs[i].rotation.x = Math.sin(time * 8 + i + c.phase) * 0.25;
+      }
+
+      if (!c.info.found) {
+        c.halo.scale.setScalar(0.95 + Math.sin(time * 3.5 + c.phase) * 0.14);
+        if (playerPos.distanceTo(c.position) < 4.5) {
+          c.info.found = true;
+          c.halo.visible = false;
+          crabFound = { ...c.info };
+        }
+      }
+    }
+
+    // 3. Underwater Jetstream Currents (Потоки)
+    for (const cur of this.currents) {
+      const flow = ((time * 0.18) % 1 + 1) % 1;
+      for (let i = 0; i < cur.particleCount; i++) {
+        const u = THREE.MathUtils.clamp(
+          ((i / cur.particleCount + flow) % 1 + 1) % 1,
+          0,
+          0.9999
+        );
+        const pt = cur.curve.getPointAt(u);
+        const angle = i * 1.7 + time * 3.0;
+        cur.particlePositions[i * 3] = pt.x + Math.cos(angle) * 2.2;
+        cur.particlePositions[i * 3 + 1] = pt.y + Math.sin(angle) * 2.2;
+        cur.particlePositions[i * 3 + 2] = pt.z + Math.sin(angle * 0.7) * 2.2;
+      }
+      cur.particles.geometry.attributes.position.needsUpdate = true;
+
+      if (!currentPush) {
+        for (const s of cur.samples) {
+          if (playerPos.distanceToSquared(s.pos) < 64) {
+            // Inside 8m current tunnel!
+            currentPush = {
+              name: cur.name,
+              force: s.dir.clone().multiplyScalar(28),
+            };
+            break;
+          }
+        }
+      }
+    }
+
+    // 4. Hidden Secret Caches (Секретки)
+    for (const sec of this.secrets) {
+      sec.orb.rotation.y = time * 1.2 + sec.phase;
+      sec.orb.position.y =
+        sec.position.y + Math.sin(time * 2.2 + sec.phase) * 0.35;
+      if (!sec.info.found) {
+        sec.ring.rotation.x = time * 0.9 + sec.phase;
+        sec.ring.rotation.y = time * 1.1;
+        if (playerPos.distanceTo(sec.position) < 4.8) {
+          sec.info.found = true;
+          sec.ring.visible = false;
+          (sec.orb.material as THREE.MeshStandardMaterial).opacity = 0.22;
+          secretFound = { ...sec.info };
+        }
+      }
+    }
+
+    // 5. Animate 520+ Clearly Visible Distant Fish Schools!
+    for (const sch of this.distantSchools) {
+      sch.angle += dt * sch.orbitSpeed;
+      const cx = sch.center.x + Math.cos(sch.angle) * sch.orbitRadius;
+      const cz = sch.center.z + Math.sin(sch.angle) * sch.orbitRadius;
+      const dir = Math.sign(sch.orbitSpeed);
+      const heading = Math.atan2(
+        -Math.sin(sch.angle) * dir,
+        Math.cos(sch.angle) * dir
+      );
+
+      for (let k = 0; k < sch.count; k++) {
+        const idx = sch.startIndex + k;
+        const off = this.distantOffsets[idx];
+        this.dummy.position.set(
+          cx + off.x + Math.sin(time * 1.8 + idx) * 1.2,
+          sch.baseY + off.y + Math.cos(time * 1.4 + idx) * 0.9,
+          cz + off.z + Math.cos(time * 1.6 + idx) * 1.2
+        );
+        this.dummy.rotation.set(
+          0,
+          heading + Math.sin(time * 3.2 + idx) * 0.16,
+          0
+        );
+        this.dummy.scale.setScalar(0.95 + (idx % 4) * 0.25);
+        this.dummy.updateMatrix();
+        this.distantFishMesh.setMatrixAt(idx, this.dummy.matrix);
+      }
+    }
+    this.distantFishMesh.instanceMatrix.needsUpdate = true;
+
+    return { caughtByBoat, crabFound, secretFound, currentPush };
+  }
+}

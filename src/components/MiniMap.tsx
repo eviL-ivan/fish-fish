@@ -1,0 +1,203 @@
+"use client";
+
+import React, { useEffect, useRef } from "react";
+import { MinimapSnapshot, OCEAN_REGIONS, RegionInfo } from "@/game/types";
+import { WORLD_RADIUS } from "@/game/worldBuilder";
+
+interface MiniMapProps {
+  data: MinimapSnapshot;
+  currentRegion: RegionInfo;
+}
+
+export default function MiniMap({ data, currentRegion }: MiniMapProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const size = canvas.width;
+    const half = size / 2;
+    const scale = (half - 10) / WORLD_RADIUS;
+
+    ctx.clearRect(0, 0, size, size);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(half, half, half - 2, 0, Math.PI * 2);
+    ctx.clip();
+
+    const bg = ctx.createRadialGradient(half, half, 8, half, half, half);
+    bg.addColorStop(0, "rgba(7, 44, 68, 0.9)");
+    bg.addColorStop(1, "rgba(2, 16, 32, 0.95)");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, size, size);
+
+    // Subtle concentric sonar rings
+    ctx.strokeStyle = "rgba(125, 249, 255, 0.12)";
+    ctx.lineWidth = 1;
+    for (const frac of [0.33, 0.66, 0.96]) {
+      ctx.beginPath();
+      ctx.arc(half, half, (half - 4) * frac, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 7 Ocean Regions tinted softly
+    for (const reg of OCEAN_REGIONS) {
+      const rx = half + reg.x * scale;
+      const rz = half + reg.z * scale;
+      const rr = reg.radius * scale;
+      ctx.fillStyle = reg.color + "1c";
+      ctx.beginPath();
+      ctx.arc(rx, rz, rr, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = reg.color + "45";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Landmarks (clean typographic initials inside subtle circles)
+    ctx.font = "bold 9px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const lm of data.landmarks) {
+      const lx = half + lm.x * scale;
+      const lz = half + lm.z * scale;
+      ctx.fillStyle = lm.color + "33";
+      ctx.beginPath();
+      ctx.arc(lx, lz, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = lm.color;
+      ctx.fillText(lm.label, lx, lz + 0.5);
+    }
+
+    // Player-built structures
+    for (const b of data.buildings) {
+      const bx = half + b.x * scale;
+      const bz = half + b.z * scale;
+      ctx.fillStyle = b.type === "reef_beacon" ? "#00f5d4" : "#34d399";
+      ctx.fillRect(bx - 2, bz - 2, 4, 4);
+    }
+
+    // Fishing boats (small red warning triangles)
+    for (const boat of data.boats) {
+      const bx = half + boat.x * scale;
+      const bz = half + boat.z * scale;
+      ctx.fillStyle = "#f43f5e";
+      ctx.beginPath();
+      ctx.moveTo(bx, bz - 3.8);
+      ctx.lineTo(bx + 3.2, bz + 2.8);
+      ctx.lineTo(bx - 3.2, bz + 2.8);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Undiscovered rare crabs (subtle amber dots)
+    for (const c of data.crabs) {
+      if (c.found) continue;
+      const cx = half + c.x * scale;
+      const cz = half + c.z * scale;
+      ctx.fillStyle = c.rare ? "rgba(251, 191, 36, 0.55)" : "rgba(248, 113, 113, 0.35)";
+      ctx.beginPath();
+      ctx.arc(cx, cz, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Relics (bright pulsing gold when pinged)
+    for (const r of data.relics) {
+      if (r.found) continue;
+      const rx = half + r.x * scale;
+      const rz = half + r.z * scale;
+      if (r.pinged) {
+        ctx.fillStyle = "#ffe66d";
+        ctx.beginPath();
+        ctx.arc(rx, rz, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255, 230, 109, 0.7)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(rx, rz, 6.8, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Regional NPCs (distinct ringed dots)
+    for (const n of data.npcs) {
+      const nx = half + n.x * scale;
+      const nz = half + n.z * scale;
+      ctx.fillStyle = n.color;
+      ctx.beginPath();
+      ctx.arc(nx, nz, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
+
+    // Active Race Gate
+    if (data.activeGate) {
+      const gx = half + data.activeGate.x * scale;
+      const gz = half + data.activeGate.z * scale;
+      ctx.strokeStyle = "#ffd60a";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(gx, gz, 5.2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Player Fish Directional Arrow
+    const px = half + data.playerX * scale;
+    const pz = half + data.playerZ * scale;
+    ctx.save();
+    ctx.translate(px, pz);
+    const angle = Math.atan2(Math.cos(data.playerYaw), Math.sin(data.playerYaw));
+    ctx.rotate(angle);
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#06b6d4";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(6.5, 0);
+    ctx.lineTo(-4.5, -4);
+    ctx.lineTo(-2.2, 0);
+    ctx.lineTo(-4.5, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+
+    ctx.strokeStyle = "rgba(103, 232, 249, 0.45)";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(half, half, half - 1.5, 0, Math.PI * 2);
+    ctx.stroke();
+  }, [data]);
+
+  return (
+    <div className="pointer-events-none flex flex-col items-end gap-1.5">
+      <div className="relative rounded-full shadow-[0_8px_28px_rgba(0,0,0,0.5)] backdrop-blur-md">
+        <canvas
+          ref={canvasRef}
+          width={156}
+          height={156}
+          className="h-[136px] w-[136px] sm:h-[156px] sm:w-[156px]"
+        />
+        <span className="absolute top-1.5 left-1/2 -translate-x-1/2 text-[9px] font-black tracking-widest text-cyan-200/75">
+          N
+        </span>
+      </div>
+
+      <div className="flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/70 px-3 py-1 text-[11px] font-bold text-white shadow-md backdrop-blur-md">
+        <span
+          className="h-2 w-2 rounded-full"
+          style={{ backgroundColor: currentRegion.color }}
+        />
+        <span className="max-w-[168px] truncate">{currentRegion.name}</span>
+      </div>
+    </div>
+  );
+}

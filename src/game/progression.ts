@@ -1,0 +1,373 @@
+import {
+  BUILDING_DEFS,
+  BuildingTypeId,
+  FishSkinConfig,
+  PlacedBuilding,
+  QuestState,
+  UPGRADE_DEFS,
+  UpgradeId,
+  UpgradeLevels,
+} from "./types";
+
+const STORAGE_KEY = "coral_drift_save_v4";
+
+export interface SavedProgress {
+  currency: number;
+  xp: number;
+  upgrades: UpgradeLevels;
+  foundRelicIds: string[];
+  foundCrabIds: string[];
+  foundSecretIds: string[];
+  foundLandmarks: string[];
+  completedQuestIds: string[];
+  placedBuildings: PlacedBuilding[];
+  merchantTrades: number;
+  hookEscapes: number;
+  maxFlockEver: number;
+  racesFinished: number;
+  racesWon: number;
+  geysersRidden: number;
+  ringsTotal: number;
+  pearlsEver: number;
+}
+
+export const DEFAULT_UPGRADES: UpgradeLevels = {
+  speed: 1,
+  stamina: 1,
+  sonar: 1,
+  flock: 1,
+  aura: 1,
+};
+
+export function getUpgradeCost(id: UpgradeId, currentLevel: number): number {
+  const def = UPGRADE_DEFS.find((d) => d.id === id);
+  if (!def) return 999;
+  return def.baseCost + (currentLevel - 1) * def.costStep;
+}
+
+export class ProgressionManager {
+  public currency = 6;
+  public xp = 0;
+  public upgrades: UpgradeLevels = { ...DEFAULT_UPGRADES };
+  public foundRelicIds = new Set<string>();
+  public foundCrabIds = new Set<string>();
+  public foundSecretIds = new Set<string>();
+  public foundLandmarks = new Set<string>();
+  public completedQuestIds = new Set<string>();
+  public placedBuildings: PlacedBuilding[] = [];
+  public merchantTrades = 0;
+  public hookEscapes = 0;
+  public maxFlockEver = 0;
+  public racesFinished = 0;
+  public racesWon = 0;
+  public geysersRidden = 0;
+  public ringsTotal = 0;
+  public pearlsEver = 0;
+
+  constructor() {
+    this.load();
+  }
+
+  private load(): void {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<SavedProgress>;
+      if (typeof parsed.currency === "number") this.currency = parsed.currency;
+      if (typeof parsed.xp === "number") this.xp = parsed.xp;
+      if (parsed.upgrades) {
+        this.upgrades = { ...DEFAULT_UPGRADES, ...parsed.upgrades };
+      }
+      if (Array.isArray(parsed.foundRelicIds)) {
+        this.foundRelicIds = new Set(parsed.foundRelicIds);
+      }
+      if (Array.isArray(parsed.foundCrabIds)) {
+        this.foundCrabIds = new Set(parsed.foundCrabIds);
+      }
+      if (Array.isArray(parsed.foundSecretIds)) {
+        this.foundSecretIds = new Set(parsed.foundSecretIds);
+      }
+      if (Array.isArray(parsed.foundLandmarks)) {
+        this.foundLandmarks = new Set(parsed.foundLandmarks);
+      }
+      if (Array.isArray(parsed.completedQuestIds)) {
+        this.completedQuestIds = new Set(parsed.completedQuestIds);
+      }
+      if (Array.isArray(parsed.placedBuildings)) {
+        this.placedBuildings = parsed.placedBuildings;
+      }
+      if (typeof parsed.merchantTrades === "number") {
+        this.merchantTrades = parsed.merchantTrades;
+      }
+      if (typeof parsed.hookEscapes === "number") {
+        this.hookEscapes = parsed.hookEscapes;
+      }
+      if (typeof parsed.maxFlockEver === "number") {
+        this.maxFlockEver = parsed.maxFlockEver;
+      }
+      if (typeof parsed.racesFinished === "number") {
+        this.racesFinished = parsed.racesFinished;
+      }
+      if (typeof parsed.racesWon === "number") {
+        this.racesWon = parsed.racesWon;
+      }
+      if (typeof parsed.geysersRidden === "number") {
+        this.geysersRidden = parsed.geysersRidden;
+      }
+      if (typeof parsed.ringsTotal === "number") {
+        this.ringsTotal = parsed.ringsTotal;
+      }
+      if (typeof parsed.pearlsEver === "number") {
+        this.pearlsEver = parsed.pearlsEver;
+      }
+    } catch {
+      // Ignore malformed storage
+    }
+  }
+
+  public save(): void {
+    if (typeof window === "undefined") return;
+    const payload: SavedProgress = {
+      currency: this.currency,
+      xp: this.xp,
+      upgrades: this.upgrades,
+      foundRelicIds: Array.from(this.foundRelicIds),
+      foundCrabIds: Array.from(this.foundCrabIds),
+      foundSecretIds: Array.from(this.foundSecretIds),
+      foundLandmarks: Array.from(this.foundLandmarks),
+      completedQuestIds: Array.from(this.completedQuestIds),
+      placedBuildings: this.placedBuildings,
+      merchantTrades: this.merchantTrades,
+      hookEscapes: this.hookEscapes,
+      maxFlockEver: this.maxFlockEver,
+      racesFinished: this.racesFinished,
+      racesWon: this.racesWon,
+      geysersRidden: this.geysersRidden,
+      ringsTotal: this.ringsTotal,
+      pearlsEver: this.pearlsEver,
+    };
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore
+    }
+  }
+
+  public getLevelInfo(): { level: number; currentXp: number; nextXp: number } {
+    let level = 1;
+    let remaining = this.xp;
+    while (true) {
+      const req = 25 + (level - 1) * 20;
+      if (remaining >= req) {
+        remaining -= req;
+        level++;
+      } else {
+        return { level, currentXp: remaining, nextXp: req };
+      }
+    }
+  }
+
+  public addReward(pearls: number, xpGain: number): boolean {
+    const beforeLevel = this.getLevelInfo().level;
+    this.currency += pearls;
+    this.xp += xpGain;
+    this.save();
+    return this.getLevelInfo().level > beforeLevel;
+  }
+
+  public spendCurrency(amount: number): boolean {
+    if (this.currency < amount) return false;
+    this.currency -= amount;
+    this.save();
+    return true;
+  }
+
+  public buyUpgrade(id: UpgradeId): { ok: boolean; newLevel: number } {
+    const def = UPGRADE_DEFS.find((d) => d.id === id);
+    if (!def) return { ok: false, newLevel: 1 };
+    const current = this.upgrades[id];
+    if (current >= def.maxLevel) return { ok: false, newLevel: current };
+    const cost = getUpgradeCost(id, current);
+    if (this.currency < cost) return { ok: false, newLevel: current };
+
+    this.currency -= cost;
+    this.upgrades[id] = current + 1;
+    this.xp += 12;
+    this.save();
+    return { ok: true, newLevel: this.upgrades[id] };
+  }
+
+  public canAffordBuilding(type: BuildingTypeId): boolean {
+    const def = BUILDING_DEFS.find((b) => b.id === type);
+    return !!def && this.currency >= def.cost;
+  }
+
+  public recordBuilding(building: PlacedBuilding): boolean {
+    const def = BUILDING_DEFS.find((b) => b.id === building.type);
+    if (!def || this.currency < def.cost) return false;
+    this.currency -= def.cost;
+    this.placedBuildings.push(building);
+    this.xp += 10;
+    this.save();
+    return true;
+  }
+
+  // Combine RPG upgrades + starter fish innate racial stats!
+  public getSpeedMultiplier(skin: FishSkinConfig): number {
+    const racial = 1 + (skin.stats.speed - 3) * 0.07;
+    return racial * (1 + (this.upgrades.speed - 1) * 0.11);
+  }
+
+  public getStaminaDrainMultiplier(skin: FishSkinConfig): number {
+    const racial = 1 - (skin.stats.stamina - 3) * 0.08;
+    return Math.max(0.4, racial * (1 - (this.upgrades.stamina - 1) * 0.12));
+  }
+
+  public getStaminaRegenMultiplier(skin: FishSkinConfig): number {
+    const racial = 1 + (skin.stats.stamina - 3) * 0.08;
+    return racial * (1 + (this.upgrades.stamina - 1) * 0.2);
+  }
+
+  public getSonarRange(skin: FishSkinConfig): number {
+    const racialBonus = (skin.stats.sonar - 3) * 18;
+    return 75 + racialBonus + (this.upgrades.sonar - 1) * 35;
+  }
+
+  public getFlockCallRadius(): number {
+    return 44 + (this.upgrades.flock - 1) * 16;
+  }
+
+  public getFishScaleMultiplier(): number {
+    return 1 + (this.upgrades.aura - 1) * 0.1;
+  }
+
+  public getPearlMagnetRadius(): number {
+    return 3.8 + (this.upgrades.aura - 1) * 1.6;
+  }
+
+  public evaluateQuests(
+    sessionPearls: number,
+    totalRelics: number
+  ): {
+    quests: QuestState[];
+    newlyCompleted: QuestState[];
+  } {
+    const rawQuests: Omit<QuestState, "completed">[] = [
+      {
+        id: "q_build_2",
+        title: "Архитектор рифа",
+        description: "Построй 2 мини-постройки на дне океана (клавиша B)",
+        progress: Math.min(2, this.placedBuildings.length),
+        target: 2,
+        reward: 8,
+      },
+      {
+        id: "q_crabs_3",
+        title: "Знаток крабов",
+        description: "Найди 3 редких крабов на дне рифов, руин и расщелин",
+        progress: Math.min(3, this.foundCrabIds.size),
+        target: 3,
+        reward: 10,
+      },
+      {
+        id: "q_squid_trade",
+        title: "Сделка с кальмаром",
+        description: "Подплыви к Кальмару-торговцу и купи любой товар (T)",
+        progress: Math.min(1, this.merchantTrades),
+        target: 1,
+        reward: 7,
+      },
+      {
+        id: "q_abyss",
+        title: "Погружение в Бездну",
+        description: "Спустись в Бездонную Расщелину на севере (глубина > 80 м)",
+        progress: this.foundLandmarks.has("abyssal_trench") ? 1 : 0,
+        target: 1,
+        reward: 12,
+      },
+      {
+        id: "q_secrets_2",
+        title: "Искатель секреток",
+        description: "Найди 2 потайных секретных тайника в руинах и пещерах",
+        progress: Math.min(2, this.foundSecretIds.size),
+        target: 2,
+        reward: 12,
+      },
+      {
+        id: "q_shipwreck",
+        title: "Тайна старого галеона",
+        description: "Отыщи затонувший пиратский корабль на востоке океана",
+        progress: this.foundLandmarks.has("shipwreck") ? 1 : 0,
+        target: 1,
+        reward: 10,
+      },
+      {
+        id: "q_relics_3",
+        title: "Охотник за реликвиями",
+        description: "Найди 3 затонувших артефакта с помощью сонара (F)",
+        progress: Math.min(3, this.foundRelicIds.size),
+        target: 3,
+        reward: 12,
+      },
+      {
+        id: "q_hook_escape",
+        title: "Сорваться с крючка",
+        description: "Вырвись с крючка рыбацкой лодки, нажимая Пробел",
+        progress: Math.min(1, this.hookEscapes),
+        target: 1,
+        reward: 9,
+      },
+      {
+        id: "q_pearls_5",
+        title: "Собиратель жемчуга",
+        description: "Найди 5 светящихся жемчужин в раковинах",
+        progress: Math.min(5, Math.max(sessionPearls, this.pearlsEver)),
+        target: 5,
+        reward: 8,
+      },
+      {
+        id: "q_race_finish",
+        title: "Участник Большой Гонки",
+        description: "Поговори с Капитаном Вихрем в Лагуне и финишируй в гонке",
+        progress: Math.min(1, this.racesFinished),
+        target: 1,
+        reward: 14,
+      },
+      {
+        id: "q_all_relics",
+        title: "Легенда океана",
+        description: `Собери все ${totalRelics} затонувших реликвий мира`,
+        progress: Math.min(totalRelics, this.foundRelicIds.size),
+        target: totalRelics,
+        reward: 25,
+      },
+    ];
+
+    const newlyCompleted: QuestState[] = [];
+    const quests: QuestState[] = rawQuests.map((q) => {
+      const alreadyDone = this.completedQuestIds.has(q.id);
+      const reached = q.progress >= q.target;
+      if (reached && !alreadyDone) {
+        this.completedQuestIds.add(q.id);
+        this.currency += q.reward;
+        this.xp += q.reward * 2;
+        const completedState: QuestState = {
+          ...q,
+          progress: q.target,
+          completed: true,
+        };
+        newlyCompleted.push(completedState);
+        return completedState;
+      }
+      return {
+        ...q,
+        progress: alreadyDone ? q.target : q.progress,
+        completed: alreadyDone,
+      };
+    });
+
+    if (newlyCompleted.length > 0) this.save();
+    return { quests, newlyCompleted };
+  }
+}

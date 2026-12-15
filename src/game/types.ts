@@ -1,0 +1,574 @@
+export type FishSkinId =
+  | "clownfish"
+  | "catfish"
+  | "bluetang"
+  | "mandarin"
+  | "emperor"
+  | "idol"
+  | "neon";
+
+export type FishBodyShape = "fusiform" | "disc" | "veil" | "catfish";
+
+export type TimeMode = "day" | "night";
+export type CameraMode = "third" | "first";
+export type RaceStatus = "idle" | "countdown" | "racing" | "finished";
+
+export interface FishStarterStats {
+  speed: number; // 1..5 display & real gameplay bonus
+  stamina: number; // 1..5
+  sonar: number; // 1..5
+  glow: number; // 1..5
+}
+
+export interface FishSkinConfig {
+  id: FishSkinId;
+  name: string;
+  title: string;
+  subtitle: string;
+  shape: FishBodyShape;
+  primary: string;
+  secondary: string;
+  accent: string;
+  finColor: string;
+  emissive: string;
+  pattern:
+    | "clown"
+    | "catfish"
+    | "tang"
+    | "mandarin"
+    | "emperor"
+    | "idol"
+    | "neon"
+    | "reef";
+  swatch: [string, string, string];
+  startRegionId: RegionId;
+  startRegionName: string;
+  startPos: [number, number, number];
+  stats: FishStarterStats;
+  storyTitle: string;
+  storyText: string;
+  conditionNote: string;
+}
+
+export const PLAYER_SKINS: FishSkinConfig[] = [
+  {
+    id: "clownfish",
+    name: "Рыбка-клоун",
+    title: "Странник Лагуны",
+    subtitle: "Сбалансированный исследователь",
+    shape: "fusiform",
+    primary: "#ff6b2b",
+    secondary: "#fff7ed",
+    accent: "#1e1b18",
+    finColor: "#ff8c42",
+    emissive: "#4a1905",
+    pattern: "clown",
+    swatch: ["#ff6b2b", "#fff7ed", "#1e1b18"],
+    startRegionId: "lagoon",
+    startRegionName: "Коралловая Лагуна",
+    startPos: [0, 12, 18],
+    stats: { speed: 3, stamina: 3, sonar: 3, glow: 2 },
+    storyTitle: "После великого шторма",
+    storyText:
+      "Ночной тайфун разрушил твой старый коралловый дом и унёс стаю далеко в океан. Утром вода стала кристально чистой — пора выплыть за пределы лагуны, раскрыть тайны глубин и решить: собрать новую стаю или остаться вольной рыбкой.",
+    conditionNote: "Старт на солнечном мелководье • Универсальный баланс",
+  },
+  {
+    id: "catfish",
+    name: "Глубинный Сом",
+    title: "Усатый Хранитель Дна",
+    subtitle: "Мощный пловец с чуткими усами",
+    shape: "catfish",
+    primary: "#4a5d4e",
+    secondary: "#8fa68e",
+    accent: "#d4a373",
+    finColor: "#6b7f6e",
+    emissive: "#1b2e22",
+    pattern: "catfish",
+    swatch: ["#4a5d4e", "#8fa68e", "#d4a373"],
+    startRegionId: "kelp_forest",
+    startRegionName: "Гигантский Лес Водорослей",
+    startPos: [-155, 6, 125],
+    stats: { speed: 2, stamina: 5, sonar: 5, glow: 2 },
+    storyTitle: "Шёпот древнего ила",
+    storyText:
+      "Ты вырос среди гигантских зарослей ламинарии. Твои длинные чуткие усы чувствуют затонувшие сундуки, редких крабов и подземные течения за сотню метров. Сегодня ты впервые покидаешь родную рощу.",
+    conditionNote: "Старт в Лесу Водорослей • +40% дальность сонара и запас сил",
+  },
+  {
+    id: "bluetang",
+    name: "Голубой хирург",
+    title: "Стрела Течений",
+    subtitle: "Спринтер открытых вод",
+    shape: "disc",
+    primary: "#1864ff",
+    secondary: "#0b132b",
+    accent: "#ffd60a",
+    finColor: "#ffe14d",
+    emissive: "#071d4a",
+    pattern: "tang",
+    swatch: ["#1864ff", "#0b132b", "#ffd60a"],
+    startRegionId: "shipwreck_bay",
+    startRegionName: "Бухта Затонувших Кораблей",
+    startPos: [148, 16, -42],
+    stats: { speed: 5, stamina: 4, sonar: 2, glow: 2 },
+    storyTitle: "Ускользнувший от сетей",
+    storyText:
+      "Рыбацкие лодки в восточной бухте трижды пытались поймать тебя — и трижды ты срывался с течением. Тебя манят затонувшие галеоны и громкая слава на трассе Большой Гонки рифа.",
+    conditionNote: "Старт у Затонувших Кораблей • Максимальная скорость",
+  },
+  {
+    id: "mandarin",
+    name: "Мандаринка",
+    title: "Дитя Древних Руин",
+    subtitle: "Узорчатый искатель тайн",
+    shape: "veil",
+    primary: "#ff6700",
+    secondary: "#00e5ff",
+    accent: "#1d3557",
+    finColor: "#38f9d7",
+    emissive: "#007a8a",
+    pattern: "mandarin",
+    swatch: ["#ff6700", "#00e5ff", "#1d3557"],
+    startRegionId: "ancient_temple",
+    startRegionName: "Цитадель Посейдона",
+    startPos: [-152, 12, -55],
+    stats: { speed: 3, stamina: 3, sonar: 4, glow: 4 },
+    storyTitle: "Память затонувшего храма",
+    storyText:
+      "Орнамент на твоих плавниках повторяет древние символы Цитадели Посейдона. Кальмар-антиквар шепчет, что восемь великих реликвий ждут того, кто сумеет собрать их снова.",
+    conditionNote: "Старт у Цитадели Посейдона • Яркий свет и чуткий сонар",
+  },
+  {
+    id: "emperor",
+    name: "Император-ангел",
+    title: "Наследник Амфитеатра",
+    subtitle: "Величественный вожак океана",
+    shape: "disc",
+    primary: "#1e3a8a",
+    secondary: "#ffd166",
+    accent: "#38bdf8",
+    finColor: "#fbbf24",
+    emissive: "#16295c",
+    pattern: "emperor",
+    swatch: ["#1e3a8a", "#ffd166", "#38bdf8"],
+    startRegionId: "colosseum_ruins",
+    startRegionName: "Руины Затонувшего Города",
+    startPos: [145, 14, 138],
+    stats: { speed: 4, stamina: 4, sonar: 3, glow: 3 },
+    storyTitle: "Зов мраморных колонн",
+    storyText:
+      "Среди затонувшего амфитеатра тебя знает каждая черепаха. Пройди через подводные потоки, отстрой собственный коралловый городок и верни величие древнему рифу.",
+    conditionNote: "Старт в Руинах Города • Бонус к стае и скорости",
+  },
+  {
+    id: "idol",
+    name: "Мавританский идол",
+    title: "Странник Гейзеров",
+    subtitle: "Лёгкий и манёвренный",
+    shape: "disc",
+    primary: "#fffbeb",
+    secondary: "#111827",
+    accent: "#facc15",
+    finColor: "#fef08a",
+    emissive: "#3b3207",
+    pattern: "idol",
+    swatch: ["#fffbeb", "#111827", "#facc15"],
+    startRegionId: "geyser_valley",
+    startRegionName: "Долина Термальных Гейзеров",
+    startPos: [-8, 14, 185],
+    stats: { speed: 4, stamina: 4, sonar: 3, glow: 3 },
+    storyTitle: "Танец над вулканами",
+    storyText:
+      "Тёплые гейзеры южной долины научили тебя взлетать к самому небу и выпрыгивать над волнами к облакам. Впереди — целый океан тайн и неизведанных впадин.",
+    conditionNote: "Старт в Долине Гейзеров • Лёгкий старт у потоков",
+  },
+  {
+    id: "neon",
+    name: "Неоновая бетта",
+    title: "Искра Бездны",
+    subtitle: "Рождённая на глубине 100 метров",
+    shape: "veil",
+    primary: "#240046",
+    secondary: "#00f5d4",
+    accent: "#ff2a85",
+    finColor: "#5efce8",
+    emissive: "#00b4d8",
+    pattern: "neon",
+    swatch: ["#240046", "#00f5d4", "#ff2a85"],
+    startRegionId: "abyssal_trench",
+    startRegionName: "Бездонная Расщелина",
+    startPos: [10, -34, -205],
+    stats: { speed: 3, stamina: 4, sonar: 4, glow: 5 },
+    storyTitle: "Восхождение из расщелины",
+    storyText:
+      "Ты родилась на самом дне Бездонной Расщелины среди фиолетовых кристаллов и гигантских медуз. Поднимись к солнечному свету и облакам — и узнай, что скрывает верхний мир!",
+    conditionNote: "Хардкор-старт в глубокой Расщелине • Мощный фонарь-свечение",
+  },
+];
+
+export type UpgradeId = "speed" | "stamina" | "sonar" | "flock" | "aura";
+
+export interface UpgradeDefinition {
+  id: UpgradeId;
+  name: string;
+  description: string;
+  maxLevel: number;
+  baseCost: number;
+  costStep: number;
+}
+
+export const UPGRADE_DEFS: UpgradeDefinition[] = [
+  {
+    id: "speed",
+    name: "Мощный хвост",
+    description: "+12% к скорости плавания и рывка (помогает в гонках и уходе от сетей)",
+    maxLevel: 5,
+    baseCost: 4,
+    costStep: 3,
+  },
+  {
+    id: "stamina",
+    name: "Выносливость",
+    description: "Медленнее тратится и быстрее восстанавливается энергия рывка",
+    maxLevel: 5,
+    baseCost: 4,
+    costStep: 3,
+  },
+  {
+    id: "sonar",
+    name: "Гидролокатор глубин",
+    description: "Увеличивает дальность сонара (F), находит реликвии, секретки и редких крабов",
+    maxLevel: 5,
+    baseCost: 5,
+    costStep: 4,
+  },
+  {
+    id: "flock",
+    name: "Зов вожака",
+    description: "Привлекает больше любопытных рыбок, желающих присоединиться к стае",
+    maxLevel: 5,
+    baseCost: 4,
+    costStep: 3,
+  },
+  {
+    id: "aura",
+    name: "Свет бездны и рост",
+    description: "Рыбка становится крупнее, освещает тёмные расщелины и притягивает жемчуг",
+    maxLevel: 5,
+    baseCost: 6,
+    costStep: 4,
+  },
+];
+
+export type UpgradeLevels = Record<UpgradeId, number>;
+
+export type BuildingTypeId =
+  | "shell_house"
+  | "bio_lamp"
+  | "pearl_farm"
+  | "reef_beacon"
+  | "speed_arch"
+  | "anemone_garden";
+
+export interface BuildingDefinition {
+  id: BuildingTypeId;
+  name: string;
+  cost: number;
+  description: string;
+  accent: string;
+}
+
+export const BUILDING_DEFS: BuildingDefinition[] = [
+  {
+    id: "shell_house",
+    name: "Домик-ракушка",
+    cost: 3,
+    description: "Уютный домик с тёплым огоньком на дне рифа",
+    accent: "#f472b6",
+  },
+  {
+    id: "bio_lamp",
+    name: "Био-фонарь",
+    cost: 2,
+    description: "Освещает тёмные расщелины и ночные кораллы",
+    accent: "#2dd4bf",
+  },
+  {
+    id: "pearl_farm",
+    name: "Жемчужная ферма",
+    cost: 6,
+    description: "Раз в 20 сек пассивно приносит +1 жемчуга",
+    accent: "#fbbf24",
+  },
+  {
+    id: "reef_beacon",
+    name: "Маяк глубин",
+    cost: 5,
+    description: "Высокий кристальный маяк, виден на всей карте",
+    accent: "#38bdf8",
+  },
+  {
+    id: "speed_arch",
+    name: "Арка-ускоритель",
+    cost: 5,
+    description: "Личное кольцо течений для мгновенного турбо-рывка",
+    accent: "#fb923c",
+  },
+  {
+    id: "anemone_garden",
+    name: "Сад анемонов",
+    cost: 3,
+    description: "Пышные светящиеся морские цветы",
+    accent: "#c084fc",
+  },
+];
+
+export interface PlacedBuilding {
+  uid: string;
+  type: BuildingTypeId;
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+}
+
+export type RegionId =
+  | "lagoon"
+  | "shipwreck_bay"
+  | "ancient_temple"
+  | "kelp_forest"
+  | "geyser_valley"
+  | "abyssal_trench"
+  | "colosseum_ruins";
+
+export interface RegionInfo {
+  id: RegionId;
+  name: string;
+  subtitle: string;
+  color: string;
+  fogHex: string;
+  x: number;
+  z: number;
+  radius: number;
+}
+
+export const OCEAN_REGIONS: RegionInfo[] = [
+  {
+    id: "lagoon",
+    name: "Коралловая Лагуна",
+    subtitle: "Солнечное мелководье, арки и причал гонщиков",
+    color: "#22d3ee",
+    fogHex: "#0b7a9e",
+    x: 0,
+    z: 0,
+    radius: 95,
+  },
+  {
+    id: "shipwreck_bay",
+    name: "Бухта Затонувших Кораблей",
+    subtitle: "Пиратский галеон, обломки и рыбацкие лодки",
+    color: "#f59e0b",
+    fogHex: "#0b6c82",
+    x: 175,
+    z: -60,
+    radius: 105,
+  },
+  {
+    id: "ancient_temple",
+    name: "Цитадель Посейдона",
+    subtitle: "Древний храм, колоннады и Кристалл глубин",
+    color: "#818cf8",
+    fogHex: "#125488",
+    x: -175,
+    z: -70,
+    radius: 105,
+  },
+  {
+    id: "abyssal_trench",
+    name: "Бездонная Расщелина",
+    subtitle: "Подземелья глубиной более 100 м и легендарные крабы",
+    color: "#a855f7",
+    fogHex: "#061b3a",
+    x: 10,
+    z: -215,
+    radius: 112,
+  },
+  {
+    id: "colosseum_ruins",
+    name: "Руины Затонувшего Города",
+    subtitle: "Древний амфитеатр, акведук и секретные тайники",
+    color: "#fb7185",
+    fogHex: "#0f6180",
+    x: 165,
+    z: 155,
+    radius: 105,
+  },
+  {
+    id: "kelp_forest",
+    name: "Гигантский Лес Водорослей",
+    subtitle: "Высокие рощи ламинарии, сомы и черепахи",
+    color: "#34d399",
+    fogHex: "#09686e",
+    x: -170,
+    z: 135,
+    radius: 110,
+  },
+  {
+    id: "geyser_valley",
+    name: "Долина Термальных Гейзеров",
+    subtitle: "Подводные вулканы, потоки и сады медуз",
+    color: "#f472b6",
+    fogHex: "#115580",
+    x: -10,
+    z: 210,
+    radius: 105,
+  },
+];
+
+export type MerchantItemId = "treasure_map" | "turbo_elixir" | "flock_horn";
+
+export type NpcRole = "merchant" | "racer" | "sage";
+
+export interface WorldNpcInfo {
+  id: string;
+  name: string;
+  title: string;
+  role: NpcRole;
+  speciesLabel: string;
+  greeting: string;
+  loreTip: string;
+  x: number;
+  z: number;
+  color: string;
+}
+
+export interface RareCrabInfo {
+  id: string;
+  name: string;
+  rarity: "обычный" | "редкий" | "эпический" | "легендарный";
+  color: string;
+  reward: number;
+  zone: string;
+  found: boolean;
+}
+
+export interface SecretSpotInfo {
+  id: string;
+  name: string;
+  lore: string;
+  zone: string;
+  reward: number;
+  found: boolean;
+}
+
+export interface HookCaptureState {
+  active: boolean;
+  progress: number;
+  timeLeft: number;
+  boatName: string;
+}
+
+export interface MinimapSnapshot {
+  playerX: number;
+  playerZ: number;
+  playerYaw: number;
+  npcs: { x: number; z: number; name: string; color: string; role: NpcRole }[];
+  relics: { x: number; z: number; found: boolean; pinged: boolean }[];
+  crabs: { x: number; z: number; found: boolean; rare: boolean }[];
+  boats: { x: number; z: number }[];
+  buildings: { x: number; z: number; type: BuildingTypeId }[];
+  landmarks: { x: number; z: number; label: string; color: string }[];
+  activeGate: { x: number; z: number } | null;
+}
+
+export interface RelicInfo {
+  id: string;
+  name: string;
+  lore: string;
+  reward: number;
+  found: boolean;
+  zone: string;
+}
+
+export interface QuestState {
+  id: string;
+  title: string;
+  description: string;
+  progress: number;
+  target: number;
+  reward: number;
+  completed: boolean;
+}
+
+export interface RacerStanding {
+  id: string;
+  name: string;
+  isPlayer: boolean;
+  place: number;
+  finished: boolean;
+  finishTime: number | null;
+  progress: number;
+  color: string;
+}
+
+export interface HudState {
+  started: boolean;
+  showIntroStory: boolean;
+  paused: boolean;
+  currency: number;
+  fishLevel: number;
+  fishXp: number;
+  fishXpNext: number;
+  upgrades: UpgradeLevels;
+  // Exploration, Regions, NPCs, Building, Crabs, Secrets, Boats, Currents
+  currentRegion: RegionInfo;
+  regionBanner: RegionInfo | null;
+  nearbyNpc: WorldNpcInfo | null;
+  activeNpc: WorldNpcInfo | null;
+  buildings: PlacedBuilding[];
+  crabs: RareCrabInfo[];
+  crabsFound: number;
+  totalCrabs: number;
+  secrets: SecretSpotInfo[];
+  secretsFound: number;
+  totalSecrets: number;
+  hookCapture: HookCaptureState;
+  inCurrentName: string | null;
+  aboveWater: boolean;
+  pendingFlockCount: number;
+  turboElixirTimer: number;
+  treasureMapTimer: number;
+  minimap: MinimapSnapshot;
+  // World Stats
+  pearls: number;
+  totalPearls: number;
+  relics: RelicInfo[];
+  relicsFound: number;
+  totalRelics: number;
+  landmarksFound: string[];
+  quests: QuestState[];
+  activeQuest: QuestState | null;
+  nearestRelicHint: { name: string; distance: number } | null;
+  flockCount: number;
+  maxFlockEver: number;
+  depth: number;
+  stamina: number;
+  speed: number;
+  ringsPassed: number;
+  timeMode: TimeMode;
+  cameraMode: CameraMode;
+  muted: boolean;
+  skin: FishSkinId;
+  toast: string | null;
+  // Race state
+  raceStatus: RaceStatus;
+  raceCountdown: number;
+  raceGate: number;
+  raceTotalGates: number;
+  racePosition: number;
+  raceTotalRacers: number;
+  raceTime: number;
+  bestRaceTime: number | null;
+  raceStandings: RacerStanding[];
+}
