@@ -1,0 +1,27 @@
+{
+  "name": "Коралловый Дрифт — 3D Океан",
+  "short_name": "Коралловый Дрифт",
+  "description": "3D подводный мир: плавай тропической рыбкой или сомом, исследуй 7 регионов, строй риф, находи реликвии и побеждай в гонках!",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#041d31",
+  "theme_color": "#041d31",
+  "lang": "ru",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

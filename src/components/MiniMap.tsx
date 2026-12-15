@@ -184,7 +184,7 @@ export default function MiniMap({ data, currentRegion }: MiniMapProps) {
           ref={canvasRef}
           width={156}
           height={156}
-          className="h-[136px] w-[136px] sm:h-[156px] sm:w-[156px]"
+          className="h-[104px] w-[104px] sm:h-[148px] sm:w-[148px]"
         />
         <span className="absolute top-1.5 left-1/2 -translate-x-1/2 text-[9px] font-black tracking-widest text-cyan-200/75">
           N

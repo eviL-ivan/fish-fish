@@ -150,6 +150,12 @@ export class UnderwaterEngine {
   private toastText: string | null = null;
   private toastTimer = 0;
   private keys = new Set<string>();
+  private virtualInput = {
+    moveForward: 0,
+    turn: 0,
+    pitch: 0,
+    boost: false,
+  };
   private rafId = 0;
   private lastTime = 0;
   private elapsed = 0;
@@ -484,6 +490,26 @@ export class UnderwaterEngine {
     this.regionBannerTimer = 3.5;
     this.audio.playBubble(1.25);
     this.emitHud();
+  }
+
+  public setVirtualInput(next: {
+    moveForward: number;
+    turn: number;
+    pitch: number;
+    boost: boolean;
+  }): void {
+    this.virtualInput.moveForward = next.moveForward;
+    this.virtualInput.turn = next.turn;
+    this.virtualInput.pitch = next.pitch;
+    this.virtualInput.boost = next.boost;
+    if (
+      Math.abs(next.moveForward) > 0.05 ||
+      Math.abs(next.turn) > 0.05 ||
+      Math.abs(next.pitch) > 0.05 ||
+      next.boost
+    ) {
+      this.audio.resume();
+    }
   }
 
   public setPaused(paused: boolean): void {
@@ -954,8 +980,33 @@ export class UnderwaterEngine {
         pitchInput -= 1;
       }
 
+      // Blend analog mobile touch joystick & buttons seamlessly!
+      if (Math.abs(this.virtualInput.turn) > 0.02) {
+        turnInput = THREE.MathUtils.clamp(
+          turnInput + this.virtualInput.turn,
+          -1,
+          1
+        );
+      }
+      if (Math.abs(this.virtualInput.moveForward) > 0.02) {
+        forwardInput = THREE.MathUtils.clamp(
+          forwardInput + this.virtualInput.moveForward,
+          -1,
+          1
+        );
+      }
+      if (Math.abs(this.virtualInput.pitch) > 0.02) {
+        pitchInput = THREE.MathUtils.clamp(
+          pitchInput + this.virtualInput.pitch,
+          -1,
+          1
+        );
+      }
+
       wantBoost =
-        (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")) &&
+        (this.keys.has("ShiftLeft") ||
+          this.keys.has("ShiftRight") ||
+          this.virtualInput.boost) &&
         (this.stamina > 4 || this.turboElixirTimer > 0);
     }
 
@@ -1155,7 +1206,9 @@ export class UnderwaterEngine {
       this.ringBoostTimer > 0 ||
       this.turboElixirTimer > 0 ||
       this.inCurrentName !== null ||
-      ((this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")) &&
+      ((this.keys.has("ShiftLeft") ||
+        this.keys.has("ShiftRight") ||
+        this.virtualInput.boost) &&
         this.stamina > 5 &&
         this.started);
 

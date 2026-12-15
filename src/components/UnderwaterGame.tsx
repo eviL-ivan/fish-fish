@@ -3,7 +3,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import GameMenuModal, { MenuTab } from "./GameMenuModal";
 import MiniMap from "./MiniMap";
+import MobileControls, { VirtualInputState } from "./MobileControls";
 import NpcDialogModal from "./NpcDialogModal";
+import PwaInstallPrompt from "./PwaInstallPrompt";
 import ReefBuilderBar from "./ReefBuilderBar";
 import { getUpgradeCost } from "@/game/progression";
 import { UnderwaterEngine } from "@/game/UnderwaterEngine";
@@ -131,10 +133,21 @@ export default function UnderwaterGame() {
   const [hud, setHud] = useState<HudState>(INITIAL_HUD);
   const [menuTab, setMenuTab] = useState<MenuTab>("quests");
   const [builderOpen, setBuilderOpen] = useState(false);
+  const [touchUiEnabled, setTouchUiEnabled] = useState(false);
 
   useEffect(() => {
+    const detectTouch = () => {
+      const coarse = window.matchMedia("(pointer: coarse)").matches;
+      const small = window.innerWidth < 1024;
+      setTouchUiEnabled(coarse || small);
+    };
+    detectTouch();
+    window.addEventListener("resize", detectTouch);
+
     const container = mountRef.current;
-    if (!container) return;
+    if (!container) {
+      return () => window.removeEventListener("resize", detectTouch);
+    }
 
     const engine = new UnderwaterEngine(container, (nextState) => {
       setHud(nextState);
@@ -149,10 +162,15 @@ export default function UnderwaterGame() {
     window.addEventListener("keydown", onKey);
 
     return () => {
+      window.removeEventListener("resize", detectTouch);
       window.removeEventListener("keydown", onKey);
       engine.dispose();
       engineRef.current = null;
     };
+  }, []);
+
+  const handleVirtualInput = React.useCallback((next: VirtualInputState) => {
+    engineRef.current?.setVirtualInput(next);
   }, []);
 
   const handleSelectSkin = (id: FishSkinId) => {
@@ -245,32 +263,37 @@ export default function UnderwaterGame() {
           </div>
 
           {/* Top Bar: Compact on mobile, editorial on desktop */}
-          <div className="relative z-10 flex items-center justify-between gap-2 px-1.5 pt-1 sm:items-start sm:px-2">
-            <div className="min-w-0">
-              <div className="hidden text-[10px] font-extrabold tracking-[0.28em] text-cyan-200/80 uppercase sm:block">
-                Хроники океана • 7 регионов • Открытый 3D-мир
+          <div className="relative z-10 flex flex-col gap-2 px-1.5 pt-1 sm:px-2">
+            <div className="flex items-center justify-between gap-2 sm:items-start">
+              <div className="min-w-0">
+                <div className="hidden text-[10px] font-extrabold tracking-[0.28em] text-cyan-200/80 uppercase sm:block">
+                  Хроники океана • 7 регионов • Открытый 3D-мир
+                </div>
+                <h1 className="truncate bg-gradient-to-r from-white via-cyan-100 to-teal-300 bg-clip-text text-xl font-black tracking-tight text-transparent sm:mt-0.5 sm:text-4xl lg:text-5xl">
+                  КОРАЛЛОВЫЙ ДРИФТ
+                </h1>
               </div>
-              <h1 className="truncate bg-gradient-to-r from-white via-cyan-100 to-teal-300 bg-clip-text text-xl font-black tracking-tight text-transparent sm:mt-0.5 sm:text-4xl lg:text-5xl">
-                КОРАЛЛОВЫЙ ДРИФТ
-              </h1>
+
+              <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.dropAquariumFood()}
+                  className="cursor-pointer rounded-full border border-amber-200/35 bg-slate-950/50 px-3 py-1.5 text-[11px] font-bold text-amber-100 backdrop-blur-md transition hover:bg-amber-400/25 sm:px-4 sm:py-2 sm:text-xs"
+                >
+                  Корм
+                </button>
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.toggleTimeMode()}
+                  className="cursor-pointer rounded-full border border-white/20 bg-slate-950/50 px-3 py-1.5 text-[11px] font-bold text-white/90 backdrop-blur-md transition hover:bg-white/15 sm:px-4 sm:py-2 sm:text-xs"
+                >
+                  {hud.timeMode === "day" ? "День" : "Ночь"}
+                </button>
+              </div>
             </div>
 
-            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-              <button
-                type="button"
-                onClick={() => engineRef.current?.dropAquariumFood()}
-                className="cursor-pointer rounded-full border border-amber-200/35 bg-slate-950/50 px-3 py-1.5 text-[11px] font-bold text-amber-100 backdrop-blur-md transition hover:bg-amber-400/25 sm:px-4 sm:py-2 sm:text-xs"
-              >
-                Корм
-              </button>
-              <button
-                type="button"
-                onClick={() => engineRef.current?.toggleTimeMode()}
-                className="cursor-pointer rounded-full border border-white/20 bg-slate-950/50 px-3 py-1.5 text-[11px] font-bold text-white/90 backdrop-blur-md transition hover:bg-white/15 sm:px-4 sm:py-2 sm:text-xs"
-              >
-                {hud.timeMode === "day" ? "День" : "Ночь"}
-              </button>
-            </div>
+            {/* Smart PWA Install Banner (Android Chrome native prompt + iOS Safari guide) */}
+            <PwaInstallPrompt />
           </div>
 
           {/* DESKTOP MIDDLE: Left compact dossier so the Hero 3D Fish sits dead-center! */}
@@ -955,9 +978,22 @@ export default function UnderwaterGame() {
             />
           )}
 
+          {/* MULTI-TOUCH MOBILE CONTROLS (Virtual Joystick + Up/Down/Boost buttons) */}
+          {touchUiEnabled &&
+            !hud.paused &&
+            !hud.activeNpc &&
+            !hud.hookCapture.active &&
+            !builderOpen && (
+              <MobileControls
+                onInputChange={handleVirtualInput}
+                stamina={hud.stamina}
+                aboveWater={hud.aboveWater}
+              />
+            )}
+
           {/* BOTTOM CENTER: BUILDER BAR + CLEAN SPEED / BOOST METER */}
           {!hud.paused && !hud.activeNpc && !hud.hookCapture.active && (
-            <div className="pointer-events-none absolute right-44 bottom-3 left-4 z-10 flex flex-col items-center gap-2">
+            <div className="pointer-events-none absolute right-32 bottom-3 left-32 z-10 flex flex-col items-center gap-2 sm:right-44 sm:left-4">
               {builderOpen && !isRacing && (
                 <ReefBuilderBar
                   currency={hud.currency}
@@ -967,7 +1003,7 @@ export default function UnderwaterGame() {
                 />
               )}
 
-              <div className="flex w-full max-w-xs items-center gap-3 rounded-2xl border border-white/15 bg-slate-950/60 px-4 py-2 backdrop-blur-md">
+              <div className="hidden w-full max-w-xs items-center gap-3 rounded-2xl border border-white/15 bg-slate-950/60 px-4 py-2 backdrop-blur-md lg:flex">
                 <span className="text-[10px] font-extrabold tracking-widest text-cyan-300 uppercase">
                   Рывок
                 </span>
