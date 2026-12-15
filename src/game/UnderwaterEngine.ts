@@ -8,7 +8,14 @@ import {
   LEVIATHAN_CANYON_Y,
   SUNSET_ATOLL_Y,
 } from "./expeditionMaps";
-import { animateFishRig, createFishRig, FishRig } from "./fishMesh";
+import {
+  animateFishRig,
+  applyFishEvolutionVisuals,
+  createFishRig,
+  FishRig,
+} from "./fishMesh";
+import { evaluateStoryProgress, getSpeciesAbility } from "./storySystem";
+import { VisualEffectsManager } from "./visualEffects";
 import { FishVillageManager } from "./fishVillage";
 import { HOME_INTERIOR_Y, HOME_SITE_POS, HomeManager } from "./homeSystem";
 import {
@@ -31,6 +38,7 @@ import {
   FishCustomStyle,
   FishSkinConfig,
   FishSkinId,
+  FloatingPopup,
   HOME_BUILD_COST,
   HOME_FURNITURE_DEFS,
   HomeFurnitureId,
@@ -42,6 +50,7 @@ import {
   QuestState,
   RegionId,
   RegionInfo,
+  StoryChapterHudState,
   TimeMode,
   UpgradeId,
   WorldNpcInfo,
@@ -101,6 +110,7 @@ export class UnderwaterEngine {
   private creatures: OceanCreaturesManager;
   private worldDetails: WorldDetailsManager;
   private expeditions: ExpeditionMapsManager;
+  private vfx: VisualEffectsManager;
   private schools: FishSchoolManager;
   private collectibles: CollectiblesManager;
   private race: RaceManager;
@@ -138,6 +148,17 @@ export class UnderwaterEngine {
   private pointerMoved = false;
   private inCurrentName: string | null = null;
   private ringsPassed = 0;
+
+  // 2.0 Story, Signature Ability, Combo & Floating Popups
+  private abilityCooldown = 0;
+  private abilityActiveTimer = 0;
+  private comboCount = 0;
+  private comboTimer = 0;
+  private comboLastAction = "";
+  private popups: (FloatingPopup & { ttl: number })[] = [];
+  private nextPopupId = 1;
+  private cachedStoryHud!: StoryChapterHudState;
+  private currentBoosting = false;
 
   // Fishing Hook Capture State
   private hookCapture: HookCaptureState = {
@@ -260,11 +281,13 @@ export class UnderwaterEngine {
     this.creatures = new OceanCreaturesManager(this.scene);
     this.worldDetails = new WorldDetailsManager(this.scene);
     this.expeditions = new ExpeditionMapsManager(this.scene);
+    this.vfx = new VisualEffectsManager(this.scene);
     this.schools = new FishSchoolManager(this.scene, 132);
     this.collectibles = new CollectiblesManager(this.scene, this.world.arches);
     this.race = new RaceManager(this.scene);
 
-    // Load saved Fish Studio unlock & custom style before building player fish!
+    // Restore persistent counters & Fish Studio state before building player fish
+    this.creatures.shellsStolenCount = this.progression.shellsStolenCount;
     this.loadStudioState();
 
     // Player Fish
@@ -328,6 +351,7 @@ export class UnderwaterEngine {
     };
 
     this.refreshQuests();
+    this.refreshStoryProgress();
     this.bindEvents();
     this.emitHud();
 
@@ -379,11 +403,19 @@ export class UnderwaterEngine {
   private buildPlayerFish(skinId: FishSkinId): FishRig {
     const skin = PLAYER_SKINS.find((s) => s.id === skinId) ?? PLAYER_SKINS[0];
     const scale = 1.08 * this.progression.getFishScaleMultiplier();
-    return createFishRig(skin, {
+    const rig = createFishRig(skin, {
       scale,
       deformableBody: true,
       customStyle: this.studioUnlocked ? this.customStyle : undefined,
     });
+    const lvl = this.progression.getLevelInfo().level;
+    applyFishEvolutionVisuals(
+      rig,
+      lvl,
+      this.progression.upgrades.speed,
+      this.progression.storyChapterIndex >= 5
+    );
+    return rig;
   }
 
   public unlockFishStudio(): boolean {
@@ -432,6 +464,178 @@ export class UnderwaterEngine {
   private refreshPlayerScaleAndAura(): void {
     const scale = 1.08 * this.progression.getFishScaleMultiplier();
     this.playerRig.root.scale.setScalar(scale);
+    const lvl = this.progression.getLevelInfo().level;
+    applyFishEvolutionVisuals(
+      this.playerRig,
+      lvl,
+      this.progression.upgrades.speed,
+      this.progression.storyChapterIndex >= 5
+    );
+  }
+
+  private addPopup(
+    text: string,
+    color: string,
+    kind: FloatingPopup["kind"]
+  ): void {
+    this.popups.push({
+      id: this.nextPopupId++,
+      text,
+      color,
+      kind,
+      ttl: kind === "story" || kind === "level" ? 2.8 : 1.75,
+    });
+    if (this.popups.length > 5) {
+      this.popups.shift();
+    }
+  }
+
+  private registerCombo(actionLabel: string, bonusPearlBase = 0): void {
+    this.comboCount = Math.min(20, this.comboCount + 1);
+    this.comboTimer = 7.5;
+    this.comboLastAction = actionLabel;
+    const mult =
+      this.comboCount >= 10
+        ? 5
+        : this.comboCount >= 6
+          ? 4
+          : this.comboCount >= 4
+            ? 3
+            : this.comboCount >= 2
+              ? 2
+              : 1;
+    if (mult >= 2) {
+      const extraPearls = bonusPearlBase > 0 ? Math.min(4, mult - 1) : 0;
+      const extraXp = mult * 3;
+      const leveledUp = this.progression.addReward(extraPearls, extraXp);
+      this.addPopup(
+        `КОМБО ×${mult} • ${actionLabel}${extraPearls > 0 ? ` (+${extraPearls} ж.)` : ""}`,
+        "#fbbf24",
+        "combo"
+      );
+      if (leveledUp) {
+        this.refreshPlayerScaleAndAura();
+        this.vfx.triggerAbilityBurst(this.playerPos, "#fde047", 14);
+        this.addPopup(
+          `УРОВЕНЬ ${this.progression.getLevelInfo().level}!`,
+          "#fef08a",
+          "level"
+        );
+      }
+    }
+  }
+
+  private refreshStoryProgress(): void {
+    const evalRes = evaluateStoryProgress({
+      chapterIndex: this.progression.storyChapterIndex,
+      pearlsEver: this.progression.pearlsEver,
+      talkedVillageNpc: this.progression.talkedVillageNpc,
+      visitedSubmarineBay: this.progression.visitedSubmarineBay,
+      bottlesFound: Math.max(
+        this.progression.bottlesFoundCount,
+        this.worldDetails.getBottlesFoundCount()
+      ),
+      homeBuilt: this.home.built,
+      sleptInHome: this.progression.sleptInHome,
+      dungeonChestsOpenedEver: this.progression.dungeonChestsOpenedEver,
+      leviathanCrystalsFound: this.progression.leviathanCrystalsFound,
+    });
+    this.cachedStoryHud = evalRes.hud;
+
+    if (evalRes.justCompletedChapterIndex !== null) {
+      this.progression.storyChapterIndex = evalRes.justCompletedChapterIndex + 1;
+      const leveledUp = this.progression.addReward(
+        evalRes.rewardPearls,
+        evalRes.rewardXp
+      );
+      this.progression.save();
+      this.audio.playFinishFanfare(true);
+      this.vfx.triggerAbilityBurst(this.playerPos, "#fde047", 18);
+      this.addPopup(
+        `ГЛАВА ПРОЙДЕНА! +${evalRes.rewardPearls} ж.`,
+        "#fde047",
+        "story"
+      );
+      this.showToast(
+        `${evalRes.completionTitle} — завершена! Награда: +${evalRes.rewardPearls} ж., +${evalRes.rewardXp} XP`,
+        5.2
+      );
+      if (leveledUp || this.progression.storyChapterIndex >= 5) {
+        this.refreshPlayerScaleAndAura();
+      }
+      // Immediately evaluate the next chapter so HUD transitions smoothly
+      this.refreshStoryProgress();
+    }
+  }
+
+  public triggerSpeciesAbility(): void {
+    if (!this.started || this.showIntroStory || this.paused) return;
+    if (this.abilityCooldown > 0) return;
+
+    const ability = getSpeciesAbility(this.playerSkin);
+    this.abilityCooldown = ability.cooldown;
+    this.abilityActiveTimer = ability.duration;
+    this.audio.resume();
+    this.audio.playRing(1.38);
+    this.vfx.triggerAbilityBurst(this.playerPos, ability.color, 16);
+    this.addPopup(ability.name.toUpperCase() + "!", ability.color, "combo");
+
+    if (ability.id === "puffer_puff") {
+      // Instantly snaps fishing hook & blasts nearby dungeon foes!
+      if (this.hookCapture.active) {
+        this.hookCapture.active = false;
+        this.hookImmuneTimer = 9;
+        this.progression.hookEscapes++;
+        this.progression.addReward(4, 15);
+        this.showToast("Колючий Шар разорвал рыболовную леску! (+4 ж.)", 3.4);
+      } else {
+        this.showToast("Колючий Шар! Шипы выпущены на 4.5 сек!", 2.8);
+      }
+      if (this.dungeon.active) {
+        const cosP = Math.cos(this.pitch);
+        const fwd = new THREE.Vector3(
+          Math.sin(this.yaw) * cosP,
+          Math.sin(this.pitch),
+          Math.cos(this.yaw) * cosP
+        );
+        this.dungeon.triggerPlayerAttack(this.playerPos, fwd);
+      }
+    } else if (ability.id === "abyss_flash") {
+      this.triggerSonarCall();
+      if (this.dungeon.active) {
+        const cosP = Math.cos(this.pitch);
+        const fwd = new THREE.Vector3(
+          Math.sin(this.yaw) * cosP,
+          Math.sin(this.pitch),
+          Math.cos(this.yaw) * cosP
+        );
+        this.dungeon.triggerPlayerAttack(this.playerPos, fwd);
+      }
+      this.showToast("Вспышка Бездны озарила океан и подсветила тайны!", 3.0);
+    } else if (ability.id === "hyper_torpedo") {
+      this.ringBoostTimer = Math.max(this.ringBoostTimer, 3.5);
+      this.stamina = 100;
+      this.showToast("Гипер-Торпеда! Сверхзвуковой рывок без траты сил!", 2.8);
+    } else if (ability.id === "deep_vortex") {
+      this.showToast("Вихрь Глубин! Притяжение жемчуга усилено на 6 сек!", 3.0);
+    } else if (ability.id === "reef_call") {
+      this.stamina = 100;
+      this.dungeon.healFull();
+      this.schools.inviteNearbyFish(this.playerPos, 65);
+      this.schools.acceptPendingFlock();
+      this.showToast("Зов Рифа! Силы и здоровье восстановлены на 100%!", 3.0);
+    }
+    this.emitHud();
+  }
+
+  public navigateToStoryObjective(): void {
+    const wp = this.cachedStoryHud?.waypoint;
+    if (!wp) return;
+    if (wp.targetMap !== "main_ocean") {
+      this.travelToMap(wp.targetMap);
+    } else if (wp.targetRegionId) {
+      this.travelToRegion(wp.targetRegionId);
+    }
   }
 
   private refreshQuests(): void {
@@ -527,6 +731,8 @@ export class UnderwaterEngine {
 
     if (code === "KeyT") {
       this.handlePrimaryInteract();
+    } else if (code === "KeyE") {
+      this.triggerSpeciesAbility();
     } else if (code === "KeyG") {
       this.acceptFlockInvites();
     } else if (code === "KeyX") {
@@ -695,6 +901,12 @@ export class UnderwaterEngine {
     this.audio.resume();
     this.audio.playBubble(1.3);
 
+    if (!this.progression.talkedVillageNpc) {
+      this.progression.talkedVillageNpc = true;
+      this.progression.save();
+      this.refreshStoryProgress();
+    }
+
     // Wise Sage NPCs grant a friendly one-time pearl blessing when you first talk to them!
     if (
       this.nearbyNpc.role === "sage" &&
@@ -771,11 +983,14 @@ export class UnderwaterEngine {
     }
     this.progression.addReward(15, 60);
     this.audio.playFinishFanfare(true);
+    this.vfx.triggerAbilityBurst(this.playerPos, "#34d399", 16);
+    this.addPopup("ДОМ ПОСТРОЕН! +15 ж.", "#34d399", "story");
     this.showToast(
       "Твой Подводный Дом построен! Подплыви ко входу, чтобы зайти, поспать и обставить его!",
       4.8
     );
     this.refreshQuests();
+    this.refreshStoryProgress();
     this.emitHud();
     return true;
   }
@@ -792,6 +1007,12 @@ export class UnderwaterEngine {
     this.camLook.set(0, HOME_INTERIOR_Y - 3.5, -4);
     this.audio.resume();
     this.audio.playBubble(1.3);
+
+    if (!this.progression.talkedVillageNpc) {
+      this.progression.talkedVillageNpc = true;
+      this.progression.save();
+      this.refreshStoryProgress();
+    }
     this.showToast(
       "Добро пожаловать домой! Подплыви к кровати, чтобы поспать, или нажми «Обставить»!",
       3.8
@@ -816,6 +1037,10 @@ export class UnderwaterEngine {
     this.home.triggerSleep();
     this.stamina = 100;
     this.dungeon.healFull();
+    if (!this.progression.sleptInHome) {
+      this.progression.sleptInHome = true;
+      this.progression.save();
+    }
     this.audio.resume();
     this.audio.playPearl();
 
@@ -837,6 +1062,7 @@ export class UnderwaterEngine {
             : "Наступила волшебная биолюминесцентная ночь! Бодрость +20% на 60 сек!",
         4.4
       );
+      this.refreshStoryProgress();
       this.emitHud();
     }, 1500);
   }
@@ -862,6 +1088,8 @@ export class UnderwaterEngine {
     if (this.dungeon.active) this.dungeon.exitDungeon();
     if (this.home.inside) this.home.exitHouse();
     this.activeNpc = null;
+    this.regionBanner = null;
+    this.regionBannerTimer = 0;
     const spawn = this.expeditions.switchMap(mapId);
     this.playerPos.copy(spawn);
     this.yaw = Math.PI;
@@ -871,6 +1099,7 @@ export class UnderwaterEngine {
     this.camLook.copy(spawn);
     this.audio.resume();
     this.audio.playSonar();
+    this.vfx.triggerAbilityBurst(this.playerPos, "#38bdf8", 14);
     this.showToast(
       mapId === "sunset_atoll"
         ? "Добро пожаловать на Коралловый Атолл Заката!"
@@ -915,7 +1144,9 @@ export class UnderwaterEngine {
     );
     if (!stolen) return;
     this.home.addResource("shellStone", 1);
+    this.progression.shellsStolenCount = this.creatures.shellsStolenCount;
     this.progression.addReward(3, 18);
+    this.registerCombo("Угон ракушки!", 1);
     this.audio.playRing(1.45);
     this.showToast(
       `Ты угнал ракушку у «${stolen.crabName}»! +1 Ракушка для дома, +3 ж. (Краб в панике!)`,
@@ -1811,6 +2042,7 @@ export class UnderwaterEngine {
 
     const isBoosting =
       (wantBoost && forwardInput >= 0) || this.ringBoostTimer > 0;
+    this.currentBoosting = isBoosting;
     if (wantBoost && this.ringBoostTimer <= 0 && this.turboElixirTimer <= 0) {
       this.stamina = Math.max(
         0,
@@ -1863,9 +2095,11 @@ export class UnderwaterEngine {
       this.playerPos.y >= WATER_SURFACE_Y
     ) {
       if (!wasAbove) {
-        // Launch smoothly upward into the sunlit sky!
+        // Launch smoothly upward into the sunlit sky with 3D Splash & Breach Combo!
         this.airVelY = Math.max(10.5, fy * this.speed + this.geyserUpwardVel);
         this.audio.playBubble(1.55);
+        this.vfx.triggerWaterSplash(this.playerPos.x, this.playerPos.z, 1.15);
+        this.registerCombo("Прыжок над волнами!", 1);
         // 3 fresh-air leaps out of water also wash off the Hobo Fish stink!
         if (this.fishVillage.hoboFollowing) {
           this.hoboBreachWashCount += 1;
@@ -1893,6 +2127,7 @@ export class UnderwaterEngine {
         this.aboveWater = false;
         this.airVelY = 0;
         this.audio.playBubble(0.8);
+        this.vfx.triggerWaterSplash(this.playerPos.x, this.playerPos.z, 1.0);
       }
       this.playerVel.set(
         fx * this.speed,
@@ -1957,7 +2192,10 @@ export class UnderwaterEngine {
       0.15,
       1.6
     );
-    animateFishRig(this.playerRig, dt, speedRatio, turnInput);
+    const activeAbilityId =
+      this.abilityActiveTimer > 0 ? getSpeciesAbility(this.playerSkin).id : null;
+    const forcePuff = activeAbilityId === "puffer_puff" ? 1.45 : 0;
+    animateFishRig(this.playerRig, dt, speedRatio, turnInput, forcePuff);
   }
 
   private resolveSolidCollisions(
@@ -2198,8 +2436,40 @@ export class UnderwaterEngine {
       studioUnlocked: this.studioUnlocked,
       customStyle: { ...this.customStyle },
       activeMap: this.expeditions.activeMap,
-      bottlesFound: this.worldDetails.getBottlesFoundCount(),
+      bottlesFound: Math.max(
+        this.progression.bottlesFoundCount,
+        this.worldDetails.getBottlesFoundCount()
+      ),
       totalBottles: this.worldDetails.getTotalBottles(),
+      story: this.cachedStoryHud,
+      ability: {
+        def: getSpeciesAbility(this.playerSkin),
+        cooldownLeft: Math.ceil(this.abilityCooldown),
+        activeLeft: Math.ceil(this.abilityActiveTimer),
+        ready: this.abilityCooldown <= 0,
+      },
+      combo: {
+        count: this.comboCount,
+        multiplier:
+          this.comboCount >= 10
+            ? 5
+            : this.comboCount >= 6
+              ? 4
+              : this.comboCount >= 4
+                ? 3
+                : this.comboCount >= 2
+                  ? 2
+                  : 1,
+        timerRatio: Math.max(0, Math.min(1, this.comboTimer / 7.5)),
+        lastAction: this.comboLastAction,
+      },
+      popups: this.popups.map(({ id, text, color, kind }) => ({
+        id,
+        text,
+        color,
+        kind,
+      })),
+      boosting: this.currentBoosting,
       minimap: {
         playerX: this.playerPos.x,
         playerZ: this.playerPos.z,
@@ -2279,12 +2549,42 @@ export class UnderwaterEngine {
     const dt = rawDt;
     this.elapsed += dt;
 
-    if (this.started && !this.showIntroStory) {
+    // Tick ability cooldown, combo timer & floating reward popups
+    if (this.abilityCooldown > 0) {
+      this.abilityCooldown = Math.max(0, this.abilityCooldown - dt);
+    }
+    if (this.abilityActiveTimer > 0) {
+      this.abilityActiveTimer = Math.max(0, this.abilityActiveTimer - dt);
+    }
+    if (this.comboTimer > 0) {
+      this.comboTimer = Math.max(0, this.comboTimer - dt);
+      if (this.comboTimer <= 0) {
+        this.comboCount = 0;
+        this.comboLastAction = "";
+      }
+    }
+    for (let i = this.popups.length - 1; i >= 0; i--) {
+      this.popups[i].ttl -= dt;
+      if (this.popups[i].ttl <= 0) this.popups.splice(i, 1);
+    }
+
+    if (
+      this.started &&
+      !this.showIntroStory &&
+      this.expeditions.activeMap === "main_ocean" &&
+      !this.dungeon.active &&
+      !this.home.inside
+    ) {
       const reg = detectRegion(this.playerPos.x, this.playerPos.z);
       if (reg.id !== this.currentRegion.id) {
         this.currentRegion = reg;
         this.regionBanner = reg;
         this.regionBannerTimer = 3.2;
+        if (reg.id === "submarine_bay" && !this.progression.visitedSubmarineBay) {
+          this.progression.visitedSubmarineBay = true;
+          this.progression.save();
+          this.refreshStoryProgress();
+        }
         this.emitHud();
       }
     }
@@ -2296,6 +2596,14 @@ export class UnderwaterEngine {
 
     // Update ocean reef, sunken ruins, boats/crabs/currents/distant schools, NPCs & structures
     this.world.update(this.elapsed, dt, this.nightMix);
+    this.vfx.update(
+      dt,
+      this.elapsed,
+      this.playerPos,
+      this.nightMix,
+      this.expeditions.activeMap,
+      this.dungeon.active || this.home.inside
+    );
     const sunkenEvents = this.sunken.update(
       this.elapsed,
       dt,
@@ -2396,14 +2704,28 @@ export class UnderwaterEngine {
       inMainOcean
     );
     if (detailsRes.bottleNote) {
+      this.progression.bottlesFoundCount = Math.max(
+        this.progression.bottlesFoundCount + 1,
+        this.worldDetails.getBottlesFoundCount()
+      );
       this.progression.addReward(3, 14);
+      this.addPopup("Бутылка с запиской +3 ж.", "#38bdf8", "pearl");
+      this.registerCombo("Письмо в бутылке!", 1);
       this.audio.playPearl();
       this.showToast(`${detailsRes.bottleNote} (+3 ж.)`, 5.0);
+      this.refreshStoryProgress();
       this.emitHud();
     }
     const expRes = this.expeditions.update(dt, this.elapsed, this.playerPos);
     if (expRes.pearlsGained > 0) {
       this.progression.addReward(expRes.pearlsGained, 20);
+      if (this.expeditions.activeMap === "leviathan_canyon") {
+        this.progression.leviathanCrystalsFound++;
+        this.progression.save();
+        this.refreshStoryProgress();
+      }
+      this.addPopup(`+${expRes.pearlsGained} ж.`, "#c084fc", "pearl");
+      this.registerCombo("Кристалл экспедиции!", 1);
       this.audio.playPearl();
       if (expRes.collectedLabel) {
         this.showToast(`Найдено: ${expRes.collectedLabel}`, 3.0);
@@ -2414,6 +2736,7 @@ export class UnderwaterEngine {
       this.ringBoostTimer = 2.4;
       this.stamina = 100;
       this.audio.playRing(1.3);
+      this.registerCombo("Золотое кольцо Атолла!", 1);
       this.showToast("Золотое кольцо Атолла! Супер-рывок!", 2.2);
     }
     const homeRes = this.home.update(
@@ -2453,7 +2776,11 @@ export class UnderwaterEngine {
       this.refreshQuests();
     }
     if (dungeonRes.playedChestSound) {
+      this.progression.dungeonChestsOpenedEver++;
+      this.progression.save();
+      this.addPopup("СУНДУК ПОДЗЕМЕЛЬЯ!", "#fbbf24", "story");
       this.audio.playFinishFanfare(true);
+      this.refreshStoryProgress();
     } else if (dungeonRes.playedHitSound) {
       this.audio.playBubble(0.8);
     }
@@ -2546,19 +2873,35 @@ export class UnderwaterEngine {
     }
 
     const freeRingsActive = this.race.status === "idle";
+    const vortexBonus =
+      this.abilityActiveTimer > 0 &&
+      getSpeciesAbility(this.playerSkin).id === "deep_vortex"
+        ? 22
+        : 0;
     const colEvents = this.collectibles.update(
       this.elapsed,
       dt,
       this.playerPos,
       this.camera.position,
       freeRingsActive,
-      this.progression.getPearlMagnetRadius()
+      this.progression.getPearlMagnetRadius() + vortexBonus
     );
     if (colEvents.pearlCollected) {
       this.audio.playPearl();
       this.stamina = 100;
       this.progression.pearlsEver++;
       const leveledUp = this.progression.addReward(2, 8);
+      this.addPopup("+2 ж. • +8 XP", "#fcd34d", "pearl");
+      this.registerCombo("Жемчужина!", 1);
+      if (leveledUp) {
+        this.refreshPlayerScaleAndAura();
+        this.vfx.triggerAbilityBurst(this.playerPos, "#fde047", 14);
+        this.addPopup(
+          `УРОВЕНЬ ${this.progression.getLevelInfo().level}!`,
+          "#fef08a",
+          "level"
+        );
+      }
       this.showToast(
         leveledUp
           ? "Новый уровень рыбки! Жемчужина (+2)"
@@ -2566,6 +2909,7 @@ export class UnderwaterEngine {
         2.5
       );
       this.refreshQuests();
+      this.refreshStoryProgress();
       this.emitHud();
     }
     if (colEvents.ringPassed) {
@@ -2575,6 +2919,7 @@ export class UnderwaterEngine {
       this.ringsPassed++;
       this.progression.ringsTotal++;
       this.progression.addReward(1, 5);
+      this.registerCombo("Кольцо течений!", 1);
       this.showToast("Ускорение в кольце течений (+1)", 1.8);
       this.refreshQuests();
       this.emitHud();

@@ -11,6 +11,8 @@ import {
 interface WorldAtlasModalProps {
   activeMap: ExpeditionMapId;
   currentRegionId: RegionId;
+  storyTargetMap?: ExpeditionMapId;
+  storyTargetRegionId?: RegionId;
   bottlesFound: number;
   totalBottles: number;
   onTravelMap: (mapId: ExpeditionMapId) => void;
@@ -21,6 +23,8 @@ interface WorldAtlasModalProps {
 export default function WorldAtlasModal({
   activeMap,
   currentRegionId,
+  storyTargetMap,
+  storyTargetRegionId,
   bottlesFound,
   totalBottles,
   onTravelMap,
@@ -84,17 +88,21 @@ export default function WorldAtlasModal({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {EXPEDITION_MAPS.map((m) => {
                 const isCurrent = activeMap === m.id;
+                const isStoryTarget =
+                  storyTargetMap === m.id && m.id !== "main_ocean";
                 return (
                   <div
                     key={m.id}
                     className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
                       isCurrent
                         ? "border-cyan-300 bg-cyan-400/12"
-                        : "border-white/12 bg-white/[0.04]"
+                        : isStoryTarget
+                          ? "border-amber-300/60 bg-amber-500/10"
+                          : "border-white/12 bg-white/[0.04]"
                     }`}
                   >
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span
                           className="h-2.5 w-2.5 rounded-full"
                           style={{ backgroundColor: m.accent }}
@@ -102,6 +110,11 @@ export default function WorldAtlasModal({
                         <span className="text-[10px] font-extrabold tracking-widest text-white/65 uppercase">
                           {m.badge}
                         </span>
+                        {isStoryTarget && (
+                          <span className="rounded-md bg-amber-400/25 px-1.5 py-0.5 text-[9px] font-black text-amber-200 uppercase">
+                            Сюжет
+                          </span>
+                        )}
                       </div>
                       <h3 className="mt-1.5 text-base font-black text-white">
                         {m.name}
@@ -133,24 +146,33 @@ export default function WorldAtlasModal({
               {OCEAN_REGIONS.map((r) => {
                 const isHere =
                   activeMap === "main_ocean" && currentRegionId === r.id;
+                const isStoryReg =
+                  storyTargetMap === "main_ocean" && storyTargetRegionId === r.id;
                 return (
                   <div
                     key={r.id}
                     className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 ${
                       isHere
                         ? "border-cyan-300 bg-cyan-400/12"
-                        : "border-white/10 bg-white/[0.04]"
+                        : isStoryReg
+                          ? "border-amber-300/55 bg-amber-500/10"
+                          : "border-white/10 bg-white/[0.04]"
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span
                           className="h-2.5 w-2.5 shrink-0 rounded-full"
                           style={{ backgroundColor: r.color }}
                         />
-                        <div className="truncate text-sm font-black text-white">
+                        <div className="text-sm leading-tight font-black text-white">
                           {r.name}
                         </div>
+                        {isStoryReg && (
+                          <span className="rounded-md bg-amber-400/25 px-1.5 py-0.5 text-[9px] font-black text-amber-200 uppercase">
+                            Сюжет
+                          </span>
+                        )}
                       </div>
                       <p className="mt-1 line-clamp-2 text-[11px] text-cyan-100/70">
                         {r.subtitle}

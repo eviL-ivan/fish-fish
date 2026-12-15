@@ -41,6 +41,20 @@ interface OctopusEntity {
   phase: number;
 }
 
+interface HumpbackWhaleEntity {
+  group: THREE.Group;
+  tailPivot: THREE.Group;
+  leftFin: THREE.Group;
+  rightFin: THREE.Group;
+  center: THREE.Vector3;
+  radiusX: number;
+  radiusZ: number;
+  speed: number;
+  angle: number;
+  baseY: number;
+  phase: number;
+}
+
 interface HermitCrabEntity {
   id: string;
   name: string;
@@ -110,6 +124,7 @@ export class OceanCreaturesManager {
   private dolphins: DolphinEntity[] = [];
   private octopuses: OctopusEntity[] = [];
   private hermitCrabs: HermitCrabEntity[] = [];
+  private whales: HumpbackWhaleEntity[] = [];
 
   public nearHermitCrab: HermitCrabEntity | null = null;
   public shellsStolenCount = 0;
@@ -122,6 +137,156 @@ export class OceanCreaturesManager {
     this.buildDolphins(scene);
     this.buildOctopuses(scene);
     this.buildHermitCrabs(scene);
+    this.buildHumpbackWhales(scene);
+  }
+
+  /** Builds 2 majestic 24m Humpback Whales gliding slowly through the vast upper ocean! */
+  private buildHumpbackWhales(scene: THREE.Scene): void {
+    const backMat = new THREE.MeshStandardMaterial({
+      color: 0x1e3a5f,
+      emissive: 0x0b1930,
+      emissiveIntensity: 0.35,
+      roughness: 0.42,
+      metalness: 0.16,
+    });
+    const bellyMat = new THREE.MeshStandardMaterial({
+      color: 0xdbeafe,
+      roughness: 0.55,
+    });
+    const barnacleMat = new THREE.MeshStandardMaterial({
+      color: 0xf1f5f9,
+      roughness: 0.72,
+    });
+    const glowMarkMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.42,
+    });
+
+    const configs = [
+      { cx: -60, cz: -85, rx: 195, rz: 145, y: 31, speed: 0.042, scale: 1.15 },
+      { cx: 140, cz: 110, rx: 175, rz: 165, y: 28, speed: -0.036, scale: 0.95 },
+    ];
+
+    configs.forEach((cfg, idx) => {
+      const group = new THREE.Group();
+      group.scale.setScalar(cfg.scale);
+
+      // Sculpted streamlined whale body
+      const bodyGeo = new THREE.SphereGeometry(1, 24, 16);
+      const pos = bodyGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const taper = z < 0 ? 1 + z * 0.62 : 1 - z * 0.18;
+        pos.setXYZ(
+          i,
+          x * 3.1 * Math.max(0.24, taper),
+          y * 2.55 * Math.max(0.22, taper) + (z > 0.2 ? Math.sin(z * 2) * 0.25 : 0),
+          z * 11.2
+        );
+      }
+      bodyGeo.computeVertexNormals();
+      const body = new THREE.Mesh(bodyGeo, backMat);
+      group.add(body);
+
+      // Grooved pale ventral throat pleats
+      const belly = new THREE.Mesh(
+        new THREE.SphereGeometry(2.6, 18, 12),
+        bellyMat
+      );
+      belly.scale.set(0.95, 0.62, 3.1);
+      belly.position.set(0, -1.15, 2.2);
+      group.add(belly);
+
+      // Characteristic humpback snout tubercles (white barnacle nodules)
+      for (let n = 0; n < 7; n++) {
+        const side = n % 2 === 0 ? 1 : -1;
+        const nod = new THREE.Mesh(
+          new THREE.SphereGeometry(0.22, 6, 6),
+          barnacleMat
+        );
+        nod.position.set(side * (0.65 + (n % 3) * 0.35), 0.72, 7.6 + n * 0.35);
+        group.add(nod);
+      }
+
+      // Dorsal ridge hump + subtle mystic ocean glow markings
+      const hump = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.8, 8), backMat);
+      hump.position.set(0, 2.35, -3.4);
+      hump.rotation.x = -0.55;
+      group.add(hump);
+
+      for (const side of [-1, 1]) {
+        const stripe = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 0.24, 6.2),
+          glowMarkMat
+        );
+        stripe.position.set(side * 2.85, 0.45, 0.5);
+        group.add(stripe);
+
+        const eye = new THREE.Mesh(
+          new THREE.SphereGeometry(0.26, 8, 8),
+          new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.1 })
+        );
+        eye.position.set(side * 2.35, 0.25, 6.8);
+        group.add(eye);
+      }
+
+      // Sweeping 9-meter curved humpback pectoral fins
+      const createPectoral = (side: number) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 2.65, -0.55, 3.1);
+        const fin = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), backMat);
+        fin.scale.set(4.5, 0.22, 1.25);
+        fin.position.set(side * 3.8, -0.35, -0.9);
+        fin.rotation.y = -side * 0.32;
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 6), bellyMat);
+        tip.scale.set(2.4, 0.16, 0.85);
+        tip.position.set(side * 6.4, -0.52, -1.75);
+        pivot.add(fin, tip);
+        return pivot;
+      };
+      const leftFin = createPectoral(-1);
+      const rightFin = createPectoral(1);
+      group.add(leftFin, rightFin);
+
+      // Articulated massive tail peduncle + twin flukes
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(0, 0.05, -9.8);
+      const peduncle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.65, 1.15, 4.4, 10),
+        backMat
+      );
+      peduncle.rotation.x = Math.PI / 2;
+      peduncle.position.z = -1.9;
+      tailPivot.add(peduncle);
+
+      for (const side of [-1, 1]) {
+        const fluke = new THREE.Mesh(new THREE.ConeGeometry(1.75, 4.8, 8), backMat);
+        fluke.scale.set(1, 1, 0.16);
+        fluke.rotation.z = side * 1.22;
+        fluke.rotation.x = Math.PI / 2;
+        fluke.position.set(side * 2.15, 0, -4.35);
+        tailPivot.add(fluke);
+      }
+      group.add(tailPivot);
+
+      scene.add(group);
+      this.whales.push({
+        group,
+        tailPivot,
+        leftFin,
+        rightFin,
+        center: new THREE.Vector3(cfg.cx, cfg.y, cfg.cz),
+        radiusX: cfg.rx,
+        radiusZ: cfg.rz,
+        speed: cfg.speed,
+        angle: idx * Math.PI,
+        baseY: cfg.y,
+        phase: idx * 2.7,
+      });
+    });
   }
 
   private buildSeaTurtles(scene: THREE.Scene): void {
@@ -763,6 +928,26 @@ export class OceanCreaturesManager {
           bestCrab = c;
         }
       }
+    }
+
+    // 6. Animate 2 Majestic Humpback Whales gliding across the ocean sky-canopy!
+    for (const w of this.whales) {
+      w.angle += dt * w.speed;
+      const x = w.center.x + Math.cos(w.angle) * w.radiusX;
+      const z = w.center.z + Math.sin(w.angle) * w.radiusZ;
+      const y = w.baseY + Math.sin(time * 0.45 + w.phase) * 3.8;
+      w.group.position.set(x, y, z);
+
+      const dir = Math.sign(w.speed);
+      const vx = -Math.sin(w.angle) * w.radiusX * dir;
+      const vz = Math.cos(w.angle) * w.radiusZ * dir;
+      w.group.rotation.y = Math.atan2(vx, vz);
+      w.group.rotation.x = -Math.cos(time * 0.45 + w.phase) * 0.08;
+
+      const stroke = Math.sin(time * 1.15 + w.phase);
+      w.tailPivot.rotation.x = stroke * 0.28;
+      w.leftFin.rotation.z = 0.14 + stroke * 0.16;
+      w.rightFin.rotation.z = -0.14 - stroke * 0.16;
     }
 
     this.nearHermitCrab = bestCrab;

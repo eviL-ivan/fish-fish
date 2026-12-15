@@ -1,6 +1,12 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import {
+  ComboAndPopupsOverlay,
+  CompassBar,
+  SpeciesAbilityButton,
+  StoryChapterCard,
+} from "./CompassAndStoryHud";
 import FishStudioModal from "./FishStudioModal";
 import GameMenuModal, { MenuTab } from "./GameMenuModal";
 import MiniMap from "./MiniMap";
@@ -10,6 +16,7 @@ import PwaInstallPrompt from "./PwaInstallPrompt";
 import ReefBuilderBar from "./ReefBuilderBar";
 import WorldAtlasModal from "./WorldAtlasModal";
 import { getUpgradeCost } from "@/game/progression";
+import { SPECIES_ABILITIES } from "@/game/storySystem";
 import { UnderwaterEngine } from "@/game/UnderwaterEngine";
 import {
   BuildingTypeId,
@@ -109,6 +116,36 @@ const INITIAL_HUD: HudState = {
   activeMap: "main_ocean",
   bottlesFound: 0,
   totalBottles: 10,
+  story: {
+    chapterIndex: 0,
+    totalChapters: 5,
+    chapterRoman: "I",
+    title: "Зов Лагуны",
+    lore: "Старожилы Рыбьей Деревушки ищут смелую рыбку.",
+    objectiveText: "Собери жемчужины (0/5) и поговори с жителем Деревушки",
+    progress: 0,
+    target: 6,
+    rewardPearls: 15,
+    rewardXp: 45,
+    completedCampaign: false,
+    waypoint: {
+      label: "Рыбья Деревушка",
+      x: 42,
+      z: 148,
+      targetMap: "main_ocean",
+      targetRegionId: "fish_village",
+      color: "#fbbf24",
+    },
+  },
+  ability: {
+    def: SPECIES_ABILITIES.reef_call,
+    cooldownLeft: 0,
+    activeLeft: 0,
+    ready: true,
+  },
+  combo: { count: 0, multiplier: 1, timerRatio: 0, lastAction: "" },
+  popups: [],
+  boosting: false,
   minimap: {
     playerX: 0,
     playerZ: 18,
@@ -186,6 +223,7 @@ export default function UnderwaterGame() {
   const [homeDecorOpen, setHomeDecorOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [atlasOpen, setAtlasOpen] = useState(false);
+  const [photoMode, setPhotoMode] = useState(false);
   const [touchUiEnabled, setTouchUiEnabled] = useState(false);
   const [splashPhase, setSplashPhase] = useState<"intro" | "fading" | "done">(
     "intro"
@@ -225,6 +263,8 @@ export default function UnderwaterGame() {
         setBuilderOpen((prev) => !prev);
       } else if (e.code === "KeyM") {
         setAtlasOpen((prev) => !prev);
+      } else if (e.code === "KeyH") {
+        setPhotoMode((prev) => !prev);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -726,10 +766,50 @@ export default function UnderwaterGame() {
       )}
 
       {/* ================================================================ */}
-      {/* IN-GAME ZERO-OVERLAP HUD                                         */}
+      {/* CINEMATIC DEPTH / BOOST ATMOSPHERE VIGNETTE                      */}
       {/* ================================================================ */}
       {hud.started && !hud.showIntroStory && (
+        <div
+          className="pointer-events-none absolute inset-0 z-[5] transition-opacity duration-300"
+          style={{
+            boxShadow: hud.boosting
+              ? "inset 0 0 90px rgba(56, 189, 248, 0.34)"
+              : hud.depth > 62
+                ? "inset 0 0 110px rgba(7, 16, 48, 0.55)"
+                : "inset 0 0 60px rgba(2, 16, 36, 0.22)",
+          }}
+        />
+      )}
+
+      {/* PHOTO MODE EXIT PILL */}
+      {hud.started && !hud.showIntroStory && photoMode && (
+        <button
+          type="button"
+          onClick={() => setPhotoMode(false)}
+          className="pointer-events-auto absolute top-3 right-3 z-30 cursor-pointer rounded-full border border-white/25 bg-slate-950/60 px-4 py-1.5 text-xs font-bold text-white/85 backdrop-blur-md transition hover:bg-slate-950/85"
+        >
+          Показать интерфейс [H]
+        </button>
+      )}
+
+      {/* ================================================================ */}
+      {/* IN-GAME ZERO-OVERLAP HUD                                         */}
+      {/* ================================================================ */}
+      {hud.started && !hud.showIntroStory && !photoMode && (
         <>
+          {/* TOP-CENTER COMPASS WITH STORY WAYPOINT (xl+ desktop) */}
+          {!hud.paused && !hud.home.inside && !hud.dungeon.active && (
+            <div className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2">
+              <CompassBar
+                playerX={hud.minimap.playerX}
+                playerZ={hud.minimap.playerZ}
+                playerYaw={hud.minimap.playerYaw}
+                activeMap={hud.activeMap}
+                story={hud.story}
+              />
+            </div>
+          )}
+
           {/* STRICT NON-OVERLAPPING TOP LAYOUT */}
           <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex items-start justify-between gap-3">
             {/* TOP-LEFT COLUMN: Stats Strip -> Active Quest -> Flock Invite */}
@@ -757,12 +837,22 @@ export default function UnderwaterGame() {
                 </span>
               </div>
 
-              {/* Active Quest (cleanly nested below stats pill — NEVER overlaps buttons!) */}
+              {/* 5-Chapter Story Campaign Tracker */}
+              {!isRacing && !hud.paused && !hud.activeNpc && (
+                <StoryChapterCard
+                  story={hud.story}
+                  onNavigate={() =>
+                    engineRef.current?.navigateToStoryObjective()
+                  }
+                />
+              )}
+
+              {/* Active Side Quest (desktop cleanly nested below story card) */}
               {!isRacing && !hud.paused && !hud.activeNpc && hud.activeQuest && (
                 <button
                   type="button"
                   onClick={() => handleOpenMenu("quests")}
-                  className="pointer-events-auto w-full max-w-[270px] cursor-pointer rounded-2xl border border-white/12 bg-slate-950/50 px-3.5 py-2.5 text-left backdrop-blur-md transition hover:border-cyan-300/40 hover:bg-slate-950/70"
+                  className="pointer-events-auto hidden w-full max-w-[270px] cursor-pointer rounded-2xl border border-white/12 bg-slate-950/50 px-3.5 py-2.5 text-left backdrop-blur-md transition hover:border-cyan-300/40 hover:bg-slate-950/70 md:block"
                 >
                   <div className="flex items-center justify-between text-[10px] font-extrabold tracking-widest text-cyan-300/85 uppercase">
                     <span>Текущая цель</span>
@@ -1092,6 +1182,15 @@ export default function UnderwaterGame() {
 
               <button
                 type="button"
+                onClick={() => setPhotoMode(true)}
+                title="Фоторежим — скрыть интерфейс [H]"
+                className="hidden cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/85 backdrop-blur-md hover:bg-white/15 lg:inline-block"
+              >
+                Фото
+              </button>
+
+              <button
+                type="button"
                 onClick={() => engineRef.current?.toggleMute()}
                 className="cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/85 backdrop-blur-md hover:bg-white/15"
               >
@@ -1153,6 +1252,8 @@ export default function UnderwaterGame() {
                 {hud.toast}
               </div>
             )}
+
+            <ComboAndPopupsOverlay combo={hud.combo} popups={hud.popups} />
           </div>
 
           {/* FISHING HOOK CAPTURE ESCAPE MINI-GAME! */}
@@ -1630,22 +1731,43 @@ export default function UnderwaterGame() {
               </div>
             )}
 
-          {/* BOTTOM CENTER: DESKTOP SPEED / BOOST METER */}
+          {/* MOBILE SIGNATURE ABILITY BUTTON (bottom-left above joystick) */}
+          {touchUiEnabled &&
+            !hud.paused &&
+            !hud.activeNpc &&
+            !hud.dungeon.activeRiddle &&
+            !hud.hookCapture.active &&
+            !builderOpen && (
+              <div className="pointer-events-none absolute bottom-44 left-3 z-20 lg:hidden">
+                <SpeciesAbilityButton
+                  ability={hud.ability}
+                  onTrigger={() => engineRef.current?.triggerSpeciesAbility()}
+                />
+              </div>
+            )}
+
+          {/* BOTTOM CENTER: DESKTOP SPEED / BOOST METER + SIGNATURE ABILITY */}
           {!hud.paused && !hud.activeNpc && !hud.hookCapture.active && (
             <div className="pointer-events-none absolute right-44 bottom-3 left-4 z-10 hidden flex-col items-center gap-2 lg:flex">
-              <div className="flex w-full max-w-xs items-center gap-3 rounded-2xl border border-white/15 bg-slate-950/60 px-4 py-2 backdrop-blur-md">
-                <span className="text-[10px] font-extrabold tracking-widest text-cyan-300 uppercase">
-                  Рывок
-                </span>
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-teal-300 to-amber-300 transition-all duration-100"
-                    style={{ width: `${hud.stamina}%` }}
-                  />
+              <div className="flex items-center gap-2.5">
+                <SpeciesAbilityButton
+                  ability={hud.ability}
+                  onTrigger={() => engineRef.current?.triggerSpeciesAbility()}
+                />
+                <div className="flex w-72 items-center gap-3 rounded-2xl border border-white/15 bg-slate-950/60 px-4 py-2.5 backdrop-blur-md">
+                  <span className="text-[10px] font-extrabold tracking-widest text-cyan-300 uppercase">
+                    Рывок
+                  </span>
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-teal-300 to-amber-300 transition-all duration-100"
+                      style={{ width: `${hud.stamina}%` }}
+                    />
+                  </div>
+                  <span className="w-14 text-right font-mono text-xs font-bold text-white/85">
+                    {hud.speed} узл.
+                  </span>
                 </div>
-                <span className="w-14 text-right font-mono text-xs font-bold text-white/85">
-                  {hud.speed} узл.
-                </span>
               </div>
 
               <div className="hidden items-center gap-2.5 rounded-full border border-white/10 bg-slate-950/45 px-4 py-1 text-[11px] font-semibold whitespace-nowrap text-white/65 backdrop-blur-md xl:flex">
@@ -1655,11 +1777,13 @@ export default function UnderwaterGame() {
                 <span>•</span>
                 <span>Shift — рывок</span>
                 <span>•</span>
+                <span>E — способность</span>
+                <span>•</span>
                 <span>F — сонар</span>
                 <span>•</span>
-                <span>B — строить</span>
+                <span>M — карта</span>
                 <span>•</span>
-                <span>Esc — меню</span>
+                <span>H — фото</span>
               </div>
             </div>
           )}
@@ -1670,6 +1794,8 @@ export default function UnderwaterGame() {
         <WorldAtlasModal
           activeMap={hud.activeMap}
           currentRegionId={hud.currentRegion.id}
+          storyTargetMap={hud.story.waypoint?.targetMap}
+          storyTargetRegionId={hud.story.waypoint?.targetRegionId}
           bottlesFound={hud.bottlesFound}
           totalBottles={hud.totalBottles}
           onTravelMap={(mapId) => {

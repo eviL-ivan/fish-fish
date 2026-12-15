@@ -1019,6 +1019,67 @@ export interface RacerStanding {
   color: string;
 }
 
+export type SpeciesAbilityId =
+  | "puffer_puff"
+  | "abyss_flash"
+  | "hyper_torpedo"
+  | "deep_vortex"
+  | "reef_call";
+
+export interface SpeciesAbilityDef {
+  id: SpeciesAbilityId;
+  name: string;
+  desc: string;
+  cooldown: number;
+  duration: number;
+  color: string;
+}
+
+export interface SpeciesAbilityHudState {
+  def: SpeciesAbilityDef;
+  cooldownLeft: number;
+  activeLeft: number;
+  ready: boolean;
+}
+
+export interface StoryWaypoint {
+  label: string;
+  x: number;
+  z: number;
+  targetMap: ExpeditionMapId;
+  targetRegionId?: RegionId;
+  color: string;
+}
+
+export interface StoryChapterHudState {
+  chapterIndex: number; // 0..4 (5 chapters), 5 = completed campaign
+  totalChapters: number;
+  chapterRoman: string;
+  title: string;
+  lore: string;
+  objectiveText: string;
+  progress: number;
+  target: number;
+  rewardPearls: number;
+  rewardXp: number;
+  completedCampaign: boolean;
+  waypoint: StoryWaypoint | null;
+}
+
+export interface ComboHudState {
+  count: number;
+  multiplier: number;
+  timerRatio: number; // 0..1
+  lastAction: string;
+}
+
+export interface FloatingPopup {
+  id: number;
+  text: string;
+  color: string;
+  kind: "pearl" | "xp" | "combo" | "level" | "story";
+}
+
 export interface HudState {
   started: boolean;
   showIntroStory: boolean;
@@ -1058,6 +1119,12 @@ export interface HudState {
   activeMap: ExpeditionMapId;
   bottlesFound: number;
   totalBottles: number;
+  // 2.0 Story, Signature Ability, Combo & Navigation
+  story: StoryChapterHudState;
+  ability: SpeciesAbilityHudState;
+  combo: ComboHudState;
+  popups: FloatingPopup[];
+  boosting: boolean;
   minimap: MinimapSnapshot;
   // World Stats
   pearls: number;

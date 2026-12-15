@@ -1,7 +1,11 @@
 import {
   BUILDING_DEFS,
   BuildingTypeId,
+  DEFAULT_CUSTOM_STYLE,
+  FishCustomStyle,
   FishSkinConfig,
+  HomeFurnitureId,
+  HomeResources,
   PlacedBuilding,
   QuestState,
   UPGRADE_DEFS,
@@ -9,7 +13,8 @@ import {
   UpgradeLevels,
 } from "./types";
 
-const STORAGE_KEY = "coral_drift_save_v4";
+const STORAGE_KEY = "coral_drift_save_v5";
+const LEGACY_STORAGE_KEY = "coral_drift_save_v4";
 
 export interface SavedProgress {
   currency: number;
@@ -29,6 +34,20 @@ export interface SavedProgress {
   geysersRidden: number;
   ringsTotal: number;
   pearlsEver: number;
+  // 2.0 Persistent Story, Home, Studio & Exploration
+  storyChapterIndex: number;
+  talkedVillageNpc: boolean;
+  visitedSubmarineBay: boolean;
+  bottlesFoundCount: number;
+  sleptInHome: boolean;
+  dungeonChestsOpenedEver: number;
+  leviathanCrystalsFound: number;
+  studioUnlocked: boolean;
+  customStyle: FishCustomStyle;
+  homeBuilt: boolean;
+  homeResources: HomeResources;
+  ownedFurniture: HomeFurnitureId[];
+  shellsStolenCount: number;
 }
 
 export const DEFAULT_UPGRADES: UpgradeLevels = {
@@ -63,6 +82,24 @@ export class ProgressionManager {
   public geysersRidden = 0;
   public ringsTotal = 0;
   public pearlsEver = 0;
+  // 2.0 Persistent Story, Home, Studio & Exploration
+  public storyChapterIndex = 0;
+  public talkedVillageNpc = false;
+  public visitedSubmarineBay = false;
+  public bottlesFoundCount = 0;
+  public sleptInHome = false;
+  public dungeonChestsOpenedEver = 0;
+  public leviathanCrystalsFound = 0;
+  public studioUnlocked = false;
+  public customStyle: FishCustomStyle = { ...DEFAULT_CUSTOM_STYLE };
+  public homeBuilt = false;
+  public homeResources: HomeResources = {
+    coralWood: 0,
+    shellStone: 0,
+    glowCrystal: 0,
+  };
+  public ownedFurniture: HomeFurnitureId[] = [];
+  public shellsStolenCount = 0;
 
   constructor() {
     this.load();
@@ -71,7 +108,9 @@ export class ProgressionManager {
   private load(): void {
     if (typeof window === "undefined") return;
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw =
+        window.localStorage.getItem(STORAGE_KEY) ||
+        window.localStorage.getItem(LEGACY_STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw) as Partial<SavedProgress>;
       if (typeof parsed.currency === "number") this.currency = parsed.currency;
@@ -121,6 +160,45 @@ export class ProgressionManager {
       if (typeof parsed.pearlsEver === "number") {
         this.pearlsEver = parsed.pearlsEver;
       }
+      if (typeof parsed.storyChapterIndex === "number") {
+        this.storyChapterIndex = parsed.storyChapterIndex;
+      }
+      if (typeof parsed.talkedVillageNpc === "boolean") {
+        this.talkedVillageNpc = parsed.talkedVillageNpc;
+      }
+      if (typeof parsed.visitedSubmarineBay === "boolean") {
+        this.visitedSubmarineBay = parsed.visitedSubmarineBay;
+      }
+      if (typeof parsed.bottlesFoundCount === "number") {
+        this.bottlesFoundCount = parsed.bottlesFoundCount;
+      }
+      if (typeof parsed.sleptInHome === "boolean") {
+        this.sleptInHome = parsed.sleptInHome;
+      }
+      if (typeof parsed.dungeonChestsOpenedEver === "number") {
+        this.dungeonChestsOpenedEver = parsed.dungeonChestsOpenedEver;
+      }
+      if (typeof parsed.leviathanCrystalsFound === "number") {
+        this.leviathanCrystalsFound = parsed.leviathanCrystalsFound;
+      }
+      if (typeof parsed.studioUnlocked === "boolean") {
+        this.studioUnlocked = parsed.studioUnlocked;
+      }
+      if (parsed.customStyle) {
+        this.customStyle = { ...DEFAULT_CUSTOM_STYLE, ...parsed.customStyle };
+      }
+      if (typeof parsed.homeBuilt === "boolean") {
+        this.homeBuilt = parsed.homeBuilt;
+      }
+      if (parsed.homeResources) {
+        this.homeResources = { ...this.homeResources, ...parsed.homeResources };
+      }
+      if (Array.isArray(parsed.ownedFurniture)) {
+        this.ownedFurniture = parsed.ownedFurniture;
+      }
+      if (typeof parsed.shellsStolenCount === "number") {
+        this.shellsStolenCount = parsed.shellsStolenCount;
+      }
     } catch {
       // Ignore malformed storage
     }
@@ -146,6 +224,19 @@ export class ProgressionManager {
       geysersRidden: this.geysersRidden,
       ringsTotal: this.ringsTotal,
       pearlsEver: this.pearlsEver,
+      storyChapterIndex: this.storyChapterIndex,
+      talkedVillageNpc: this.talkedVillageNpc,
+      visitedSubmarineBay: this.visitedSubmarineBay,
+      bottlesFoundCount: this.bottlesFoundCount,
+      sleptInHome: this.sleptInHome,
+      dungeonChestsOpenedEver: this.dungeonChestsOpenedEver,
+      leviathanCrystalsFound: this.leviathanCrystalsFound,
+      studioUnlocked: this.studioUnlocked,
+      customStyle: this.customStyle,
+      homeBuilt: this.homeBuilt,
+      homeResources: this.homeResources,
+      ownedFurniture: this.ownedFurniture,
+      shellsStolenCount: this.shellsStolenCount,
     };
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));

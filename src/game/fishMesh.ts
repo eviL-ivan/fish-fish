@@ -19,6 +19,8 @@ export interface FishRig {
   puffAmount?: number;
   auraGroup?: THREE.Group;
   auraRainbowMats?: THREE.MeshBasicMaterial[];
+  evolutionGroup?: THREE.Group;
+  evolutionTier?: number;
   swimPhase: number;
   emissiveMaterials: THREE.MeshStandardMaterial[];
 }
@@ -3119,6 +3121,77 @@ export function createFishRig(
   };
 }
 
+export function applyFishEvolutionVisuals(
+  rig: FishRig,
+  level: number,
+  speedLevel: number,
+  isChampion: boolean
+): void {
+  const targetTier = isChampion || level >= 7 ? 2 : level >= 3 || speedLevel >= 3 ? 1 : 0;
+  if (rig.evolutionTier === targetTier) return;
+  rig.evolutionTier = targetTier;
+
+  if (rig.evolutionGroup) {
+    rig.root.remove(rig.evolutionGroup);
+    rig.evolutionGroup = undefined;
+  }
+  if (targetTier === 0) return;
+
+  const evo = new THREE.Group();
+
+  // Tier 1+: Bioluminescent fin-crest speed crystals along flanks
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color: targetTier === 2 ? 0xfef08a : 0x67e8f9,
+    emissive: targetTier === 2 ? 0xf59e0b : 0x06b6d4,
+    emissiveIntensity: 1.35,
+    roughness: 0.12,
+    metalness: 0.6,
+  });
+
+  const gemGeo = new THREE.OctahedronGeometry(0.11, 0);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const gem = new THREE.Mesh(gemGeo, crystalMat);
+    gem.scale.set(0.65, 1.35, 0.65);
+    gem.position.set(Math.cos(a) * 1.18, Math.sin(a * 2) * 0.25 + 0.12, Math.sin(a) * 1.18);
+    evo.add(gem);
+  }
+
+  // Tier 2: Legendary Ocean Guardian Crown Ring & Golden Star Motes!
+  if (targetTier === 2) {
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.62,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const guardianRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.62, 0.036, 8, 36),
+      ringMat
+    );
+    guardianRing.rotation.x = Math.PI * 0.45;
+    guardianRing.rotation.y = 0.25;
+    evo.add(guardianRing);
+
+    const innerArc = new THREE.Mesh(
+      new THREE.TorusGeometry(1.36, 0.028, 8, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    innerArc.rotation.x = -Math.PI * 0.42;
+    evo.add(innerArc);
+  }
+
+  rig.root.add(evo);
+  rig.evolutionGroup = evo;
+}
+
 export function animateFishRig(
   rig: FishRig,
   dt: number,
@@ -3132,13 +3205,16 @@ export function animateFishRig(
   const wagAmp = 0.28 + speedRatio * 0.36;
   const wave = Math.sin(rig.swimPhase);
   const waveLag = Math.sin(rig.swimPhase - 0.85);
+  const breathe = Math.sin(rig.swimPhase * 0.38);
 
-  rig.tailPivot.rotation.y = wave * wagAmp - turnAmount * 0.4;
-  rig.dorsalFin.rotation.z = waveLag * 0.13;
+  rig.tailPivot.rotation.y = wave * wagAmp - turnAmount * 0.42;
+  rig.dorsalFin.rotation.z = waveLag * 0.14 - turnAmount * 0.12;
 
   const pecWave = Math.sin(rig.swimPhase * 0.75);
-  rig.leftPectoral.rotation.y = -0.68 + pecWave * 0.3;
-  rig.rightPectoral.rotation.y = 0.68 - pecWave * 0.3;
+  rig.leftPectoral.rotation.y = -0.68 + pecWave * 0.3 + breathe * 0.06;
+  rig.rightPectoral.rotation.y = 0.68 - pecWave * 0.3 - breathe * 0.06;
+  rig.leftPectoral.rotation.z = -0.18 + Math.cos(rig.swimPhase * 0.75) * 0.12;
+  rig.rightPectoral.rotation.z = 0.18 - Math.cos(rig.swimPhase * 0.75) * 0.12;
 
   if (rig.whiskers) {
     for (let i = 0; i < rig.whiskers.length; i++) {
@@ -3198,6 +3274,11 @@ export function animateFishRig(
         m.color.setHSL((hue + idx * 0.14) % 1, 0.92, 0.62);
       });
     }
+  }
+
+  if (rig.evolutionGroup) {
+    rig.evolutionGroup.rotation.y -= dt * (1.1 + speedRatio * 1.4);
+    rig.evolutionGroup.position.y = Math.sin(rig.swimPhase * 0.4) * 0.08;
   }
 
   if (rig.bodyBasePositions) {
