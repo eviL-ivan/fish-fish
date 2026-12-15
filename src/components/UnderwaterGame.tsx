@@ -131,6 +131,7 @@ function StatRow({ label, value, color }: { label: string; value: number; color:
 export default function UnderwaterGame() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<UnderwaterEngine | null>(null);
+  const desktopSkinRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [hud, setHud] = useState<HudState>(INITIAL_HUD);
   const [menuTab, setMenuTab] = useState<MenuTab>("quests");
   const [builderOpen, setBuilderOpen] = useState(false);
@@ -182,6 +183,17 @@ export default function UnderwaterGame() {
       engineRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const activeBtn = desktopSkinRefs.current[hud.skin];
+    if (activeBtn) {
+      activeBtn.scrollIntoView({
+        behavior: "smooth",
+        inline: "center",
+        block: "nearest",
+      });
+    }
+  }, [hud.skin]);
 
   const handleVirtualInput = React.useCallback((next: VirtualInputState) => {
     engineRef.current?.setVirtualInput(next);
@@ -252,7 +264,7 @@ export default function UnderwaterGame() {
   );
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#041d31]">
+    <div className="fixed inset-0 h-[100dvh] w-screen overflow-hidden bg-[#041d31]">
       {/* Live 3D Ocean / Aquarium Canvas */}
       <div
         ref={mountRef}
@@ -331,7 +343,7 @@ export default function UnderwaterGame() {
         <div
           onTouchStart={handleTitleTouchStart}
           onTouchEnd={handleTitleTouchEnd}
-          className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 sm:p-5 lg:p-7"
+          className="pointer-events-none absolute inset-0 flex flex-col justify-between px-3 pt-[max(0.65rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-5 lg:p-6"
         >
           {/* Beveled Aquarium Glass Perimeter & Specular Reflection */}
           <div
@@ -396,16 +408,16 @@ export default function UnderwaterGame() {
           </div>
 
           {/* BIG, UNMISTAKABLE LEFT / RIGHT ARROWS FOR SWITCHING FISH (Mobile + Desktop!) */}
-          <div className="pointer-events-none absolute top-[34%] right-3 left-3 z-20 flex -translate-y-1/2 items-center justify-between lg:top-1/2 lg:right-8 lg:left-[350px]">
+          <div className="pointer-events-none absolute top-[32%] right-2.5 left-2.5 z-20 flex -translate-y-1/2 items-center justify-between sm:top-[35%] sm:right-4 sm:left-4 lg:top-1/2 lg:right-8 lg:left-[350px]">
             <button
               type="button"
               aria-label="Предыдущая рыбка"
               onClick={() => handleCycleSkin(-1)}
-              className="pointer-events-auto flex h-14 w-14 cursor-pointer items-center justify-center rounded-full border border-cyan-200/40 bg-slate-950/55 text-white shadow-[0_8px_28px_rgba(0,0,0,0.45)] backdrop-blur-md transition hover:scale-105 hover:border-cyan-300 hover:bg-cyan-400/25 active:scale-90 sm:h-16 sm:w-16"
+              className="pointer-events-auto flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-cyan-200/40 bg-slate-950/55 text-white shadow-[0_8px_28px_rgba(0,0,0,0.45)] backdrop-blur-md transition hover:scale-105 hover:border-cyan-300 hover:bg-cyan-400/25 active:scale-90 sm:h-16 sm:w-16"
             >
               <svg
                 viewBox="0 0 24 24"
-                className="h-7 w-7 sm:h-8 sm:w-8"
+                className="h-6 w-6 sm:h-8 sm:w-8"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2.8"
@@ -420,11 +432,11 @@ export default function UnderwaterGame() {
               type="button"
               aria-label="Следующая рыбка"
               onClick={() => handleCycleSkin(1)}
-              className="pointer-events-auto flex h-14 w-14 cursor-pointer items-center justify-center rounded-full border border-cyan-200/40 bg-slate-950/55 text-white shadow-[0_8px_28px_rgba(0,0,0,0.45)] backdrop-blur-md transition hover:scale-105 hover:border-cyan-300 hover:bg-cyan-400/25 active:scale-90 sm:h-16 sm:w-16"
+              className="pointer-events-auto flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-cyan-200/40 bg-slate-950/55 text-white shadow-[0_8px_28px_rgba(0,0,0,0.45)] backdrop-blur-md transition hover:scale-105 hover:border-cyan-300 hover:bg-cyan-400/25 active:scale-90 sm:h-16 sm:w-16"
             >
               <svg
                 viewBox="0 0 24 24"
-                className="h-7 w-7 sm:h-8 sm:w-8"
+                className="h-6 w-6 sm:h-8 sm:w-8"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2.8"
@@ -442,6 +454,9 @@ export default function UnderwaterGame() {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-extrabold tracking-[0.18em] text-cyan-300 uppercase">
                   {currentSkin.title}
+                </span>
+                <span className="rounded-full border border-white/15 bg-white/8 px-2 py-0.5 font-mono text-[10px] font-extrabold text-cyan-200">
+                  {currentSkinIndex + 1} / {PLAYER_SKINS.length}
                 </span>
               </div>
 
@@ -492,25 +507,16 @@ export default function UnderwaterGame() {
                 Начать путешествие
               </button>
             </div>
-
-            <div className="max-w-[185px] text-right">
-              <div className="text-[10px] font-bold tracking-[0.2em] text-cyan-100/65 uppercase">
-                Превью вида
-              </div>
-              <p className="mt-1 text-xs leading-relaxed text-white/70">
-                Кликни по стеклу аквариума, чтобы бросить корм рыбке.
-              </p>
-            </div>
           </div>
 
-          {/* MOBILE & TABLET BOTTOM SHEET (clear species dots + arrows + compact card!) */}
-          <div className="pointer-events-auto relative z-10 flex flex-col gap-2 px-1 pb-1 lg:hidden">
-            {/* Species Pagination Dots + Counter right below the centered 3D fish */}
-            <div className="flex items-center justify-center gap-2">
-              <span className="rounded-full border border-white/15 bg-slate-950/60 px-2.5 py-0.5 font-mono text-[10px] font-extrabold text-cyan-200 backdrop-blur-md">
-                {currentSkinIndex + 1} / {PLAYER_SKINS.length}
+          {/* MOBILE & TABLET BOTTOM SHEET (compact 100dvh-safe card so Start CTA ALWAYS fits!) */}
+          <div className="pointer-events-auto relative z-10 flex shrink-0 flex-col gap-1.5 px-0.5 lg:hidden">
+            {/* Compact Species Pagination Dots + Counter right below the centered 3D fish */}
+            <div className="flex items-center justify-center gap-1.5">
+              <span className="shrink-0 rounded-full border border-white/15 bg-slate-950/65 px-2 py-0.5 font-mono text-[10px] font-extrabold text-cyan-200 backdrop-blur-md">
+                {currentSkinIndex + 1}/{PLAYER_SKINS.length}
               </span>
-              <div className="flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/55 px-3 py-1.5 backdrop-blur-md">
+              <div className="flex max-w-[78vw] items-center gap-1 overflow-x-auto rounded-full border border-white/15 bg-slate-950/60 px-2.5 py-1 backdrop-blur-md no-scrollbar">
                 {PLAYER_SKINS.map((s) => {
                   const active = hud.skin === s.id;
                   return (
@@ -519,10 +525,10 @@ export default function UnderwaterGame() {
                       type="button"
                       aria-label={s.name}
                       onClick={() => handleSelectSkin(s.id)}
-                      className={`h-2.5 cursor-pointer rounded-full transition-all ${
+                      className={`h-2 shrink-0 cursor-pointer rounded-full transition-all ${
                         active
-                          ? "w-6 bg-cyan-300 shadow-[0_0_10px_rgba(103,232,249,0.8)]"
-                          : "w-2.5 bg-white/30"
+                          ? "w-5 bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.85)]"
+                          : "w-2 bg-white/30"
                       }`}
                     />
                   );
@@ -530,28 +536,28 @@ export default function UnderwaterGame() {
               </div>
             </div>
 
-            {/* Compact Mobile Fish Info + CTA */}
-            <div className="rounded-2xl border border-white/15 bg-slate-950/68 p-3.5 shadow-2xl backdrop-blur-xl">
-              <div className="flex items-start justify-between gap-2">
+            {/* Compact Mobile Fish Info + Guaranteed Visible Start CTA */}
+            <div className="rounded-2xl border border-white/15 bg-slate-950/72 px-3 py-2.5 shadow-2xl backdrop-blur-xl sm:p-3.5">
+              <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-extrabold tracking-widest text-cyan-300 uppercase">
+                  <div className="truncate text-[9px] font-extrabold tracking-widest text-cyan-300 uppercase">
                     {currentSkin.title}
                   </div>
-                  <h2 className="truncate text-lg font-black text-white">
+                  <h2 className="truncate text-base leading-tight font-black text-white sm:text-lg">
                     {currentSkin.name}
                   </h2>
                 </div>
-                <span className="shrink-0 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-bold text-cyan-100">
+                <span className="shrink-0 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-bold text-cyan-100">
                   {currentSkin.startRegionName}
                 </span>
               </div>
 
-              <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-cyan-50/80">
-                {currentSkin.storyText}
+              <p className="mt-1 line-clamp-1 text-[11px] leading-snug text-cyan-50/80 sm:line-clamp-2">
+                {currentSkin.conditionNote}
               </p>
 
-              {/* Compact 2x2 Stats Grid */}
-              <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5">
+              {/* Ultra-Compact 2x2 Stats Grid */}
+              <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1">
                 <StatRow
                   label="Скорость"
                   value={currentSkin.stats.speed}
@@ -577,27 +583,30 @@ export default function UnderwaterGame() {
               <button
                 type="button"
                 onClick={() => engineRef.current?.startGame()}
-                className="mt-3 w-full cursor-pointer rounded-xl bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 py-3 text-sm font-black text-slate-950 shadow-lg active:scale-[0.98]"
+                className="mt-2.5 w-full cursor-pointer rounded-xl bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 py-2.5 text-sm font-black tracking-wide text-slate-950 shadow-[0_6px_22px_rgba(45,212,191,0.42)] active:scale-[0.98]"
               >
                 Начать путешествие
               </button>
             </div>
           </div>
 
-          {/* DESKTOP BOTTOM RAIL (all 8 species cleanly arranged) */}
+          {/* DESKTOP BOTTOM RAIL (single sleek scrollable strip for all 13 species!) */}
           <div className="pointer-events-auto relative z-10 hidden px-2 pb-1 lg:block">
-            <div className="grid grid-cols-8 gap-1.5">
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
               {PLAYER_SKINS.map((s) => {
                 const active = hud.skin === s.id;
                 return (
                   <button
                     key={s.id}
+                    ref={(el) => {
+                      desktopSkinRefs.current[s.id] = el;
+                    }}
                     type="button"
                     onClick={() => handleSelectSkin(s.id)}
-                    className={`flex min-w-0 cursor-pointer items-center gap-2 rounded-2xl border px-2.5 py-2 text-left backdrop-blur-md transition ${
+                    className={`flex w-[142px] shrink-0 cursor-pointer items-center gap-2 rounded-2xl border px-2.5 py-2 text-left backdrop-blur-md transition ${
                       active
-                        ? "border-cyan-300 bg-slate-950/85 shadow-[0_0_24px_rgba(34,211,238,0.28)]"
-                        : "border-white/15 bg-slate-950/45 hover:border-white/30 hover:bg-slate-950/65"
+                        ? "border-cyan-300 bg-slate-950/88 shadow-[0_0_24px_rgba(34,211,238,0.32)]"
+                        : "border-white/15 bg-slate-950/48 hover:border-white/30 hover:bg-slate-950/68"
                     }`}
                   >
                     <div className="flex shrink-0 -space-x-1">
@@ -629,8 +638,8 @@ export default function UnderwaterGame() {
       {/* STARTING ORIGIN STORY PROLOGUE OVERLAY                           */}
       {/* ================================================================ */}
       {hud.started && hud.showIntroStory && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/55 p-5 backdrop-blur-sm">
-          <div className="w-full max-w-xl rounded-3xl border border-cyan-200/25 bg-slate-950/90 p-7 text-center shadow-2xl backdrop-blur-xl">
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm">
+          <div className="max-h-[88dvh] w-full max-w-xl overflow-y-auto rounded-3xl border border-cyan-200/25 bg-slate-950/90 p-5 text-center shadow-2xl backdrop-blur-xl sm:p-7">
             <div className="text-[11px] font-extrabold tracking-[0.25em] text-cyan-300 uppercase">
               Глава I • {currentSkin.startRegionName}
             </div>

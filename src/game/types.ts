@@ -2,13 +2,28 @@ export type FishSkinId =
   | "clownfish"
   | "catfish"
   | "angler"
+  | "lionfish"
+  | "hammerhead"
+  | "puffer"
+  | "swordfish"
+  | "seadragon"
   | "bluetang"
   | "mandarin"
   | "emperor"
   | "idol"
   | "neon";
 
-export type FishBodyShape = "fusiform" | "disc" | "veil" | "catfish" | "angler";
+export type FishBodyShape =
+  | "fusiform"
+  | "disc"
+  | "veil"
+  | "catfish"
+  | "angler"
+  | "lionfish"
+  | "shark"
+  | "puffer"
+  | "swordfish"
+  | "seadragon";
 
 export type TimeMode = "day" | "night";
 export type CameraMode = "third" | "first";
@@ -36,6 +51,11 @@ export interface FishSkinConfig {
     | "clown"
     | "catfish"
     | "angler"
+    | "lionfish"
+    | "shark"
+    | "puffer"
+    | "swordfish"
+    | "seadragon"
     | "tang"
     | "mandarin"
     | "emperor"
@@ -118,6 +138,116 @@ export const PLAYER_SKINS: FishSkinConfig[] = [
     storyText:
       "Твой светящийся фонарь веками освещал самые тёмные пещеры на глубине ста метров. Рыбки боятся твоих клыков, но именно ты видишь спрятанные тайники и кристальных крабов там, где царит вечная мгла.",
     conditionNote: "Старт в Бездонной Расщелине • Мощный фонарь-приманка и сонар",
+  },
+  {
+    id: "lionfish",
+    name: "Крылатка-зебра",
+    title: "Ядовитая Корона",
+    subtitle: "Веер длинных лучей и полосатая броня",
+    shape: "lionfish",
+    primary: "#9b1d30",
+    secondary: "#fff5e4",
+    accent: "#ff6b6b",
+    finColor: "#ffd6cc",
+    emissive: "#520d1b",
+    pattern: "lionfish",
+    swatch: ["#9b1d30", "#fff5e4", "#ff6b6b"],
+    startRegionId: "colosseum_ruins",
+    startRegionName: "Руины Затонувшего Города",
+    startPos: [345, 14, -196],
+    stats: { speed: 3, stamina: 4, sonar: 4, glow: 4 },
+    storyTitle: "Королева затонувшего бала",
+    storyText:
+      "Ни один хищник не смеет тронуть твою корону из тринадцати длинных лучей. Ты величественно паришь между мраморными колоннами древнего амфитеатра, расправляя крылья-веера в лучах солнца.",
+    conditionNote: "Старт в Руинах Города • 25 подвижных лучей-вееров",
+  },
+  {
+    id: "hammerhead",
+    name: "Акула-молот",
+    title: "Гроза Течений",
+    subtitle: "Хищный корпус и голова-молот",
+    shape: "shark",
+    primary: "#4a6378",
+    secondary: "#d8e6f0",
+    accent: "#1e2d3b",
+    finColor: "#5c768d",
+    emissive: "#0f2233",
+    pattern: "shark",
+    swatch: ["#4a6378", "#d8e6f0", "#1e2d3b"],
+    startRegionId: "shipwreck_bay",
+    startRegionName: "Бухта Затонувших Кораблей",
+    startPos: [148, 18, -28],
+    stats: { speed: 5, stamina: 5, sonar: 4, glow: 1 },
+    storyTitle: "Хозяин открытого моря",
+    storyText:
+      "Твоя широкая голова-молот улавливает малейшие токи воды за сотни метров. Рыбацкие баркасы обходят тебя стороной, а в Большой Гонке твой мощный хвост оставляет лишь буруны пены.",
+    conditionNote: "Старт у Затонувшего Галеона • Максимум скорости и сил",
+  },
+  {
+    id: "puffer",
+    name: "Рыба-ёж Фугу",
+    title: "Шипастый Шар",
+    subtitle: "Надувается и расправляет шипы на рывке!",
+    shape: "puffer",
+    primary: "#e9b949",
+    secondary: "#fff6d6",
+    accent: "#7c4a1e",
+    finColor: "#fde68a",
+    emissive: "#4d3507",
+    pattern: "puffer",
+    swatch: ["#e9b949", "#fff6d6", "#7c4a1e"],
+    startRegionId: "lagoon",
+    startRegionName: "Коралловая Лагуна",
+    startPos: [-96, 12, 54],
+    stats: { speed: 3, stamina: 5, sonar: 4, glow: 3 },
+    storyTitle: "Неуязвимый колючий шарик",
+    storyText:
+      "Милый и круглощёкий лишь на первый взгляд — стоит нажать рывок, как ты мгновенно раздуваешься в грозный шипастый шар! Весь риф знает: с таким колючим путешественником лучше дружить.",
+    conditionNote: "Старт в Лагуне • Надувается и ощетинивается при рывке!",
+  },
+  {
+    id: "swordfish",
+    name: "Парусник-меч",
+    title: "Молния Океана",
+    subtitle: "Острый меч-рострум и высокий парус",
+    shape: "swordfish",
+    primary: "#0f3d91",
+    secondary: "#e2f1ff",
+    accent: "#38bdf8",
+    finColor: "#2563eb",
+    emissive: "#0c2b66",
+    pattern: "swordfish",
+    swatch: ["#0f3d91", "#38bdf8", "#e2f1ff"],
+    startRegionId: "geyser_valley",
+    startRegionName: "Долина Термальных Гейзеров",
+    startPos: [272, 16, 276],
+    stats: { speed: 5, stamina: 4, sonar: 3, glow: 3 },
+    storyTitle: "Быстрее ветра и волн",
+    storyText:
+      "Самая стремительная рыба семи морей. Раскрой свой сапфировый спинной парус, оседлай южное течение и выпрыгни из воды прямо к облакам — пусть рыбаки провожают тебя изумлённым взглядом!",
+    conditionNote: "Старт в Долине Гейзеров • Рекордная скорость и прыжки",
+  },
+  {
+    id: "seadragon",
+    name: "Морской Дракон",
+    title: "Призрак Ламинарии",
+    subtitle: "Изогнутый корпус и крылья из листьев",
+    shape: "seadragon",
+    primary: "#1b8a6b",
+    secondary: "#f5c451",
+    accent: "#64ffda",
+    finColor: "#52e5a8",
+    emissive: "#0f5c48",
+    pattern: "seadragon",
+    swatch: ["#1b8a6b", "#f5c451", "#64ffda"],
+    startRegionId: "kelp_forest",
+    startRegionName: "Гигантский Лес Водорослей",
+    startPos: [-282, 10, 224],
+    stats: { speed: 3, stamina: 4, sonar: 5, glow: 5 },
+    storyTitle: "Хранитель живых водорослей",
+    storyText:
+      "Твоё изогнутое тело украшено шестнадцатью трепещущими лиственными плавниками. Ты словно ожившая ветвь зачарованного леса, способная замечать самые скрытые секретки и реликвии глубин.",
+    conditionNote: "Старт в Лесу Водорослей • Максимум сонара и сияния",
   },
   {
     id: "bluetang",

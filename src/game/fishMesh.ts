@@ -12,6 +12,11 @@ export interface FishRig {
   whiskers?: THREE.Mesh[];
   anglerLantern?: THREE.Group;
   anglerBulb?: THREE.Mesh;
+  anglerJaw?: THREE.Group;
+  flutterParts?: THREE.Object3D[];
+  pufferGroup?: THREE.Group;
+  pufferSpines?: THREE.Mesh[];
+  puffAmount?: number;
   swimPhase: number;
   emissiveMaterials: THREE.MeshStandardMaterial[];
 }
@@ -24,6 +29,103 @@ const pectoralGeoCache = new Map<string, THREE.BufferGeometry>();
 let sharedEyeWhiteGeo: THREE.SphereGeometry | null = null;
 let sharedEyePupilGeo: THREE.SphereGeometry | null = null;
 let sharedScaleBump: THREE.CanvasTexture | null = null;
+let sharedAnglerBump: THREE.CanvasTexture | null = null;
+
+function getAnglerBumpTexture(): THREE.CanvasTexture {
+  if (sharedAnglerBump) return sharedAnglerBump;
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#707070";
+  ctx.fillRect(0, 0, 256, 128);
+
+  // Organic deep-sea gnarled skin folds and warty dermal spinules
+  for (let i = 0; i < 140; i++) {
+    const cx = (i * 53) % 256;
+    const cy = (i * 31) % 128;
+    const r = 3 + (i % 7) * 2.2;
+    const g = ctx.createRadialGradient(cx, cy, 0.5, cx, cy, r);
+    g.addColorStop(0, i % 3 === 0 ? "#e8e8e8" : "#3a3a3a");
+    g.addColorStop(0.65, "#787878");
+    g.addColorStop(1, "rgba(112,112,112,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = "rgba(35,35,35,0.45)";
+  ctx.lineWidth = 2;
+  for (let y = 12; y < 120; y += 16) {
+    ctx.beginPath();
+    for (let x = 0; x <= 256; x += 16) {
+      const wy = y + Math.sin(x * 0.08 + y) * 5;
+      if (x === 0) ctx.moveTo(x, wy);
+      else ctx.lineTo(x, wy);
+    }
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  sharedAnglerBump = tex;
+  return tex;
+}
+
+/** Builds a razor-sharp tapered curved geometry along any 3D curve (for recurved angler fangs & tapered illicium rod) */
+function createTaperedCurveGeometry(
+  curve: THREE.CatmullRomCurve3,
+  tubularSegments: number,
+  radialSegments: number,
+  radiusStart: number,
+  radiusEnd: number
+): THREE.BufferGeometry {
+  const frames = curve.computeFrenetFrames(tubularSegments, false);
+  const vertices: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+
+  for (let i = 0; i <= tubularSegments; i++) {
+    const u = i / tubularSegments;
+    curve.getPointAt(u, p);
+    const r = THREE.MathUtils.lerp(radiusStart, radiusEnd, Math.pow(u, 0.85));
+    const N = frames.normals[i];
+    const B = frames.binormals[i];
+    for (let j = 0; j <= radialSegments; j++) {
+      const v = (j / radialSegments) * Math.PI * 2;
+      const sin = Math.sin(v);
+      const cos = -Math.cos(v);
+      n.x = cos * N.x + sin * B.x;
+      n.y = cos * N.y + sin * B.y;
+      n.z = cos * N.z + sin * B.z;
+      n.normalize();
+      vertices.push(p.x + r * n.x, p.y + r * n.y, p.z + r * n.z);
+      uvs.push(u, j / radialSegments);
+    }
+  }
+
+  const stride = radialSegments + 1;
+  for (let i = 1; i <= tubularSegments; i++) {
+    for (let j = 1; j <= radialSegments; j++) {
+      const a = stride * (i - 1) + (j - 1);
+      const b = stride * i + (j - 1);
+      const c = stride * i + j;
+      const d = stride * (i - 1) + j;
+      indices.push(a, b, d);
+      indices.push(b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
 
 function getScaleBumpTexture(): THREE.CanvasTexture {
   if (sharedScaleBump) return sharedScaleBump;
@@ -77,39 +179,135 @@ function getBodyGeometry(skinId: FishSkinId): THREE.BufferGeometry {
     let yShift = 0.03 * Math.sin(zNorm * Math.PI);
 
     if (skinId === "catfish") {
-      // Unmistakable Catfish anatomy: wide, flat shovel head (+Z), sleek muscular long tapering tail (-Z)!
       lengthScale = 1.62;
       const headBroad = Math.pow(zNorm, 0.42);
-      widthProfile = 0.58 * Math.sin(headBroad * Math.PI) + 0.14 * Math.pow(zNorm, 2.2);
-      // Flattened dorsal-ventral profile, especially flat belly
-      heightProfile = 0.34 * Math.sin(Math.pow(zNorm, 0.58) * Math.PI) + 0.05 * (1 - zNorm);
-      // Flatten belly slightly
+      widthProfile =
+        0.58 * Math.sin(headBroad * Math.PI) + 0.14 * Math.pow(zNorm, 2.2);
+      heightProfile =
+        0.34 * Math.sin(Math.pow(zNorm, 0.58) * Math.PI) + 0.05 * (1 - zNorm);
       const bellyFlat = y < 0 ? 0.78 : 1.05;
       yShift = -0.04 * zNorm;
       pos.setXYZ(
         i,
         x * (0.06 + widthProfile * 1.1) * (0.42 + 0.58 * poleFade),
-        y * bellyFlat * (0.05 + heightProfile * 1.06) * (0.4 + 0.6 * poleFade) + yShift,
+        y * bellyFlat * (0.05 + heightProfile * 1.06) * (0.4 + 0.6 * poleFade) +
+          yShift,
         z * lengthScale
       );
       continue;
     } else if (skinId === "angler") {
-      // Iconic Deep-Sea Anglerfish: huge bulbous round head-body (+Z), abruptly tapering muscular tail (-Z)!
-      lengthScale = 1.22;
-      const bulbous = Math.pow(zNorm, 0.36);
-      widthProfile = 0.64 * Math.sin(bulbous * Math.PI) + 0.16 * Math.pow(zNorm, 1.8);
-      heightProfile = 0.66 * Math.sin(bulbous * Math.PI) + 0.14 * Math.pow(zNorm, 1.6);
-      yShift = -0.02 * Math.sin(zNorm * Math.PI);
+      // Iconic Humpback Blackdevil Anglerfish (Melanocetus johnsonii):
+      // Massive globose hunched front head, steeply tapering slim muscular tail peduncle,
+      // organic gnarled dermal bumps, and an indented gaping front mouth cavern!
+      lengthScale = 1.24;
+      const headCurve = Math.pow(zNorm, 0.34);
+      const rearTaper = zNorm < 0.35 ? Math.pow(zNorm / 0.35, 0.72) : 1.0;
+      widthProfile =
+        (0.68 * Math.sin(headCurve * Math.PI) + 0.19 * Math.pow(zNorm, 1.5)) *
+        (0.28 + 0.72 * rearTaper);
+      heightProfile =
+        (0.66 * Math.sin(headCurve * Math.PI) + 0.16 * Math.pow(zNorm, 1.35)) *
+        (0.32 + 0.68 * rearTaper);
+
+      // Hunched dorsal back + organic gnarled abyssal surface nodules
+      const hump = Math.sin(Math.pow(zNorm, 0.65) * Math.PI) * 0.12;
+      const gnarl =
+        (Math.sin(x * 8.5 + z * 7.2) * Math.cos(y * 7.8 + z * 5.4) * 0.036 +
+          Math.sin(z * 14.0 + y * 9.0) * 0.018) *
+        (0.35 + 0.65 * zNorm);
+
+      // Carve a deep oblique mouth cavity into the front face (+Z) so the overhanging brow & jaw read clearly!
+      const inMouthY = y > -0.58 && y < 0.24 ? Math.cos(((y + 0.17) / 0.42) * Math.PI * 0.5) : 0;
+      const inMouthX = Math.max(0, 1 - x * x * 1.15);
+      const mouthIndent =
+        zNorm > 0.68 ? Math.pow((zNorm - 0.68) / 0.32, 1.35) * inMouthY * inMouthX * 0.46 : 0;
+
+      // Subtle sculpted supraorbital brow ridge above each eye
+      const browBoost =
+        zNorm > 0.64 && zNorm < 0.92 && y > 0.22 && y < 0.58 && Math.abs(x) > 0.25
+          ? 0.075 * Math.sin(((zNorm - 0.64) / 0.28) * Math.PI)
+          : 0;
+
+      const rx =
+        x * (0.04 + widthProfile * 1.06) * (0.42 + 0.58 * poleFade) +
+        Math.sign(x) * (gnarl * 0.8 + browBoost);
+      const ry =
+        y * (0.05 + heightProfile * 1.04) * (0.42 + 0.58 * poleFade) +
+        hump +
+        gnarl +
+        browBoost * 0.6;
+      const rz = z * lengthScale - mouthIndent;
+      pos.setXYZ(i, rx, ry, rz);
+      continue;
+    } else if (skinId === "hammerhead") {
+      // Sleek muscular predator shark torso: long hydrodynamic hull tapering smoothly to tail
+      lengthScale = 1.85;
+      widthProfile =
+        0.38 * Math.sin(Math.pow(zNorm, 0.58) * Math.PI) + 0.03 * (1 - zNorm);
+      heightProfile =
+        0.42 * Math.sin(Math.pow(zNorm, 0.55) * Math.PI) + 0.04 * (1 - zNorm);
+      const bellyFlat = y < 0 ? 0.82 : 1.08;
+      pos.setXYZ(
+        i,
+        x * (0.04 + widthProfile * 1.08) * (0.4 + 0.6 * poleFade),
+        y * bellyFlat * (0.05 + heightProfile * 1.05) * (0.4 + 0.6 * poleFade) +
+          0.03 * Math.sin(zNorm * Math.PI),
+        z * lengthScale
+      );
+      continue;
+    } else if (skinId === "puffer") {
+      // Truly plump, round chubby balloon pufferfish body (no pointy poles!)
+      const sx = x * 0.82;
+      const sy = y * 0.78;
+      const sz = z * 0.94;
+      pos.setXYZ(i, sx, sy, sz);
+      continue;
+    } else if (skinId === "swordfish") {
+      // Ultra-sleek narrow hydrodynamic sailfish / swordfish bullet torso!
+      lengthScale = 1.72;
+      widthProfile =
+        0.26 * Math.sin(Math.pow(zNorm, 0.6) * Math.PI) + 0.02 * (1 - zNorm);
+      heightProfile =
+        0.46 * Math.sin(Math.pow(zNorm, 0.58) * Math.PI) + 0.03 * (1 - zNorm);
+      yShift = 0.02 * Math.sin(zNorm * Math.PI);
+    } else if (skinId === "seadragon") {
+      // Graceful arched S-curved seahorse-dragon slender segmented body:
+      // Gently raised arched chest/neck toward the head (+Z), elegant dip along mid-back, curling tail (-Z)!
+      lengthScale = 1.65;
+      widthProfile =
+        0.22 * Math.sin(Math.pow(zNorm, 0.52) * Math.PI) + 0.05 * zNorm;
+      heightProfile =
+        0.34 * Math.sin(Math.pow(zNorm, 0.48) * Math.PI) + 0.07 * zNorm;
+      const sCurveY =
+        Math.sin((zNorm - 0.15) * Math.PI * 1.15) * 0.28 +
+        (zNorm > 0.7 ? (zNorm - 0.7) * 0.55 : 0);
+      pos.setXYZ(
+        i,
+        x * (0.04 + widthProfile * 1.05) * (0.48 + 0.52 * poleFade),
+        y * (0.05 + heightProfile * 1.04) * (0.48 + 0.52 * poleFade) + sCurveY,
+        z * lengthScale
+      );
+      continue;
+    } else if (skinId === "lionfish") {
+      // Compact regal striped reef predator torso
+      lengthScale = 1.24;
+      widthProfile = 0.36 * Math.sin(Math.pow(zNorm, 0.58) * Math.PI) + 0.035;
+      heightProfile = 0.58 * Math.sin(Math.pow(zNorm, 0.54) * Math.PI) + 0.06;
+      yShift = 0.04 * Math.sin(zNorm * Math.PI);
     } else if (skinId === "idol") {
-      // Moorish Idol: tall triangular compressed disc + narrow elongated protruding snout!
       lengthScale = 1.18;
       const snoutPinch = zNorm > 0.78 ? Math.pow((zNorm - 0.78) / 0.22, 1.5) : 0;
       widthProfile =
-        0.18 * Math.sin(Math.pow(zNorm, 0.8) * Math.PI) * (1 - snoutPinch * 0.55) + 0.02;
+        0.18 *
+          Math.sin(Math.pow(zNorm, 0.8) * Math.PI) *
+          (1 - snoutPinch * 0.55) +
+        0.02;
       heightProfile =
-        0.95 * Math.sin(Math.pow(zNorm, 0.58) * Math.PI) * (1 - snoutPinch * 0.68) + 0.07;
+        0.95 *
+          Math.sin(Math.pow(zNorm, 0.58) * Math.PI) *
+          (1 - snoutPinch * 0.68) +
+        0.07;
       yShift = 0.08 * Math.sin(zNorm * Math.PI) - snoutPinch * 0.18;
-      // Extend narrow snout forward
       const extraSnout = snoutPinch * 0.42;
       pos.setXYZ(
         i,
@@ -119,31 +317,26 @@ function getBodyGeometry(skinId: FishSkinId): THREE.BufferGeometry {
       );
       continue;
     } else if (skinId === "emperor") {
-      // Emperor Angelfish: tall stately oval-diamond reef silhouette
       lengthScale = 1.14;
       widthProfile = 0.23 * Math.sin(Math.pow(zNorm, 0.76) * Math.PI) + 0.025;
       heightProfile = 0.88 * Math.sin(Math.pow(zNorm, 0.64) * Math.PI) + 0.07;
       yShift = 0.04 * Math.sin(zNorm * Math.PI);
     } else if (skinId === "bluetang") {
-      // Blue Tang: sleek sporty oval torpedo with slim caudal peduncle
       lengthScale = 1.24;
       widthProfile = 0.24 * Math.sin(Math.pow(zNorm, 0.72) * Math.PI) + 0.02;
       heightProfile = 0.68 * Math.sin(Math.pow(zNorm, 0.66) * Math.PI) + 0.04;
       yShift = 0.03 * Math.sin(zNorm * Math.PI);
     } else if (skinId === "mandarin") {
-      // Mandarinfish (Dragonet): plump rounded cheeks, tapered elongated tail, flat underside
       lengthScale = 1.38;
       widthProfile = 0.42 * Math.sin(Math.pow(zNorm, 0.54) * Math.PI) + 0.03;
       heightProfile = 0.46 * Math.sin(Math.pow(zNorm, 0.56) * Math.PI) + 0.05;
       yShift = -0.02 * Math.sin(zNorm * Math.PI);
     } else if (skinId === "neon") {
-      // Neon Betta: slender elegant elongated fighter body
       lengthScale = 1.32;
       widthProfile = 0.23 * Math.sin(Math.pow(zNorm, 0.68) * Math.PI) + 0.02;
       heightProfile = 0.39 * Math.sin(Math.pow(zNorm, 0.7) * Math.PI) + 0.05;
       yShift = 0.02 * Math.sin(zNorm * Math.PI);
     } else {
-      // Clownfish: friendly plump rounded coral-reef torso
       lengthScale = 1.22;
       widthProfile = 0.38 * Math.sin(Math.pow(zNorm, 0.68) * Math.PI) + 0.035;
       heightProfile = 0.6 * Math.sin(Math.pow(zNorm, 0.64) * Math.PI) + 0.065;
@@ -168,15 +361,58 @@ function getTailGeometry(skinId: FishSkinId): THREE.BufferGeometry {
   if (cached) return cached;
 
   const s = new THREE.Shape();
-  if (skinId === "catfish" || skinId === "angler") {
-    // Broad rounded paddle/spatula tail!
+  if (skinId === "hammerhead") {
+    // Asymmetric heterocercal Shark Tail: towering swept upper lobe, shorter lower lobe!
+    s.moveTo(0, 0.06);
+    s.quadraticCurveTo(-0.42, 0.92, -1.28, 1.25);
+    s.quadraticCurveTo(-0.72, 0.48, -0.45, 0);
+    s.quadraticCurveTo(-0.55, -0.35, -0.82, -0.68);
+    s.quadraticCurveTo(-0.28, -0.42, 0, -0.06);
+    s.closePath();
+  } else if (skinId === "swordfish") {
+    // Razor-sharp high-aspect-ratio crescent speed tail!
+    s.moveTo(0, 0.04);
+    s.quadraticCurveTo(-0.18, 0.78, -0.85, 1.28);
+    s.quadraticCurveTo(-0.46, 0.35, -0.26, 0);
+    s.quadraticCurveTo(-0.46, -0.35, -0.85, -1.28);
+    s.quadraticCurveTo(-0.18, -0.78, 0, -0.04);
+    s.closePath();
+  } else if (skinId === "seadragon") {
+    // Delicate curling leaf-tipped prehensile dragon tail!
+    s.moveTo(0, 0.06);
+    s.quadraticCurveTo(-0.55, 0.14, -1.12, -0.25);
+    s.quadraticCurveTo(-1.35, -0.58, -0.95, -0.68);
+    s.quadraticCurveTo(-0.85, -0.45, -1.0, -0.32);
+    s.quadraticCurveTo(-0.45, -0.06, 0, -0.06);
+    s.closePath();
+  } else if (skinId === "puffer") {
+    // Cute tiny rounded fan tail
+    s.moveTo(0, 0.08);
+    s.quadraticCurveTo(-0.26, 0.38, -0.56, 0.3);
+    s.quadraticCurveTo(-0.64, 0, -0.56, -0.3);
+    s.quadraticCurveTo(-0.26, -0.38, 0, -0.08);
+    s.closePath();
+  } else if (skinId === "angler") {
+    // Ragged, spiky, scalloped deep-sea abyssal tail fin with protruding bony ray tips!
+    s.moveTo(0, 0.09);
+    s.lineTo(-0.42, 0.42);
+    s.lineTo(-0.98, 0.66);
+    s.quadraticCurveTo(-0.74, 0.4, -0.78, 0.3);
+    s.lineTo(-1.14, 0.28);
+    s.quadraticCurveTo(-0.84, 0.1, -0.82, 0);
+    s.lineTo(-1.14, -0.28);
+    s.quadraticCurveTo(-0.74, -0.4, -0.78, -0.3);
+    s.lineTo(-0.98, -0.66);
+    s.lineTo(-0.42, -0.42);
+    s.lineTo(0, -0.09);
+    s.closePath();
+  } else if (skinId === "catfish") {
     s.moveTo(0, 0.12);
     s.quadraticCurveTo(-0.35, 0.48, -0.88, 0.36);
     s.quadraticCurveTo(-1.05, 0, -0.88, -0.36);
     s.quadraticCurveTo(-0.35, -0.48, 0, -0.12);
     s.closePath();
   } else if (skinId === "neon") {
-    // Dramatic Halfmoon Betta huge fan veil tail!
     s.moveTo(0, 0.08);
     s.quadraticCurveTo(-0.28, 0.92, -1.35, 1.08);
     s.quadraticCurveTo(-1.62, 0.4, -1.48, 0);
@@ -184,28 +420,24 @@ function getTailGeometry(skinId: FishSkinId): THREE.BufferGeometry {
     s.quadraticCurveTo(-0.28, -0.92, 0, -0.08);
     s.closePath();
   } else if (skinId === "bluetang") {
-    // Sharp swept athletic crescent speed tail
     s.moveTo(0, 0);
     s.quadraticCurveTo(-0.32, 0.62, -0.96, 0.78);
     s.quadraticCurveTo(-0.46, 0.16, -0.38, 0);
     s.quadraticCurveTo(-0.46, -0.16, -0.96, -0.78);
     s.quadraticCurveTo(-0.32, -0.62, 0, 0);
-  } else if (skinId === "clownfish") {
-    // Soft rounded tropical fan tail
+  } else if (skinId === "clownfish" || skinId === "lionfish") {
     s.moveTo(0, 0.1);
-    s.quadraticCurveTo(-0.36, 0.56, -0.76, 0.44);
-    s.quadraticCurveTo(-0.88, 0, -0.76, -0.44);
-    s.quadraticCurveTo(-0.36, -0.56, 0, -0.1);
+    s.quadraticCurveTo(-0.38, 0.58, -0.82, 0.48);
+    s.quadraticCurveTo(-0.96, 0, -0.82, -0.48);
+    s.quadraticCurveTo(-0.38, -0.58, 0, -0.1);
     s.closePath();
   } else if (skinId === "mandarin") {
-    // Wide scalloped dragonet fan tail
     s.moveTo(0, 0.08);
     s.quadraticCurveTo(-0.42, 0.64, -1.02, 0.62);
     s.quadraticCurveTo(-1.12, 0, -1.02, -0.62);
     s.quadraticCurveTo(-0.42, -0.64, 0, -0.08);
     s.closePath();
   } else {
-    // Graceful forked crescent reef tail (Emperor / Idol)
     s.moveTo(0, 0);
     s.quadraticCurveTo(-0.28, 0.58, -0.76, 0.68);
     s.quadraticCurveTo(-0.42, 0.14, -0.34, 0);
@@ -232,8 +464,49 @@ function getDorsalGeometry(skinId: FishSkinId): THREE.BufferGeometry {
   if (cached) return cached;
 
   const s = new THREE.Shape();
-  if (skinId === "catfish") {
-    // Compact triangular dorsal spine fin + low rear adipose ridge
+  if (skinId === "hammerhead") {
+    // Iconic towering rigid triangular Shark Dorsal Fin + rear mini dorsal!
+    s.moveTo(0.55, 0);
+    s.quadraticCurveTo(0.18, 0.72, -0.18, 1.12);
+    s.quadraticCurveTo(-0.15, 0.52, -0.38, 0.02);
+    s.lineTo(-0.92, 0.02);
+    s.lineTo(-1.08, 0.32);
+    s.lineTo(-1.26, 0.02);
+    s.lineTo(-1.2, -0.08);
+    s.lineTo(0.48, -0.08);
+    s.closePath();
+  } else if (skinId === "swordfish") {
+    // Magnificent huge spotted Sailfish Dorsal Sail running along entire back!
+    s.moveTo(0.95, 0);
+    s.quadraticCurveTo(0.65, 1.38, 0.12, 1.48);
+    s.quadraticCurveTo(-0.52, 1.28, -1.25, 0.52);
+    s.lineTo(-1.32, 0.02);
+    s.lineTo(0.88, -0.08);
+    s.closePath();
+  } else if (skinId === "puffer") {
+    // Cute tiny fluttering rear dorsal fin
+    s.moveTo(-0.1, 0);
+    s.quadraticCurveTo(-0.28, 0.34, -0.52, 0.22);
+    s.lineTo(-0.45, -0.04);
+    s.closePath();
+  } else if (skinId === "seadragon" || skinId === "lionfish") {
+    // Minimal base crest (complex individual spines/leaves are added separately!)
+    s.moveTo(0.25, 0);
+    s.quadraticCurveTo(0, 0.25, -0.45, 0.18);
+    s.lineTo(-0.4, -0.04);
+    s.closePath();
+  } else if (skinId === "angler") {
+    // Tattered rear-set jagged deep-sea dorsal fin (Melanocetus places dorsal far back!)
+    s.moveTo(0.08, 0);
+    s.lineTo(-0.14, 0.56);
+    s.lineTo(-0.24, 0.34);
+    s.lineTo(-0.46, 0.62);
+    s.lineTo(-0.54, 0.36);
+    s.lineTo(-0.78, 0.52);
+    s.lineTo(-0.86, 0.04);
+    s.lineTo(0.05, -0.06);
+    s.closePath();
+  } else if (skinId === "catfish") {
     s.moveTo(0.45, 0);
     s.lineTo(0.22, 0.56);
     s.quadraticCurveTo(-0.08, 0.42, -0.22, 0.04);
@@ -243,21 +516,18 @@ function getDorsalGeometry(skinId: FishSkinId): THREE.BufferGeometry {
     s.lineTo(0.42, -0.06);
     s.closePath();
   } else if (skinId === "idol") {
-    // Iconic ultra-long trailing Moorish Idol dorsal pennant!
     s.moveTo(0.32, 0);
     s.quadraticCurveTo(0.18, 1.35, -1.65, 1.55);
     s.quadraticCurveTo(-0.72, 0.95, -0.58, 0.02);
     s.lineTo(0.28, -0.12);
     s.closePath();
   } else if (skinId === "neon") {
-    // Huge billowing Betta dorsal sail
     s.moveTo(0.35, 0);
     s.quadraticCurveTo(0.05, 1.05, -1.18, 0.92);
     s.quadraticCurveTo(-1.05, 0.35, -0.78, -0.04);
     s.lineTo(0.3, -0.06);
     s.closePath();
   } else if (skinId === "mandarin") {
-    // Tall spiky double dragonet dorsal crest!
     s.moveTo(0.55, 0);
     s.lineTo(0.38, 0.88);
     s.lineTo(0.05, 0.28);
@@ -266,14 +536,12 @@ function getDorsalGeometry(skinId: FishSkinId): THREE.BufferGeometry {
     s.lineTo(0.5, -0.06);
     s.closePath();
   } else if (skinId === "emperor") {
-    // Sweeping regal angelfish back-swept dorsal plume
     s.moveTo(0.45, 0);
     s.quadraticCurveTo(0.05, 0.72, -1.08, 0.82);
     s.quadraticCurveTo(-0.78, 0.28, -0.75, -0.08);
     s.lineTo(0.38, -0.1);
     s.closePath();
   } else {
-    // Rounded double-scalloped clownfish / tang dorsal
     s.moveTo(0.48, 0);
     s.quadraticCurveTo(0.26, 0.5, 0.02, 0.36);
     s.quadraticCurveTo(-0.32, 0.48, -0.68, 0.08);
@@ -301,24 +569,36 @@ function getVentralGeometry(skinId: FishSkinId): THREE.BufferGeometry {
   if (cached) return cached;
 
   const s = new THREE.Shape();
-  if (skinId === "catfish") {
-    // Long continuous catfish anal fin running along lower tail!
+  if (skinId === "angler") {
+    // Tattered rear-set jagged anal fin (counter-clockwise non-crossing vertices for clean triangulation!)
+    s.moveTo(0.05, 0.04);
+    s.lineTo(-0.84, 0.04);
+    s.lineTo(-0.76, -0.36);
+    s.lineTo(-0.6, -0.2);
+    s.lineTo(-0.48, -0.46);
+    s.lineTo(-0.3, -0.22);
+    s.lineTo(-0.14, -0.42);
+    s.closePath();
+  } else if (skinId === "catfish") {
     s.moveTo(0.15, 0);
     s.quadraticCurveTo(-0.45, -0.34, -1.25, -0.18);
     s.lineTo(-1.15, 0.05);
     s.lineTo(0.1, 0.05);
     s.closePath();
   } else if (skinId === "neon") {
-    // Flowing grand Betta lower veil skirt
     s.moveTo(0.32, 0);
     s.quadraticCurveTo(-0.18, -0.92, -1.15, -0.76);
     s.lineTo(-0.82, 0.05);
     s.closePath();
   } else if (skinId === "emperor" || skinId === "idol") {
-    // Dramatic pointed lower crescent fin
     s.moveTo(0.22, 0);
     s.quadraticCurveTo(-0.1, -0.72, -0.95, -0.62);
     s.lineTo(-0.62, 0.06);
+    s.closePath();
+  } else if (skinId === "puffer") {
+    s.moveTo(-0.1, 0);
+    s.quadraticCurveTo(-0.28, -0.28, -0.48, -0.16);
+    s.lineTo(-0.42, 0.04);
     s.closePath();
   } else {
     s.moveTo(0.2, 0);
@@ -343,12 +623,33 @@ function getPectoralGeometry(skinId: FishSkinId): THREE.BufferGeometry {
   if (cached) return cached;
 
   const shape = new THREE.Shape();
-  if (skinId === "catfish" || skinId === "mandarin") {
-    // Wide rounded bottom-dweller wing paddles
+  if (skinId === "hammerhead" || skinId === "swordfish") {
+    // Long swept hydrodynamic predator scythe wings!
+    shape.moveTo(0, 0.06);
+    shape.quadraticCurveTo(0.45, 0.14, 1.15, -0.25);
+    shape.quadraticCurveTo(0.65, -0.32, 0.12, -0.22);
+    shape.closePath();
+  } else if (skinId === "catfish" || skinId === "mandarin") {
     shape.moveTo(0, 0);
     shape.quadraticCurveTo(0.24, 0.28, 0.68, 0.14);
     shape.quadraticCurveTo(0.72, -0.18, 0.3, -0.28);
     shape.quadraticCurveTo(0.08, -0.2, 0, 0);
+  } else if (skinId === "angler") {
+    // Ragged dark-translucent abyssal lobe pectoral fin with scalloped ray tips
+    shape.moveTo(0, 0.04);
+    shape.lineTo(0.32, 0.24);
+    shape.lineTo(0.56, 0.16);
+    shape.lineTo(0.42, 0.04);
+    shape.lineTo(0.62, -0.04);
+    shape.lineTo(0.42, -0.14);
+    shape.lineTo(0.5, -0.26);
+    shape.lineTo(0.18, -0.22);
+    shape.closePath();
+  } else if (skinId === "puffer") {
+    shape.moveTo(0, 0);
+    shape.quadraticCurveTo(0.14, 0.22, 0.36, 0.12);
+    shape.quadraticCurveTo(0.38, -0.14, 0.14, -0.18);
+    shape.closePath();
   } else {
     shape.moveTo(0, 0);
     shape.quadraticCurveTo(0.14, 0.18, 0.48, 0.1);
@@ -385,7 +686,7 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
 
   const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
   baseGrad.addColorStop(0, skin.primary);
-  baseGrad.addColorStop(0.74, skin.primary);
+  baseGrad.addColorStop(0.72, skin.primary);
   baseGrad.addColorStop(1, "#fff8f0");
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, w, h);
@@ -407,8 +708,83 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
       ctx.fillStyle = skin.secondary;
       ctx.fillRect(b.x, 0, b.bw, h);
     }
+  } else if (skin.pattern === "lionfish") {
+    // Dramatic zebra lionfish alternating crimson-mahogany, coral & cream vertical stripes!
+    ctx.fillStyle = skin.secondary;
+    ctx.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 34) {
+      ctx.fillStyle = (x / 34) % 2 === 0 ? skin.primary : "#4a0e19";
+      ctx.fillRect(x, 0, 17, h);
+      ctx.fillStyle = skin.accent;
+      ctx.fillRect(x + 17, 0, 4, h);
+    }
+  } else if (skin.pattern === "shark") {
+    // Smooth metallic-slate predator shark countershading + crisp 5 gill slits!
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "#334b5e");
+    g.addColorStop(0.55, "#59758c");
+    g.addColorStop(0.68, "#ddebf4");
+    g.addColorStop(1, "#f4f9fc");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    // 5 crisp shark gill slits on flank
+    ctx.strokeStyle = "#1a2836";
+    ctx.lineWidth = 4;
+    for (let s = 0; s < 5; s++) {
+      const gx = 320 + s * 14;
+      ctx.beginPath();
+      ctx.moveTo(gx, 96);
+      ctx.quadraticCurveTo(gx - 5, 128, gx, 160);
+      ctx.stroke();
+    }
+  } else if (skin.pattern === "puffer") {
+    // Sunny golden-olive back, creamy spotted belly, leopard puffer spots!
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "#d49b28");
+    g.addColorStop(0.54, "#f4ce6a");
+    g.addColorStop(0.68, "#fff8e0");
+    g.addColorStop(1, "#ffffff");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = skin.accent;
+    for (let i = 0; i < 65; i++) {
+      ctx.beginPath();
+      ctx.arc(((i * 61) % w), 14 + ((i * 29) % 126), 5 + (i % 5) * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (skin.pattern === "swordfish") {
+    // Mirror-silver & deep royal cobalt sailfish with electric-cyan vertical racing bars!
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "#0a2463");
+    g.addColorStop(0.38, "#1e56a0");
+    g.addColorStop(0.55, "#b8dcff");
+    g.addColorStop(1, "#f2f8ff");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    // Shimmering vertical sailfish electric-blue bars
+    ctx.fillStyle = "rgba(56, 189, 248, 0.55)";
+    for (let x = 80; x < 420; x += 36) {
+      ctx.fillRect(x, 38, 9, 128);
+    }
+  } else if (skin.pattern === "seadragon") {
+    // Enchanted emerald-gold banded leafy seadragon armor rings!
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "#0f5c48");
+    g.addColorStop(0.5, "#1b9a72");
+    g.addColorStop(1, "#e9c46a");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    for (let x = 18; x < w; x += 28) {
+      ctx.fillStyle = "rgba(245, 196, 81, 0.72)";
+      ctx.fillRect(x, 0, 8, h);
+      ctx.fillStyle = "rgba(100, 255, 218, 0.45)";
+      ctx.fillRect(x + 9, 32, 4, h - 64);
+    }
   } else if (skin.pattern === "catfish") {
-    // Rich mottled olive-bronze river/deep catfish skin with pale creamy belly!
     const bellyGrad = ctx.createLinearGradient(0, h * 0.58, 0, h);
     bellyGrad.addColorStop(0, "rgba(218, 200, 168, 0)");
     bellyGrad.addColorStop(1, "#e2d4b7");
@@ -420,7 +796,7 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
     for (let i = 0; i < 48; i++) {
       ctx.beginPath();
       ctx.ellipse(
-        ((i * 73) % w),
+        (i * 73) % w,
         18 + ((i * 41) % 128),
         16 + (i % 4) * 9,
         9 + (i % 3) * 6,
@@ -431,26 +807,63 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    // Lateral golden-bronze whisker-line stripe
     ctx.fillStyle = skin.accent;
     ctx.globalAlpha = 0.45;
     ctx.fillRect(0, 126, w, 16);
     ctx.globalAlpha = 1;
   } else if (skin.pattern === "angler") {
-    // Deep abyssal midnight-indigo mottled skin with eerie glowing cyan bioluminescent pores!
+    // Deep abyssal blackdevil obsidian-indigo skin with gnarled organic mottling & glowing lateral-line photophores!
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "#120f26");
-    grad.addColorStop(0.55, "#231c47");
-    grad.addColorStop(1, "#372c6b");
+    grad.addColorStop(0, "#090714");
+    grad.addColorStop(0.42, "#15102b");
+    grad.addColorStop(0.75, "#231a44");
+    grad.addColorStop(1, "#18102d");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle glowing abyssal speckles along the flanks
-    for (let i = 0; i < 55; i++) {
-      ctx.fillStyle =
-        i % 3 === 0 ? "rgba(0, 245, 212, 0.55)" : "rgba(192, 132, 252, 0.32)";
+    // Mottled dark abyssal bruises & dermal shadows
+    for (let i = 0; i < 45; i++) {
+      const bx = (i * 79) % w;
+      const by = 14 + ((i * 47) % (h - 28));
+      const br = 12 + (i % 5) * 8;
+      const bg = ctx.createRadialGradient(bx, by, 2, bx, by, br);
+      bg.addColorStop(
+        0,
+        i % 2 === 0 ? "rgba(6, 4, 15, 0.65)" : "rgba(74, 46, 128, 0.32)"
+      );
+      bg.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = bg;
       ctx.beginPath();
-      ctx.arc(((i * 67) % w), 28 + ((i * 43) % 190), 2 + (i % 4), 0, Math.PI * 2);
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle crimson-shadow flush near front jaw rim
+    const jawGlow = ctx.createLinearGradient(w * 0.78, 0, w, 0);
+    jawGlow.addColorStop(0, "rgba(90, 12, 34, 0)");
+    jawGlow.addColorStop(1, "rgba(72, 10, 28, 0.45)");
+    ctx.fillStyle = jawGlow;
+    ctx.fillRect(w * 0.78, 0, w * 0.22, h);
+
+    // Graceful bioluminescent lateral-line photophore pores running along the flanks
+    for (let i = 0; i < 26; i++) {
+      const lx = 36 + i * 17;
+      const ly = 112 + Math.sin(i * 0.42) * 26;
+      const pGrad = ctx.createRadialGradient(lx, ly, 0.5, lx, ly, 6);
+      pGrad.addColorStop(0, "rgba(126, 249, 255, 0.92)");
+      pGrad.addColorStop(0.45, "rgba(0, 245, 212, 0.42)");
+      pGrad.addColorStop(1, "rgba(0, 245, 212, 0)");
+      ctx.fillStyle = pGrad;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Secondary scattered abyssal bioluminescent freckles
+    for (let i = 0; i < 36; i++) {
+      ctx.fillStyle =
+        i % 3 === 0 ? "rgba(0, 245, 212, 0.52)" : "rgba(167, 139, 250, 0.35)";
+      ctx.beginPath();
+      ctx.arc((i * 71) % w, 24 + ((i * 53) % 204), 1.6 + (i % 3), 0, Math.PI * 2);
       ctx.fill();
     }
   } else if (skin.pattern === "tang") {
@@ -520,7 +933,7 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
     ctx.fillStyle = "rgba(255,255,255,0.65)";
     for (let i = 0; i < 65; i++) {
       ctx.beginPath();
-      ctx.arc(((i * 53) % w), 30 + ((i * 37) % 190), 2.5, 0, Math.PI * 2);
+      ctx.arc((i * 53) % w, 30 + ((i * 37) % 190), 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
   } else {
@@ -534,9 +947,8 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
     ctx.fillRect(0, 110, w, 16);
   }
 
-  // Subtle scales (smooth leathery skin for catfish!)
-  if (skin.pattern !== "catfish") {
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+  if (skin.pattern !== "catfish" && skin.pattern !== "shark" && skin.pattern !== "angler") {
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
     ctx.lineWidth = 1.4;
     for (let y = 20; y < h - 14; y += 22) {
       for (let x = 14; x < w; x += 26) {
@@ -575,50 +987,88 @@ export function createFishRig(
   const isGlowing =
     skin.pattern === "neon" ||
     skin.pattern === "mandarin" ||
-    skin.pattern === "angler";
+    skin.pattern === "angler" ||
+    skin.pattern === "seadragon";
 
   const bodyMat = new THREE.MeshStandardMaterial({
     map: texture,
-    bumpMap: skinId === "catfish" ? null : scaleBump,
-    bumpScale: 0.035,
-    roughness: skinId === "catfish" ? 0.34 : 0.22,
-    metalness: 0.16,
-    emissive: new THREE.Color(skin.emissive),
-    emissiveIntensity: isGlowing ? 0.58 : 0.15,
+    bumpMap:
+      skinId === "catfish" || skinId === "hammerhead"
+        ? null
+        : skinId === "angler"
+          ? getAnglerBumpTexture()
+          : scaleBump,
+    bumpScale: skinId === "angler" ? 0.085 : 0.035,
+    roughness:
+      skinId === "hammerhead" || skinId === "swordfish"
+        ? 0.18
+        : skinId === "angler"
+          ? 0.34
+          : 0.26,
+    metalness:
+      skinId === "swordfish" || skinId === "hammerhead"
+        ? 0.32
+        : skinId === "angler"
+          ? 0.18
+          : 0.15,
+    emissive: new THREE.Color(skinId === "angler" ? "#100a24" : skin.emissive),
+    emissiveIntensity:
+      skinId === "angler" ? 0.32 : isGlowing ? 0.56 : 0.15,
   });
 
   const finMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(skin.finColor),
+    color: new THREE.Color(skinId === "angler" ? "#1d1438" : skin.finColor),
     roughness: 0.28,
     metalness: 0.1,
     transparent: true,
-    opacity: skinId === "neon" ? 0.78 : 0.9,
+    opacity:
+      skinId === "angler"
+        ? 0.78
+        : skinId === "neon" || skinId === "lionfish" || skinId === "seadragon"
+          ? 0.82
+          : 0.92,
     side: THREE.DoubleSide,
-    emissive: new THREE.Color(skin.emissive),
-    emissiveIntensity: isGlowing ? 0.72 : 0.18,
+    emissive: new THREE.Color(skinId === "angler" ? "#152a45" : skin.emissive),
+    emissiveIntensity:
+      skinId === "angler" ? 0.42 : isGlowing ? 0.72 : 0.18,
   });
+
+  // For Pufferfish, wrap body & spines inside pufferGroup so it can dynamically inflate!
+  let pufferGroup: THREE.Group | undefined;
+  let pufferSpines: THREE.Mesh[] | undefined;
+  const bodyParent = skinId === "puffer" ? (pufferGroup = new THREE.Group()) : root;
+  if (pufferGroup) root.add(pufferGroup);
 
   const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
   bodyMesh.receiveShadow = true;
-  root.add(bodyMesh);
+  bodyParent.add(bodyMesh);
 
   let bodyBasePositions: Float32Array | undefined;
-  if (deformableBody) {
+  if (deformableBody && skinId !== "puffer") {
     const pos = bodyGeo.attributes.position as THREE.BufferAttribute;
     bodyBasePositions = new Float32Array(pos.array.length);
     bodyBasePositions.set(pos.array as Float32Array);
   }
 
   const tailZ =
-    skinId === "catfish"
-      ? -1.48
-      : skinId === "idol" || skinId === "emperor"
-        ? -1.04
-        : skinId === "mandarin"
-          ? -1.26
-          : -1.16;
+    skinId === "hammerhead"
+      ? -1.72
+      : skinId === "swordfish"
+        ? -1.62
+        : skinId === "seadragon"
+          ? -1.55
+          : skinId === "catfish"
+            ? -1.48
+            : skinId === "puffer"
+              ? -0.92
+              : skinId === "idol" || skinId === "emperor"
+                ? -1.04
+                : skinId === "mandarin"
+                  ? -1.26
+                  : -1.16;
+
   const tailPivot = new THREE.Group();
-  tailPivot.position.set(0, 0, tailZ);
+  tailPivot.position.set(0, skinId === "seadragon" ? -0.15 : 0, tailZ);
   const tailMesh = new THREE.Mesh(getTailGeometry(skinId), finMat);
   tailPivot.add(tailMesh);
   root.add(tailPivot);
@@ -626,52 +1076,91 @@ export function createFishRig(
   const dorsalY =
     skinId === "idol" || skinId === "emperor"
       ? 0.68
-      : skinId === "catfish"
-        ? 0.26
-        : skinId === "neon"
-          ? 0.32
-          : 0.44;
+      : skinId === "puffer"
+        ? 0.62
+        : skinId === "hammerhead" || skinId === "swordfish"
+          ? 0.36
+          : skinId === "catfish" || skinId === "seadragon"
+            ? 0.26
+            : skinId === "neon"
+              ? 0.32
+              : 0.44;
   const dorsalFin = new THREE.Mesh(getDorsalGeometry(skinId), finMat);
-  dorsalFin.position.set(0, dorsalY, -0.05);
+  dorsalFin.position.set(
+    0,
+    skinId === "angler" ? 0.38 : dorsalY,
+    skinId === "angler" ? -0.32 : -0.05
+  );
   root.add(dorsalFin);
 
   const ventralY =
     skinId === "idol" || skinId === "emperor"
       ? -0.58
-      : skinId === "catfish"
-        ? -0.22
-        : -0.34;
+      : skinId === "puffer"
+        ? -0.62
+        : skinId === "angler"
+          ? -0.32
+          : skinId === "catfish"
+            ? -0.22
+            : -0.34;
   const ventralFin = new THREE.Mesh(getVentralGeometry(skinId), finMat);
-  ventralFin.position.set(0, ventralY, -0.18);
+  ventralFin.position.set(0, ventralY, skinId === "angler" ? -0.34 : -0.18);
   root.add(ventralFin);
 
   const pecX =
-    skinId === "catfish"
-      ? 0.44
+    skinId === "puffer"
+      ? 0.68
       : skinId === "angler"
         ? 0.58
-        : skinId === "idol" || skinId === "emperor"
-          ? 0.19
-          : 0.28;
-  const pecY = skinId === "catfish" ? -0.12 : -0.1;
-  const pecZ = skinId === "catfish" ? 0.48 : 0.24;
+        : skinId === "catfish"
+          ? 0.44
+          : skinId === "hammerhead"
+            ? 0.34
+            : skinId === "idol" || skinId === "emperor"
+              ? 0.19
+              : 0.28;
+  const pecY =
+    skinId === "hammerhead" ? -0.18 : skinId === "catfish" ? -0.12 : -0.1;
+  const pecZ =
+    skinId === "hammerhead"
+      ? 0.58
+      : skinId === "swordfish"
+        ? 0.55
+        : skinId === "catfish"
+          ? 0.48
+          : 0.24;
 
   const pecGeo = getPectoralGeometry(skinId);
   const leftPectoral = new THREE.Mesh(pecGeo, finMat);
   leftPectoral.position.set(pecX, pecY, pecZ);
-  leftPectoral.rotation.set(0.15, -0.65, -0.22);
+  leftPectoral.rotation.set(
+    skinId === "hammerhead" ? 0.35 : 0.15,
+    skinId === "hammerhead" ? -0.2 : -0.65,
+    skinId === "hammerhead" ? -0.28 : -0.22
+  );
   root.add(leftPectoral);
 
   const rightPectoral = new THREE.Mesh(pecGeo, finMat);
   rightPectoral.position.set(-pecX, pecY, pecZ);
   rightPectoral.scale.x = -1;
-  rightPectoral.rotation.set(0.15, 0.65, 0.22);
+  rightPectoral.rotation.set(
+    skinId === "hammerhead" ? 0.35 : 0.15,
+    skinId === "hammerhead" ? 0.2 : 0.65,
+    skinId === "hammerhead" ? 0.28 : 0.22
+  );
   root.add(rightPectoral);
 
-  // Species-specific anatomical features!
+  // =========================================================================
+  // COMPLEX SPECIES-SPECIFIC 3D ANATOMY!
+  // =========================================================================
   let whiskers: THREE.Mesh[] | undefined;
+  let anglerLantern: THREE.Group | undefined;
+  let anglerBulb: THREE.Mesh | undefined;
+  let anglerJaw: THREE.Group | undefined;
+  const flutterParts: THREE.Object3D[] = [];
+
+  // 1. CATFISH: 6 Curved Barbels + Broad Lip
   if (skinId === "catfish") {
-    // 6 iconic curved Catfish Barbels (2 huge sweeping upper whiskers + 4 chin feelers) + broad catfish mouth rim!
     whiskers = [];
     const whiskerMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(skin.accent),
@@ -679,8 +1168,6 @@ export function createFishRig(
       emissiveIntensity: 0.25,
       roughness: 0.4,
     });
-
-    // Curved whisker geometry via TubeGeometry for super organic feel!
     const longCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
       new THREE.Vector3(0.42, -0.05, 0.25),
@@ -688,7 +1175,6 @@ export function createFishRig(
       new THREE.Vector3(1.38, -0.18, -0.82),
     ]);
     const longWGeo = new THREE.TubeGeometry(longCurve, 12, 0.032, 6, false);
-
     const shortCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
       new THREE.Vector3(0.24, -0.15, 0.2),
@@ -716,7 +1202,6 @@ export function createFishRig(
       whiskers.push(chin2);
     }
 
-    // Wide catfish lip/snout ridge
     const lip = new THREE.Mesh(
       new THREE.TorusGeometry(0.24, 0.055, 8, 16, Math.PI),
       whiskerMat
@@ -726,96 +1211,627 @@ export function createFishRig(
     root.add(lip);
   }
 
-  // Iconic Deep-Sea Anglerfish Lure (Curved Illicium + Glowing Esca Bulb + Wide Fanged Jaw!)
-  let anglerLantern: THREE.Group | undefined;
-  let anglerBulb: THREE.Mesh | undefined;
+  // 2. ANGLERFISH (Melanocetus Blackdevil):
+  //    Gaping crimson-black cavernous maw, massive hinged oblique underbite jaw with chin spine,
+  //    26 curved translucent inward-hooked needle fangs, armored brow crests, dermal cirri,
+  //    and a gnarled tapered bioluminescent illicium rod with multi-filament esca lantern!
   if (skinId === "angler") {
-    anglerLantern = new THREE.Group();
-    anglerLantern.position.set(0, 0.56, 0.72);
+    const abyssalBoneMat = new THREE.MeshStandardMaterial({
+      color: 0x130e26,
+      bumpMap: getAnglerBumpTexture(),
+      bumpScale: 0.06,
+      roughness: 0.38,
+      metalness: 0.16,
+      emissive: 0x0c0720,
+      emissiveIntensity: 0.25,
+    });
+    const innerMawMat = new THREE.MeshStandardMaterial({
+      color: 0x22040f,
+      emissive: 0x1a020b,
+      emissiveIntensity: 0.3,
+      roughness: 0.88,
+      side: THREE.DoubleSide,
+    });
+    const fangMat = new THREE.MeshStandardMaterial({
+      color: 0xeefaff,
+      emissive: 0x7dd3fc,
+      emissiveIntensity: 0.32,
+      roughness: 0.12,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 0.92,
+    });
 
-    // Curved fishing stalk arching forward over the angler's mouth!
-    const rodCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0, 0.52, 0.35),
-      new THREE.Vector3(0, 0.56, 0.92),
-      new THREE.Vector3(0, 0.16, 1.24),
+    // Dark crimson-black recessed throat cavern right inside the open jaws
+    const throatCavern = new THREE.Mesh(
+      new THREE.SphereGeometry(0.56, 16, 14),
+      innerMawMat
+    );
+    throatCavern.scale.set(0.92, 0.72, 0.78);
+    throatCavern.position.set(0, -0.05, 0.78);
+    root.add(throatCavern);
+
+    // Sculpted upper overhanging snout / gum arch
+    const upperArchCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.58, -0.08, 0.64),
+      new THREE.Vector3(-0.46, 0.14, 1.02),
+      new THREE.Vector3(0, 0.24, 1.18),
+      new THREE.Vector3(0.46, 0.14, 1.02),
+      new THREE.Vector3(0.58, -0.08, 0.64),
     ]);
-    const rodGeo = new THREE.TubeGeometry(rodCurve, 14, 0.036, 7, false);
-    const rodMat = new THREE.MeshStandardMaterial({
-      color: 0x3b2d63,
-      emissive: 0x1e1b4b,
+    const upperArch = new THREE.Mesh(
+      new THREE.TubeGeometry(upperArchCurve, 18, 0.095, 8, false),
+      abyssalBoneMat
+    );
+    root.add(upperArch);
+
+    // Helper to build an authentic curved inward-hooked translucent needle fang
+    const addCurvedFang = (
+      parent: THREE.Object3D,
+      origin: THREE.Vector3,
+      tipDir: THREE.Vector3,
+      length: number,
+      baseRad: number,
+      inwardHook: THREE.Vector3
+    ) => {
+      const mid = origin
+        .clone()
+        .addScaledVector(tipDir, length * 0.56)
+        .addScaledVector(inwardHook, length * 0.12);
+      const tip = origin
+        .clone()
+        .addScaledVector(tipDir, length)
+        .addScaledVector(inwardHook, length * 0.42);
+      const c = new THREE.CatmullRomCurve3([origin, mid, tip]);
+      const geo = createTaperedCurveGeometry(c, 7, 5, baseRad, 0.004);
+      parent.add(new THREE.Mesh(geo, fangMat));
+    };
+
+    // 12 uneven, recurved upper needle fangs hanging from the overhanging snout
+    const upperFangParams: [number, number, number][] = [
+      [0.14, 0.3, 0.032],
+      [0.24, 0.42, 0.04],
+      [0.34, 0.26, 0.028],
+      [0.44, 0.36, 0.036],
+      [0.56, 0.24, 0.026],
+      [0.66, 0.34, 0.034],
+      [0.76, 0.26, 0.028],
+      [0.86, 0.38, 0.038],
+      [0.29, 0.22, 0.024],
+      [0.5, 0.32, 0.032],
+      [0.71, 0.22, 0.024],
+      [0.19, 0.2, 0.022],
+    ];
+    for (const [u, len, rad] of upperFangParams) {
+      const pt = upperArchCurve.getPointAt(u);
+      const inward = new THREE.Vector3(-pt.x * 0.55, 0.15, -0.75).normalize();
+      const dir = new THREE.Vector3(-pt.x * 0.08, -1, 0.12).normalize();
+      addCurvedFang(
+        root,
+        pt.clone().add(new THREE.Vector3(0, -0.04, 0.02)),
+        dir,
+        len,
+        rad,
+        inward
+      );
+    }
+
+    // MASSIVE HINGED PROTRUDING OBLIQUE LOWER JAW (subtle breathing flex in animateFishRig!)
+    anglerJaw = new THREE.Group();
+    anglerJaw.position.set(0, -0.24, 0.62);
+
+    const lowerArchCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.6, 0.12, 0.02),
+      new THREE.Vector3(-0.54, -0.05, 0.46),
+      new THREE.Vector3(-0.28, -0.02, 0.8),
+      new THREE.Vector3(0, 0.08, 0.92),
+      new THREE.Vector3(0.28, -0.02, 0.8),
+      new THREE.Vector3(0.54, -0.05, 0.46),
+      new THREE.Vector3(0.6, 0.12, 0.02),
+    ]);
+    const lowerMandible = new THREE.Mesh(
+      new THREE.TubeGeometry(lowerArchCurve, 22, 0.13, 9, false),
+      abyssalBoneMat
+    );
+    anglerJaw.add(lowerMandible);
+
+    // Muscular floor of the lower jaw + iconic sharp symphysial chin spine!
+    const jawFloor = new THREE.Mesh(
+      new THREE.SphereGeometry(0.54, 14, 10),
+      abyssalBoneMat
+    );
+    jawFloor.scale.set(0.95, 0.34, 1.05);
+    jawFloor.position.set(0, -0.14, 0.44);
+    jawFloor.rotation.x = -0.18;
+    anglerJaw.add(jawFloor);
+
+    const chinSpine = new THREE.Mesh(
+      new THREE.ConeGeometry(0.085, 0.34, 6),
+      abyssalBoneMat
+    );
+    chinSpine.position.set(0, -0.14, 0.96);
+    chinSpine.rotation.x = Math.PI * 0.62;
+    anglerJaw.add(chinSpine);
+
+    // 14 iconic huge recurved lower-jaw fangs (longest savage canines near the front!)
+    const lowerFangParams: [number, number, number][] = [
+      [0.12, 0.28, 0.032],
+      [0.2, 0.36, 0.038],
+      [0.27, 0.25, 0.028],
+      [0.34, 0.48, 0.044],
+      [0.41, 0.34, 0.034],
+      [0.47, 0.56, 0.048],
+      [0.53, 0.54, 0.048],
+      [0.59, 0.32, 0.034],
+      [0.66, 0.48, 0.044],
+      [0.73, 0.26, 0.028],
+      [0.8, 0.38, 0.038],
+      [0.88, 0.28, 0.032],
+      [0.38, 0.22, 0.024],
+      [0.62, 0.22, 0.024],
+    ];
+    for (const [u, len, rad] of lowerFangParams) {
+      const pt = lowerArchCurve.getPointAt(u);
+      const inward = new THREE.Vector3(-pt.x * 0.55, -0.12, -0.82).normalize();
+      const dir = new THREE.Vector3(-pt.x * 0.08, 1, 0.14).normalize();
+      addCurvedFang(
+        anglerJaw,
+        pt.clone().add(new THREE.Vector3(0, 0.05, 0.02)),
+        dir,
+        len,
+        rad,
+        inward
+      );
+    }
+
+    // Subtle abyssal dermal cirri (fleshy skin tassels) hanging under the lower jaw
+    const cirriMat = new THREE.MeshStandardMaterial({
+      color: 0x3b2667,
+      emissive: 0x164e63,
+      emissiveIntensity: 0.45,
+      transparent: true,
+      opacity: 0.82,
       roughness: 0.4,
     });
-    anglerLantern.add(new THREE.Mesh(rodGeo, rodMat));
+    for (const side of [-1, 1]) {
+      for (let c = 0; c < 3; c++) {
+        const cir = new THREE.Mesh(
+          new THREE.ConeGeometry(0.032, 0.26 + c * 0.06, 5),
+          cirriMat
+        );
+        cir.position.set(
+          side * (0.24 + c * 0.18),
+          -0.22,
+          0.74 - c * 0.22
+        );
+        cir.rotation.set(Math.PI + 0.25, 0, side * 0.32);
+        anglerJaw.add(cir);
+        flutterParts.push(cir);
+      }
+    }
+    root.add(anglerJaw);
 
-    // Glowing Esca Lantern Bulb + translucent outer aura + real PointLight!
+    // Armored overhanging brow crests + jagged dorsal head spines
+    for (const side of [-1, 1]) {
+      const browCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.26, 0.48, 0.48),
+        new THREE.Vector3(side * 0.48, 0.44, 0.8),
+        new THREE.Vector3(side * 0.42, 0.34, 1.04),
+      ]);
+      const brow = new THREE.Mesh(
+        createTaperedCurveGeometry(browCurve, 8, 6, 0.09, 0.035),
+        abyssalBoneMat
+      );
+      root.add(brow);
+
+      // Fierce tiny brow horn jutting back over each eye
+      const horn = new THREE.Mesh(
+        new THREE.ConeGeometry(0.052, 0.28, 5),
+        abyssalBoneMat
+      );
+      horn.position.set(side * 0.45, 0.48, 0.78);
+      horn.rotation.set(-0.55, 0, side * -0.45);
+      root.add(horn);
+    }
+
+    // 4 gnarled dorsal armor spikes running along the hunched spine
+    for (let s = 0; s < 4; s++) {
+      const sp = new THREE.Mesh(
+        new THREE.ConeGeometry(0.055 - s * 0.008, 0.34 - s * 0.04, 5),
+        abyssalBoneMat
+      );
+      sp.position.set(0, 0.64 - s * 0.09, 0.22 - s * 0.26);
+      sp.rotation.x = -0.68 - s * 0.1;
+      root.add(sp);
+    }
+
+    // ICONIC GNARLED TAPERED ILLICIUM ROD + MULTI-FILAMENT BIOLUMINESCENT ESCA LANTERN!
+    anglerLantern = new THREE.Group();
+    anglerLantern.position.set(0, 0.56, 0.56);
+
+    // Fleshy base socket on forehead
+    const socket = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 10, 10),
+      abyssalBoneMat
+    );
+    socket.scale.set(0.9, 0.75, 1.2);
+    anglerLantern.add(socket);
+
+    const rodCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0.58, 0.28),
+      new THREE.Vector3(0, 0.76, 0.84),
+      new THREE.Vector3(0, 0.48, 1.34),
+      new THREE.Vector3(0, 0.14, 1.48),
+    ]);
+    const rodGeo = createTaperedCurveGeometry(rodCurve, 20, 7, 0.058, 0.018);
+    anglerLantern.add(new THREE.Mesh(rodGeo, abyssalBoneMat));
+
+    // Esca Lantern Tip Group
+    const escaPos = new THREE.Vector3(0, 0.06, 1.5);
     const bulbMat = new THREE.MeshStandardMaterial({
-      color: 0xdffbff,
+      color: 0xe6ffff,
+      emissive: 0x00f5d4,
+      emissiveIntensity: 3.2,
+      roughness: 0.06,
+    });
+    anglerBulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 14), bulbMat);
+    anglerBulb.scale.set(0.88, 1.22, 0.88);
+    anglerBulb.position.copy(escaPos);
+
+    // Translucent outer bioluminescent lantern shell
+    const shellMat = new THREE.MeshStandardMaterial({
+      color: 0x67e8f9,
+      emissive: 0x22d3ee,
+      emissiveIntensity: 1.4,
+      transparent: true,
+      opacity: 0.45,
+      roughness: 0.12,
+      side: THREE.DoubleSide,
+    });
+    const escaShell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.21, 14, 14),
+      shellMat
+    );
+    escaShell.scale.set(0.92, 1.28, 0.92);
+    escaShell.position.copy(escaPos);
+
+    // 6 delicate glowing bioluminescent lure filaments fanning & dangling from the esca bulb!
+    const filamentMat = new THREE.MeshStandardMaterial({
+      color: 0xa5f3fc,
       emissive: 0x00f5d4,
       emissiveIntensity: 2.2,
-      roughness: 0.08,
-    });
-    anglerBulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 14), bulbMat);
-    anglerBulb.position.set(0, 0.12, 1.25);
-
-    const haloMat = new THREE.MeshBasicMaterial({
-      color: 0x5efce8,
       transparent: true,
-      opacity: 0.38,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
+      opacity: 0.85,
+      roughness: 0.2,
     });
-    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), haloMat);
-    halo.position.copy(anglerBulb.position);
+    for (let f = 0; f < 6; f++) {
+      const ang = (f / 6) * Math.PI * 2;
+      const fx = Math.cos(ang);
+      const fz = Math.sin(ang);
+      const filCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(fx * 0.06, -0.08, fz * 0.06),
+        new THREE.Vector3(fx * 0.19, -0.22, fz * 0.19),
+        new THREE.Vector3(fx * 0.12, -0.44 - (f % 2) * 0.1, fz * 0.12),
+      ]);
+      const fil = new THREE.Mesh(
+        createTaperedCurveGeometry(filCurve, 8, 4, 0.014, 0.003),
+        filamentMat
+      );
+      fil.position.copy(escaPos);
+      anglerLantern.add(fil);
+      flutterParts.push(fil);
+    }
 
-    const lureLight = new THREE.PointLight(0x00f5d4, 2.2, 18, 1.5);
-    lureLight.position.copy(anglerBulb.position);
-
-    anglerLantern.add(anglerBulb, halo, lureLight);
-    root.add(anglerLantern);
-
-    // Wide menacing lower jaw + tiny gleaming white needle fangs!
-    const jawMat = new THREE.MeshStandardMaterial({
-      color: 0x16122c,
-      roughness: 0.45,
-    });
-    const lowerJaw = new THREE.Mesh(
-      new THREE.TorusGeometry(0.42, 0.1, 8, 18, Math.PI),
-      jawMat
+    // Dual layered volumetric glow halo
+    const innerHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 12, 12),
+      new THREE.MeshBasicMaterial({
+        color: 0x5efce8,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
     );
-    lowerJaw.position.set(0, -0.22, 0.95);
-    lowerJaw.rotation.set(Math.PI / 2 - 0.28, 0, 0);
-    root.add(lowerJaw);
+    innerHalo.position.copy(escaPos);
 
-    const fangGeo = new THREE.ConeGeometry(0.038, 0.24, 5);
-    const fangMat = new THREE.MeshStandardMaterial({
-      color: 0xf8fafc,
-      emissive: 0x94a3b8,
-      emissiveIntensity: 0.35,
-      roughness: 0.15,
+    const outerHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.56, 12, 12),
+      new THREE.MeshBasicMaterial({
+        color: 0x0ea5e9,
+        transparent: true,
+        opacity: 0.18,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    outerHalo.position.copy(escaPos);
+
+    // Strong close-range lantern PointLight casting dramatic spooky cyan light onto the fanged jaws!
+    const lureLight = new THREE.PointLight(0x00f5d4, 3.2, 20, 1.4);
+    lureLight.position.copy(escaPos);
+
+    anglerLantern.add(anglerBulb, escaShell, innerHalo, outerHalo, lureLight);
+    root.add(anglerLantern);
+  }
+
+  // 3. LIONFISH: 13 Dramatic Dorsal Crown Spines + 12 Fanned Pectoral Plumes + Brow Horns!
+  if (skinId === "lionfish") {
+    const spineRedMat = new THREE.MeshStandardMaterial({
+      color: 0xb91c1c,
+      emissive: 0x5c0a16,
+      emissiveIntensity: 0.3,
+      roughness: 0.3,
     });
-    for (let f = -3; f <= 3; f++) {
-      const ang = (f / 3.5) * 1.15;
-      const fx = Math.sin(ang) * 0.41;
-      const fz = 0.95 + Math.cos(ang) * 0.38;
-      // Lower fangs pointing up
-      const lf = new THREE.Mesh(fangGeo, fangMat);
-      lf.position.set(fx, -0.1, fz);
-      lf.rotation.x = -0.22;
-      root.add(lf);
+    const spineCreamMat = new THREE.MeshStandardMaterial({
+      color: 0xfff5e4,
+      emissive: 0xffb4a2,
+      emissiveIntensity: 0.2,
+      roughness: 0.25,
+    });
+    const rayGeo = new THREE.ConeGeometry(0.045, 1.45, 6);
+    rayGeo.translate(0, 0.72, 0);
 
-      // Upper fangs pointing down
-      if (Math.abs(f) <= 2) {
-        const uf = new THREE.Mesh(fangGeo, fangMat);
-        uf.scale.setScalar(0.8);
-        uf.position.set(fx * 0.92, 0.14, fz - 0.03);
-        uf.rotation.x = Math.PI + 0.18;
-        root.add(uf);
+    // 13 towering radiating dorsal crown spines
+    for (let i = 0; i < 13; i++) {
+      const t = i / 12; // 0 front -> 1 rear
+      const zPos = 0.62 - t * 1.45;
+      const lenScale = 0.75 + Math.sin(t * Math.PI) * 0.55;
+      const spine = new THREE.Mesh(
+        rayGeo,
+        i % 2 === 0 ? spineRedMat : spineCreamMat
+      );
+      spine.scale.set(1, lenScale, 1);
+      spine.position.set((i % 2 === 0 ? 1 : -1) * 0.03, 0.42, zPos);
+      spine.rotation.set(-0.25 - t * 0.85, 0, (i % 2 === 0 ? 1 : -1) * 0.16);
+      root.add(spine);
+      flutterParts.push(spine);
+    }
+
+    // 12 grand fanned wing-like pectoral feather rays (6 per side!)
+    const wingRayGeo = new THREE.ConeGeometry(0.055, 1.55, 6);
+    wingRayGeo.translate(0, 0.77, 0);
+    for (const side of [-1, 1]) {
+      for (let r = 0; r < 6; r++) {
+        const frac = r / 5;
+        const ray = new THREE.Mesh(
+          wingRayGeo,
+          r % 2 === 0 ? spineCreamMat : spineRedMat
+        );
+        ray.scale.set(0.95, 0.72 + Math.sin(frac * Math.PI) * 0.45, 0.95);
+        ray.position.set(side * 0.32, -0.02 + frac * 0.14, 0.42 - frac * 0.26);
+        ray.rotation.set(
+          -0.25 - frac * 0.5,
+          side * (-0.3 - frac * 0.25),
+          side * (-1.15 - frac * 0.48)
+        );
+        root.add(ray);
+        flutterParts.push(ray);
       }
+      // Ornate brow horn above each eye
+      const horn = new THREE.Mesh(
+        new THREE.ConeGeometry(0.04, 0.42, 5),
+        spineRedMat
+      );
+      horn.position.set(side * 0.22, 0.42, 0.85);
+      horn.rotation.set(0.2, 0, side * -0.35);
+      root.add(horn);
     }
   }
 
-  // Glossy Eyes positioned anatomically per species
+  // 4. HAMMERHEAD SHARK: Sculpted Wide T-Shaped Cephalofoil + Jaw!
+  if (skinId === "hammerhead") {
+    const hammerMat = new THREE.MeshStandardMaterial({
+      color: 0x4b657a,
+      roughness: 0.22,
+      metalness: 0.28,
+    });
+    // Wide sculpted hammer bar across snout
+    const barGeo = new THREE.BoxGeometry(1.56, 0.22, 0.44);
+    const bPos = barGeo.attributes.position;
+    for (let i = 0; i < bPos.count; i++) {
+      const bx = bPos.getX(i);
+      const bz = bPos.getZ(i);
+      // Sweep outer hammer tips slightly backward & taper cleanly
+      bPos.setZ(i, bz - Math.abs(bx) * 0.22);
+    }
+    barGeo.computeVertexNormals();
+    const hammerBar = new THREE.Mesh(barGeo, hammerMat);
+    hammerBar.position.set(0, 0.04, 1.56);
+    root.add(hammerBar);
+
+    // Rounded end caps on both hammer tips
+    const capGeo = new THREE.SphereGeometry(0.19, 10, 10);
+    for (const side of [-1, 1]) {
+      const cap = new THREE.Mesh(capGeo, hammerMat);
+      cap.scale.set(0.9, 0.72, 1.15);
+      cap.position.set(side * 0.76, 0.04, 1.38);
+      root.add(cap);
+    }
+  }
+
+  // 5. PUFFERFISH: 44 Fibonacci Defensive Spines + Cute Pouty Lips!
+  if (skinId === "puffer" && pufferGroup) {
+    pufferSpines = [];
+    const spineGeo = new THREE.ConeGeometry(0.042, 0.34, 5);
+    spineGeo.translate(0, 0.17, 0);
+    const spineMat = new THREE.MeshStandardMaterial({
+      color: 0xfff3d1,
+      emissive: 0x6b4f1d,
+      emissiveIntensity: 0.18,
+      roughness: 0.35,
+    });
+
+    const count = 44;
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    const upVec = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < count; i++) {
+      const y = 1 - (i / (count - 1)) * 2;
+      const rad = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = goldenAngle * i;
+      const nx = Math.cos(theta) * rad;
+      const nz = Math.sin(theta) * rad;
+      // Leave small clear zone right around eyes & mouth at +Z
+      if (nz > 0.72 && Math.abs(nx) < 0.55) continue;
+
+      const dir = new THREE.Vector3(nx, y, nz).normalize();
+      const spine = new THREE.Mesh(spineGeo, spineMat);
+      // Seat each spine base firmly inside the plump ellipsoid surface so zero spines float!
+      spine.position.set(nx * 0.72, y * 0.68, nz * 0.82);
+      spine.quaternion.setFromUnitVectors(upVec, dir);
+      pufferGroup.add(spine);
+      pufferSpines.push(spine);
+    }
+
+    // Cute pouty coral-pink lips seated directly on front snout
+    const lip = new THREE.Mesh(
+      new THREE.TorusGeometry(0.14, 0.055, 8, 16),
+      new THREE.MeshStandardMaterial({ color: 0xff8fab, roughness: 0.35 })
+    );
+    lip.position.set(0, -0.06, 0.92);
+    pufferGroup.add(lip);
+  }
+
+  // 6. SWORDFISH / SAILFISH: Long Sharp Sword Bill + Fin Rib Spines on Towering Sail!
+  if (skinId === "swordfish") {
+    const billMat = new THREE.MeshStandardMaterial({
+      color: 0xdbeafe,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.2,
+      roughness: 0.16,
+      metalness: 0.65,
+    });
+    const bill = new THREE.Mesh(
+      new THREE.ConeGeometry(0.085, 1.75, 10),
+      billMat
+    );
+    bill.rotation.x = Math.PI / 2;
+    bill.position.set(0, 0.04, 2.48);
+    root.add(bill);
+
+    // Sculpted dark-sapphire support ribs inside the towering dorsal sail
+    const ribMat = new THREE.MeshStandardMaterial({
+      color: 0x0a1c4a,
+      roughness: 0.3,
+    });
+    for (let r = 0; r < 8; r++) {
+      const t = r / 7;
+      const h = 0.55 + Math.sin(t * Math.PI * 0.85 + 0.35) * 0.92;
+      const rib = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.016, 0.024, h, 5),
+        ribMat
+      );
+      rib.position.set(0, 0.36 + h * 0.45, 0.78 - t * 1.85);
+      rib.rotation.x = -0.25 - t * 0.35;
+      root.add(rib);
+    }
+  }
+
+  // 7. LEAFY SEADRAGON: Sculpted Attached Dragon Head + Tubular Trumpet Snout + 16 Broad Fluttering Botanical Kelp-Leaves!
+  if (skinId === "seadragon") {
+    const dragonHeadMat = new THREE.MeshStandardMaterial({
+      color: 0x16805f,
+      emissive: 0x0a3d2e,
+      emissiveIntensity: 0.35,
+      roughness: 0.3,
+    });
+    const snoutMat = new THREE.MeshStandardMaterial({
+      color: 0xe9c46a,
+      emissive: 0x6b5114,
+      emissiveIntensity: 0.25,
+      roughness: 0.3,
+    });
+
+    // Helper matching the exact S-curve centerline of getBodyGeometry("seadragon")
+    const dragonCenterY = (z: number) => {
+      const zn = THREE.MathUtils.clamp((z / 1.65 + 1) * 0.5, 0, 1);
+      return (
+        Math.sin((zn - 0.15) * Math.PI * 1.15) * 0.28 +
+        (zn > 0.7 ? (zn - 0.7) * 0.55 : 0)
+      );
+    };
+
+    // Sculpted dragon head & crest seamlessly joining the arched neck at z = 1.48!
+    const headY = dragonCenterY(1.48);
+    const dragonHead = new THREE.Mesh(
+      new THREE.SphereGeometry(0.22, 12, 10),
+      dragonHeadMat
+    );
+    dragonHead.scale.set(0.85, 0.92, 1.35);
+    dragonHead.position.set(0, headY, 1.48);
+    root.add(dragonHead);
+
+    // Ornate crown crest on top of the dragon head
+    const crest = new THREE.Mesh(
+      new THREE.ConeGeometry(0.055, 0.34, 5),
+      snoutMat
+    );
+    crest.position.set(0, headY + 0.22, 1.42);
+    crest.rotation.x = -0.45;
+    root.add(crest);
+
+    // Tubular trumpet snout seamlessly extending out of the dragon head!
+    const snout = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.048, 0.095, 0.78, 10),
+      snoutMat
+    );
+    snout.rotation.x = Math.PI / 2 + 0.12;
+    snout.position.set(0, headY - 0.04, 1.94);
+    root.add(snout);
+
+    // Sculpted solid botanical kelp-leaf frond (flattened diamond-leaf ellipsoid so faces are 100% solid from every angle!)
+    const leafGeo = new THREE.SphereGeometry(0.42, 10, 8);
+    leafGeo.scale(0.09, 1.35, 0.48);
+    leafGeo.translate(0, 0.52, 0);
+    leafGeo.computeVertexNormals();
+
+    const leafColors = [0x34d399, 0x64ffda, 0xf5c451, 0x10b981];
+    const leafMats = leafColors.map(
+      (col) =>
+        new THREE.MeshStandardMaterial({
+          color: col,
+          emissive: col,
+          emissiveIntensity: 0.45,
+          transparent: true,
+          opacity: 0.9,
+          side: THREE.DoubleSide,
+          roughness: 0.28,
+        })
+    );
+
+    // 16 lush botanical kelp leaves sprouting DIRECTLY from the arched spine & belly!
+    const leafSpecs: [number, number, number, number, number, number][] = [
+      // [x, yOffsetFromCenterline, z, rotX, rotY, rotZ]
+      [0, 0.18, 1.25, -0.35, 0, 0],
+      [0.12, 0.2, 0.92, -0.28, 0.3, -0.45],
+      [-0.12, 0.2, 0.92, -0.28, -0.3, 0.45],
+      [0.14, 0.22, 0.48, -0.45, 0.4, -0.5],
+      [-0.14, 0.22, 0.48, -0.45, -0.4, 0.5],
+      [0, 0.26, 0.12, -0.52, 0, 0],
+      [0.13, 0.22, -0.32, -0.62, 0.35, -0.55],
+      [-0.13, 0.22, -0.32, -0.62, -0.35, 0.55],
+      [0, 0.18, -0.78, -0.72, 0, 0],
+      [0.12, -0.16, 0.72, 2.55, 0.25, -0.4],
+      [-0.12, -0.16, 0.72, 2.55, -0.25, 0.4],
+      [0.13, -0.22, 0.14, 2.68, 0.3, -0.45],
+      [-0.13, -0.22, 0.14, 2.68, -0.3, 0.45],
+      [0, -0.18, -0.48, 2.75, 0, 0],
+      [0.08, -0.06, -1.15, -0.9, 0.3, -0.45],
+      [-0.08, -0.06, -1.15, -0.9, -0.3, 0.45],
+    ];
+
+    leafSpecs.forEach(([lx, lyOff, lz, rx, ry, rz], idx) => {
+      const leaf = new THREE.Mesh(leafGeo, leafMats[idx % leafMats.length]);
+      leaf.position.set(lx, dragonCenterY(lz) + lyOff, lz);
+      leaf.rotation.set(rx, ry, rz);
+      leaf.scale.setScalar(0.62 + (idx % 3) * 0.2);
+      root.add(leaf);
+      flutterParts.push(leaf);
+    });
+  }
+
+  // Glossy Eyes positioned anatomically per species!
   if (!sharedEyeWhiteGeo) {
     sharedEyeWhiteGeo = new THREE.SphereGeometry(0.11, 10, 10);
   }
@@ -825,13 +1841,17 @@ export function createFishRig(
 
   const eyeWhiteMat = new THREE.MeshStandardMaterial({
     color:
-      skinId === "catfish"
+      skinId === "catfish" || skinId === "lionfish"
         ? 0xfef08a
         : skinId === "angler"
           ? 0x7ef9ff
-          : 0xffffff,
-    emissive: skinId === "angler" ? 0x00e5ff : 0x000000,
-    emissiveIntensity: skinId === "angler" ? 0.65 : 0,
+          : skinId === "seadragon"
+            ? 0x64ffda
+            : 0xffffff,
+    emissive:
+      skinId === "angler" || skinId === "seadragon" ? 0x00e5ff : 0x000000,
+    emissiveIntensity:
+      skinId === "angler" || skinId === "seadragon" ? 0.65 : 0,
     roughness: 0.12,
     metalness: 0.08,
   });
@@ -841,38 +1861,59 @@ export function createFishRig(
     metalness: 0.25,
   });
 
+  // For Hammerhead, eyes sit on the outer tips of the hammer!
   const eyeX =
-    skinId === "catfish"
-      ? 0.34
-      : skinId === "angler"
+    skinId === "hammerhead"
+      ? 0.84
+      : skinId === "puffer"
         ? 0.42
-        : skinId === "idol" || skinId === "emperor"
-          ? 0.15
-          : 0.24;
+        : skinId === "angler"
+          ? 0.46
+          : skinId === "catfish"
+            ? 0.34
+            : skinId === "seadragon"
+              ? 0.18
+              : skinId === "idol" || skinId === "emperor"
+                ? 0.15
+                : 0.24;
   const eyeY =
-    skinId === "catfish"
-      ? 0.16
-      : skinId === "angler"
-        ? 0.24
-        : skinId === "mandarin"
-          ? 0.22
-          : 0.15;
+    skinId === "hammerhead"
+      ? 0.06
+      : skinId === "seadragon"
+        ? 0.28
+        : skinId === "puffer"
+          ? 0.24
+          : skinId === "angler"
+            ? 0.3
+            : skinId === "mandarin"
+              ? 0.22
+              : 0.15;
   const eyeZ =
-    skinId === "catfish"
-      ? 1.12
-      : skinId === "angler"
-        ? 0.88
-        : skinId === "idol"
-          ? 0.72
-          : 0.78;
+    skinId === "hammerhead"
+      ? 1.4
+      : skinId === "seadragon"
+        ? 1.54
+        : skinId === "swordfish"
+          ? 1.24
+          : skinId === "catfish"
+            ? 1.12
+            : skinId === "puffer"
+              ? 0.68
+              : skinId === "angler"
+                ? 0.86
+                : skinId === "idol"
+                  ? 0.72
+                  : 0.78;
   const eyeScale =
-    skinId === "mandarin"
-      ? 1.25
-      : skinId === "angler"
-        ? 1.18
-        : skinId === "catfish"
-          ? 0.92
-          : 1.0;
+    skinId === "puffer"
+      ? 1.55
+      : skinId === "mandarin"
+        ? 1.25
+        : skinId === "angler"
+          ? 0.96
+          : skinId === "hammerhead"
+            ? 0.95
+            : 1.0;
 
   for (const side of [-1, 1]) {
     const eyeGroup = new THREE.Group();
@@ -882,7 +1923,7 @@ export function createFishRig(
     const pupil = new THREE.Mesh(sharedEyePupilGeo, eyePupilMat);
     pupil.position.set(side * 0.052, 0.008, 0.05);
     eyeGroup.add(white, pupil);
-    root.add(eyeGroup);
+    bodyParent.add(eyeGroup);
   }
 
   return {
@@ -896,6 +1937,11 @@ export function createFishRig(
     whiskers,
     anglerLantern,
     anglerBulb,
+    anglerJaw,
+    flutterParts: flutterParts.length > 0 ? flutterParts : undefined,
+    pufferGroup,
+    pufferSpines,
+    puffAmount: 0,
     swimPhase: Math.random() * Math.PI * 2,
     emissiveMaterials: [bodyMat, finMat],
   };
@@ -925,18 +1971,49 @@ export function animateFishRig(
     for (let i = 0; i < rig.whiskers.length; i++) {
       rig.whiskers[i].rotation.y =
         Math.sin(rig.swimPhase * 0.65 + i * 0.9) * 0.12;
-      rig.whiskers[i].rotation.z =
-        Math.cos(rig.swimPhase * 0.55 + i) * 0.08;
+      rig.whiskers[i].rotation.z = Math.cos(rig.swimPhase * 0.55 + i) * 0.08;
     }
   }
 
   if (rig.anglerLantern) {
-    rig.anglerLantern.rotation.x = Math.sin(rig.swimPhase * 0.7) * 0.1;
-    rig.anglerLantern.rotation.z = Math.cos(rig.swimPhase * 0.55) * 0.08;
+    rig.anglerLantern.rotation.x = Math.sin(rig.swimPhase * 0.65) * 0.12;
+    rig.anglerLantern.rotation.z = Math.cos(rig.swimPhase * 0.5) * 0.09;
   }
   if (rig.anglerBulb) {
-    const pulse = 1 + Math.sin(rig.swimPhase * 0.9) * 0.14;
-    rig.anglerBulb.scale.setScalar(pulse);
+    const pulse = 1 + Math.sin(rig.swimPhase * 0.85) * 0.15;
+    rig.anglerBulb.scale.set(0.88 * pulse, 1.22 * pulse, 0.88 * pulse);
+  }
+  if (rig.anglerJaw) {
+    // Subtle menacing abyssal jaw breathing / chomp rhythm
+    rig.anglerJaw.rotation.x = 0.05 + Math.sin(rig.swimPhase * 0.45) * 0.085;
+  }
+
+  // Graceful cascading wave for Lionfish crown/plumes & Leafy Seadragon kelp leaves!
+  if (rig.flutterParts) {
+    for (let i = 0; i < rig.flutterParts.length; i++) {
+      const p = rig.flutterParts[i];
+      p.rotation.y += Math.sin(rig.swimPhase * 0.6 + i * 0.65) * 0.008;
+    }
+  }
+
+  // Dynamic Pufferfish Inflation on Boost (or gentle rhythmic puff in preview)!
+  if (rig.pufferGroup && rig.pufferSpines) {
+    const targetPuff = speedRatio > 0.95 ? 1 : 0;
+    rig.puffAmount = THREE.MathUtils.lerp(
+      rig.puffAmount ?? 0,
+      targetPuff,
+      Math.min(1, dt * 6)
+    );
+    const puffScale = 1 + rig.puffAmount * 0.34;
+    rig.pufferGroup.scale.set(
+      puffScale,
+      puffScale,
+      1 + rig.puffAmount * 0.22
+    );
+    const spineScale = 1 + rig.puffAmount * 0.45;
+    for (const sp of rig.pufferSpines) {
+      sp.scale.set(1, spineScale, 1);
+    }
   }
 
   if (rig.bodyBasePositions) {
@@ -1088,22 +2165,22 @@ export const NPC_SPECIES: FishSkinConfig[] = [
     conditionNote: "",
   },
   {
-    id: "emperor",
-    name: "Сапфировый ангел",
+    id: "puffer",
+    name: "Малыш-фугу",
     title: "",
     subtitle: "",
-    shape: "disc",
-    primary: "#1e3a8a",
-    secondary: "#ffd166",
-    accent: "#38bdf8",
-    finColor: "#fbbf24",
-    emissive: "#16295c",
-    pattern: "emperor",
-    swatch: ["#1e3a8a", "#ffd166", "#38bdf8"],
-    startRegionId: "colosseum_ruins",
+    shape: "puffer",
+    primary: "#e9b949",
+    secondary: "#fff6d6",
+    accent: "#7c4a1e",
+    finColor: "#fde68a",
+    emissive: "#4d3507",
+    pattern: "puffer",
+    swatch: ["#e9b949", "#fff6d6", "#7c4a1e"],
+    startRegionId: "lagoon",
     startRegionName: "",
     startPos: [0, 10, 0],
-    stats: { speed: 3, stamina: 3, sonar: 3, glow: 3 },
+    stats: { speed: 3, stamina: 4, sonar: 3, glow: 2 },
     storyTitle: "",
     storyText: "",
     conditionNote: "",

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { animateFishRig, createFishRig, FishRig } from "./fishMesh";
 import {
   FishSkinConfig,
+  FishSkinId,
   PLAYER_SKINS,
   RacerStanding,
   RaceStatus,
@@ -39,43 +40,43 @@ interface RivalRacer {
 const RIVAL_ROSTER: {
   id: string;
   name: string;
-  skinIndex: number;
+  skinId: FishSkinId;
   baseSpeed: number;
   color: string;
 }[] = [
   {
     id: "rival-lightning",
     name: "Молния",
-    skinIndex: 3, // Blue Tang
-    baseSpeed: 22.8,
+    skinId: "swordfish",
+    baseSpeed: 23.6,
     color: "#38bdf8",
   },
   {
     id: "rival-spark",
     name: "Искра",
-    skinIndex: 4, // Mandarin
-    baseSpeed: 21.6,
+    skinId: "mandarin",
+    baseSpeed: 21.8,
     color: "#ff9f1c",
   },
   {
     id: "rival-phantom",
-    name: "Призрак",
-    skinIndex: 6, // Moorish Idol
-    baseSpeed: 23.8,
-    color: "#facc15",
+    name: "Молот",
+    skinId: "hammerhead",
+    baseSpeed: 24.2,
+    color: "#94a3b8",
   },
   {
     id: "rival-comet",
     name: "Комета",
-    skinIndex: 5, // Emperor Angel
-    baseSpeed: 20.8,
-    color: "#818cf8",
+    skinId: "lionfish",
+    baseSpeed: 21.2,
+    color: "#fb7185",
   },
   {
     id: "rival-flash",
     name: "Вспышка",
-    skinIndex: 7, // Neon Betta
-    baseSpeed: 22.2,
+    skinId: "neon",
+    baseSpeed: 22.5,
     color: "#ff3cac",
   },
 ];
@@ -257,7 +258,8 @@ export class RaceManager {
 
     // Spawn 5 distinct Rival Racer Fish with glowing slipstream trails
     RIVAL_ROSTER.forEach((info, idx) => {
-      const skin: FishSkinConfig = PLAYER_SKINS[info.skinIndex];
+      const skin: FishSkinConfig =
+        PLAYER_SKINS.find((s) => s.id === info.skinId) ?? PLAYER_SKINS[0];
       const rig = createFishRig(skin, { scale: 1.05 });
       this.raceGroup.add(rig.root);
 

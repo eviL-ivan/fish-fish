@@ -1269,8 +1269,8 @@ export class UnderwaterEngine {
       // Desktop -> close crisp hero framing right in the visual center of the viewport!
       this.orbitYawOffset += dt * 0.18;
       const isPortrait = this.camera.aspect < 0.85;
-      const camDist = isPortrait ? 6.4 : 4.8;
-      const yOffset = isPortrait ? -1.15 : 0.05;
+      const camDist = isPortrait ? 6.9 : 5.3;
+      const yOffset = isPortrait ? -0.85 : 0.05;
       const xOffset = isPortrait ? 0 : -0.45; // Subtle shift on desktop so left dossier never touches hero fish!
 
       const targetPos = new THREE.Vector3(
