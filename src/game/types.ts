@@ -699,6 +699,100 @@ export interface DungeonHudState {
   armorLevel: number;
 }
 
+export interface HomeResources {
+  coralWood: number;
+  shellStone: number;
+  glowCrystal: number;
+}
+
+export const HOME_BUILD_COST: HomeResources = {
+  coralWood: 6,
+  shellStone: 5,
+  glowCrystal: 4,
+};
+
+export type HomeFurnitureId =
+  | "royal_bed"
+  | "coral_sofa"
+  | "pearl_lamp"
+  | "starfish_table"
+  | "mini_jelly_tank"
+  | "treasure_chest"
+  | "anemone_rug"
+  | "shell_gramophone";
+
+export interface HomeFurnitureDef {
+  id: HomeFurnitureId;
+  name: string;
+  cost: number;
+  desc: string;
+}
+
+export const HOME_FURNITURE_DEFS: HomeFurnitureDef[] = [
+  {
+    id: "royal_bed",
+    name: "Королевское Ложе-Ракушка",
+    cost: 6,
+    desc: "Роскошная жемчужная кровать с шёлковыми водорослями.",
+  },
+  {
+    id: "coral_sofa",
+    name: "Коралловый Диван",
+    cost: 4,
+    desc: "Мягкий диванчик из розового коралла и подушек-губок.",
+  },
+  {
+    id: "pearl_lamp",
+    name: "Жемчужный Торшер",
+    cost: 3,
+    desc: "Тёплый золотистый светильник для уюта в доме.",
+  },
+  {
+    id: "starfish_table",
+    name: "Столик с морскими звёздами",
+    cost: 4,
+    desc: "Резной стол из ракушки с чаем из ламинарии.",
+  },
+  {
+    id: "mini_jelly_tank",
+    name: "Мини-аквариум с медузками",
+    cost: 6,
+    desc: "Стеклянный купол с живыми светящимися мини-медузами.",
+  },
+  {
+    id: "treasure_chest",
+    name: "Домашний сундук сокровищ",
+    cost: 5,
+    desc: "Блестящий пиратский сундук для твоих находок.",
+  },
+  {
+    id: "anemone_rug",
+    name: "Ковёр из мягких актиний",
+    cost: 3,
+    desc: "Пышный переливающийся ковёр в центр комнаты.",
+  },
+  {
+    id: "shell_gramophone",
+    name: "Граммофон-Раковина",
+    cost: 7,
+    desc: "Музыкальная раковина, выпускающая светящиеся пузырьки.",
+  },
+];
+
+export interface HomeHudState {
+  built: boolean;
+  inside: boolean;
+  nearSite: boolean;
+  nearDoor: boolean;
+  nearBed: boolean;
+  nearExit: boolean;
+  canBuild: boolean;
+  resources: HomeResources;
+  ownedFurniture: HomeFurnitureId[];
+  sleepingFade: boolean;
+  wellRestedTimer: number;
+}
+
 export interface MinimapSnapshot {
   playerX: number;
   playerZ: number;
@@ -711,6 +805,7 @@ export interface MinimapSnapshot {
   landmarks: { x: number; z: number; label: string; color: string }[];
   activeGate: { x: number; z: number } | null;
   dungeonPortal: { x: number; z: number };
+  homeSite: { x: number; z: number; built: boolean };
 }
 
 export interface RelicInfo {
@@ -773,6 +868,10 @@ export interface HudState {
   hoboFollowing: boolean;
   hoboAsked: boolean;
   dungeon: DungeonHudState;
+  home: HomeHudState;
+  nearHermitCrabName: string | null;
+  wearingShellColor: string | null;
+  shellsStolenCount: number;
   minimap: MinimapSnapshot;
   // World Stats
   pearls: number;

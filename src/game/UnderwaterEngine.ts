@@ -5,10 +5,12 @@ import { CollectiblesManager } from "./collectibles";
 import { DUNGEON_PORTAL_POS, DungeonManager } from "./dungeonSystem";
 import { animateFishRig, createFishRig, FishRig } from "./fishMesh";
 import { FishVillageManager } from "./fishVillage";
+import { HOME_INTERIOR_Y, HOME_SITE_POS, HomeManager } from "./homeSystem";
 import {
   detectRegion,
   MerchantsAndBuildingsManager,
 } from "./merchantsAndBuildings";
+import { OceanCreaturesManager } from "./oceanCreatures";
 import { OceanLifeAndDangerManager } from "./oceanLifeAndDanger";
 import { ProgressionManager } from "./progression";
 import { RaceManager } from "./raceSystem";
@@ -19,6 +21,9 @@ import {
   CameraMode,
   FishSkinConfig,
   FishSkinId,
+  HOME_BUILD_COST,
+  HOME_FURNITURE_DEFS,
+  HomeFurnitureId,
   HookCaptureState,
   HudState,
   MerchantItemId,
@@ -81,6 +86,8 @@ export class UnderwaterEngine {
   private merchantsAndBuildings: MerchantsAndBuildingsManager;
   private fishVillage: FishVillageManager;
   private dungeon: DungeonManager;
+  private home: HomeManager;
+  private creatures: OceanCreaturesManager;
   private schools: FishSchoolManager;
   private collectibles: CollectiblesManager;
   private race: RaceManager;
@@ -234,6 +241,8 @@ export class UnderwaterEngine {
     );
     this.fishVillage = new FishVillageManager(this.scene);
     this.dungeon = new DungeonManager(this.scene);
+    this.home = new HomeManager(this.scene);
+    this.creatures = new OceanCreaturesManager(this.scene);
     this.schools = new FishSchoolManager(this.scene, 132);
     this.collectibles = new CollectiblesManager(this.scene, this.world.arches);
     this.race = new RaceManager(this.scene);
@@ -324,9 +333,19 @@ export class UnderwaterEngine {
   }
 
   private refreshQuests(): void {
+    const resTotal =
+      Math.min(HOME_BUILD_COST.coralWood, this.home.resources.coralWood) +
+      Math.min(HOME_BUILD_COST.shellStone, this.home.resources.shellStone) +
+      Math.min(HOME_BUILD_COST.glowCrystal, this.home.resources.glowCrystal);
     const { quests, newlyCompleted } = this.progression.evaluateQuests(
       this.collectibles.getCollectedCount(),
-      this.sunken.getRelics().length
+      this.sunken.getRelics().length,
+      {
+        homeBuilt: this.home.built,
+        homeResTotal: resTotal,
+        furnitureCount: this.home.ownedFurniture.size,
+        shellsStolen: this.creatures.shellsStolenCount,
+      }
     );
     this.cachedQuests = quests;
     if (newlyCompleted.length > 0) {
@@ -596,6 +615,17 @@ export class UnderwaterEngine {
   }
 
   public handlePrimaryInteract(): void {
+    if (this.home.inside) {
+      if (this.home.nearBed) {
+        this.sleepInHome();
+        return;
+      }
+      if (this.home.nearExit) {
+        this.exitHome();
+        return;
+      }
+      return;
+    }
     if (this.dungeon.active) {
       if (this.dungeon.nearReturnPortal) {
         this.exitDungeon();
@@ -605,13 +635,142 @@ export class UnderwaterEngine {
         this.openNearbyRiddle();
         return;
       }
-    } else if (this.dungeon.nearPortal) {
-      this.enterDungeon();
-      return;
+    } else {
+      if (this.home.nearSite && this.home.canBuildHouse()) {
+        this.buildPersonalHome();
+        return;
+      }
+      if (this.home.nearDoor) {
+        this.enterHome();
+        return;
+      }
+      if (this.creatures.nearHermitCrab) {
+        this.stealCrabShell();
+        return;
+      }
+      if (this.dungeon.nearPortal) {
+        this.enterDungeon();
+        return;
+      }
     }
     if (this.nearbyNpc) {
       this.openNearbyNpc();
     }
+  }
+
+  public buildPersonalHome(): boolean {
+    if (!this.home.buildHouse()) {
+      this.showToast(
+        `Нужно: ${HOME_BUILD_COST.coralWood} кораллов, ${HOME_BUILD_COST.shellStone} ракушек и ${HOME_BUILD_COST.glowCrystal} кристаллов`,
+        3.2
+      );
+      this.emitHud();
+      return false;
+    }
+    this.progression.addReward(15, 60);
+    this.audio.playFinishFanfare(true);
+    this.showToast(
+      "Твой Подводный Дом построен! Подплыви ко входу, чтобы зайти, поспать и обставить его!",
+      4.8
+    );
+    this.refreshQuests();
+    this.emitHud();
+    return true;
+  }
+
+  public enterHome(): void {
+    if (!this.home.built || this.home.inside) return;
+    this.activeNpc = null;
+    const pos = this.home.enterHouse();
+    this.playerPos.copy(pos);
+    this.yaw = Math.PI;
+    this.pitch = 0;
+    this.speed = 3;
+    this.camPos.set(0, HOME_INTERIOR_Y - 1.2, 11.5);
+    this.camLook.set(0, HOME_INTERIOR_Y - 3.5, -4);
+    this.audio.resume();
+    this.audio.playBubble(1.3);
+    this.showToast(
+      "Добро пожаловать домой! Подплыви к кровати, чтобы поспать, или нажми «Обставить»!",
+      3.8
+    );
+    this.emitHud();
+  }
+
+  public exitHome(): void {
+    if (!this.home.inside) return;
+    const ret = this.home.exitHouse();
+    this.playerPos.copy(ret);
+    this.yaw = 0;
+    this.pitch = 0;
+    this.camPos.set(ret.x, ret.y + 4, ret.z - 8);
+    this.audio.playBubble(1.1);
+    this.showToast("Ты выплыл на крыльцо своего дома!", 2.4);
+    this.emitHud();
+  }
+
+  public sleepInHome(): void {
+    if (!this.home.inside || this.home.sleepingFade) return;
+    this.home.triggerSleep();
+    this.stamina = 100;
+    this.dungeon.healFull();
+    this.audio.resume();
+    this.audio.playPearl();
+
+    const wasNight = this.nightMix > 0.45;
+    this.dayClock = wasNight ? 0.16 : 0.7;
+
+    // Funny bonus: if Hobo Fish followed you home, he finally sleeps peacefully and stops stinking!
+    const hoboSlept = this.fishVillage.washOffHobo();
+
+    this.emitHud();
+    window.setTimeout(() => {
+      if (this.disposed) return;
+      this.home.sleepingFade = false;
+      this.showToast(
+        hoboSlept
+          ? "Ты сладко выспался! Бродяга тоже выспался в углу, перестал вонять и уплыл счастливым!"
+          : wasNight
+            ? "Доброе солнечное утро! Силы, HP и бодрость восстановлены!"
+            : "Наступила волшебная биолюминесцентная ночь! Бодрость +20% на 60 сек!",
+        4.4
+      );
+      this.emitHud();
+    }, 1500);
+  }
+
+  public buyHomeFurniture(id: HomeFurnitureId): boolean {
+    const def = HOME_FURNITURE_DEFS.find((f) => f.id === id);
+    if (!def || this.home.ownedFurniture.has(id)) return false;
+    if (!this.progression.spendCurrency(def.cost)) {
+      this.showToast("Недостаточно жемчужин для этой мебели", 2.2);
+      this.emitHud();
+      return false;
+    }
+    this.home.buyFurniture(id);
+    this.progression.addReward(0, 15);
+    this.audio.playFinishFanfare(true);
+    this.showToast(`Установлено в доме: «${def.name}»!`, 3.2);
+    this.refreshQuests();
+    this.emitHud();
+    return true;
+  }
+
+  public stealCrabShell(): void {
+    const stolen = this.creatures.stealNearbyShell(
+      this.playerRig.root,
+      this.playerPos
+    );
+    if (!stolen) return;
+    this.home.addResource("shellStone", 1);
+    this.progression.addReward(3, 18);
+    this.audio.playRing(1.45);
+    this.showToast(
+      `Ты угнал ракушку у «${stolen.crabName}»! +1 Ракушка для дома, +3 ж. (Краб в панике!)`,
+      4.4
+    );
+    this.refreshQuests();
+    this.emitHud();
   }
 
   public acceptHoboSleepover(): void {
@@ -920,6 +1079,7 @@ export class UnderwaterEngine {
     this.playerRig.root.position.copy(oldPos);
     this.playerRig.root.quaternion.copy(oldQuat);
     this.playerRig.root.visible = this.cameraMode === "third";
+    this.creatures.reattachShellIfWearing(this.playerRig.root);
     this.scene.add(this.playerRig.root);
 
     if (this.started) {
@@ -1112,6 +1272,20 @@ export class UnderwaterEngine {
       this.dayPhaseLabel = "Рассвет";
     } else {
       this.dayPhaseLabel = "День";
+    }
+
+    // Warm cozy lighting inside Personal Underwater Home!
+    if (this.home.inside) {
+      this.fog.color.setHex(0x1f2a44);
+      this.fog.density = 0.004;
+      this.hemiLight.color.setHex(0xfff1d6);
+      this.hemiLight.groundColor.setHex(0x8d6e63);
+      this.hemiLight.intensity = 1.35;
+      this.sunLight.color.setHex(0xffdf9e);
+      this.sunLight.intensity = 0.85;
+      this.playerLight.intensity = 1.6;
+      this.playerLight.position.copy(this.playerPos);
+      return;
     }
 
     // Dedicated atmospheric lighting & crisp fog when inside the 3D Dungeon!
@@ -1351,7 +1525,9 @@ export class UnderwaterEngine {
     if (this.turboElixirTimer > 0) this.turboElixirTimer -= dt;
     if (this.treasureMapTimer > 0) this.treasureMapTimer -= dt;
 
-    const elixirMult = this.turboElixirTimer > 0 ? 1.3 : 1.0;
+    const elixirMult =
+      (this.turboElixirTimer > 0 ? 1.3 : 1.0) *
+      (this.home.wellRestedTimer > 0 ? 1.2 : 1.0);
     const speedMult = this.progression.getSpeedMultiplier(skin) * elixirMult;
     const inRace = this.race.status === "racing";
     const baseCruise = (inRace ? 19.0 : 18.0) * speedMult;
@@ -1417,7 +1593,11 @@ export class UnderwaterEngine {
 
     // BREACHING / LEAPING ABOVE THE WATER SURFACE INTO THE SKY & CLOUDS!
     const wasAbove = this.aboveWater;
-    if (!this.dungeon.active && this.playerPos.y >= WATER_SURFACE_Y) {
+    if (
+      !this.dungeon.active &&
+      !this.home.inside &&
+      this.playerPos.y >= WATER_SURFACE_Y
+    ) {
       if (!wasAbove) {
         // Launch smoothly upward into the sunlit sky!
         this.airVelY = Math.max(10.5, fy * this.speed + this.geyserUpwardVel);
@@ -1459,7 +1639,9 @@ export class UnderwaterEngine {
 
     this.playerPos.addScaledVector(this.playerVel, dt);
 
-    if (this.dungeon.active) {
+    if (this.home.inside) {
+      this.home.clampPlayerInsideHome(this.playerPos);
+    } else if (this.dungeon.active) {
       // Strictly keep player inside stone dungeon corridors, pillars & locked riddle barriers!
       this.dungeon.clampPlayerInDungeon(this.playerPos);
       this.resolveSolidCollisions(this.playerPos, this.dungeon.dungeonColliders);
@@ -1472,9 +1654,12 @@ export class UnderwaterEngine {
         this.playerPos.z = (this.playerPos.z / horizDist) * clamped;
       }
 
-      // SOLID 3D COLLISIONS: Prevent swimming through rocks, boulders, arch legs & village houses!
+      // SOLID 3D COLLISIONS: Prevent swimming through rocks, boulders, arch legs, village houses & built personal home!
       this.resolveSolidCollisions(this.playerPos, this.world.colliders);
       this.resolveSolidCollisions(this.playerPos, this.fishVillage.colliders);
+      if (this.home.built) {
+        this.resolveSolidCollisions(this.playerPos, this.home.exteriorColliders);
+      }
 
       const groundY =
         getTerrainHeight(this.playerPos.x, this.playerPos.z) + 1.6;
@@ -1608,7 +1793,18 @@ export class UnderwaterEngine {
       .addScaledVector(forward, -dist)
       .add(new THREE.Vector3(0, 2.5, 0));
 
-    if (this.dungeon.active) {
+    if (this.home.inside) {
+      desiredCamPos.y = THREE.MathUtils.clamp(
+        desiredCamPos.y,
+        HOME_INTERIOR_Y - 5.2,
+        HOME_INTERIOR_Y + 6.5
+      );
+      const cr = Math.hypot(desiredCamPos.x, desiredCamPos.z);
+      if (cr > 12.2) {
+        desiredCamPos.x = (desiredCamPos.x / cr) * 12.2;
+        desiredCamPos.z = (desiredCamPos.z / cr) * 12.2;
+      }
+    } else if (this.dungeon.active) {
       desiredCamPos.x = THREE.MathUtils.clamp(desiredCamPos.x, -18.5, 18.5);
       desiredCamPos.y = THREE.MathUtils.clamp(
         desiredCamPos.y,
@@ -1722,6 +1918,10 @@ export class UnderwaterEngine {
       hoboFollowing: this.fishVillage.hoboFollowing,
       hoboAsked: this.fishVillage.hoboAsked,
       dungeon: this.dungeon.getHudState(this.playerPos),
+      home: this.home.getHudState(),
+      nearHermitCrabName: this.creatures.nearHermitCrab?.name ?? null,
+      wearingShellColor: this.creatures.wearingShellColor,
+      shellsStolenCount: this.creatures.shellsStolenCount,
       minimap: {
         playerX: this.playerPos.x,
         playerZ: this.playerPos.z,
@@ -1747,6 +1947,11 @@ export class UnderwaterEngine {
         landmarks: this.sunken.getLandmarkMapData(),
         activeGate: this.race.getActiveGateCoords(),
         dungeonPortal: DUNGEON_PORTAL_POS,
+        homeSite: {
+          x: HOME_SITE_POS.x,
+          z: HOME_SITE_POS.z,
+          built: this.home.built,
+        },
       },
       pearls: this.collectibles.getCollectedCount(),
       totalPearls: this.collectibles.getTotalPearls(),
@@ -1898,12 +2103,39 @@ export class UnderwaterEngine {
       this.elapsed,
       this.playerPos,
       this.yaw,
+      this.dungeon.active || this.home.inside
+    );
+    this.creatures.update(
+      dt,
+      this.elapsed,
+      this.playerPos,
+      this.dungeon.active || this.home.inside
+    );
+    const homeRes = this.home.update(
+      dt,
+      this.elapsed,
+      this.playerPos,
       this.dungeon.active
     );
-    const villageNearbyNpc = this.dungeon.active
-      ? null
-      : this.fishVillage.findNearbyNpc(this.playerPos);
-    this.nearbyNpc = villageNearbyNpc ?? mbEvents.nearbyNpc;
+    if (homeRes.collectedLabel) {
+      if (homeRes.playedCollectSound) this.audio.playPearl();
+      this.showToast(
+        this.home.canBuildHouse()
+          ? `Собрано: ${homeRes.collectedLabel} — ВСЕ РЕСУРСЫ ГОТОВЫ! Плыви строить Дом!`
+          : `Собран ресурс: ${homeRes.collectedLabel}`,
+        3.2
+      );
+      this.refreshQuests();
+      this.emitHud();
+    }
+    const villageNearbyNpc =
+      this.dungeon.active || this.home.inside
+        ? null
+        : this.fishVillage.findNearbyNpc(this.playerPos);
+    this.nearbyNpc =
+      this.dungeon.active || this.home.inside
+        ? null
+        : (villageNearbyNpc ?? mbEvents.nearbyNpc);
 
     const dungeonRes = this.dungeon.update(
       dt,

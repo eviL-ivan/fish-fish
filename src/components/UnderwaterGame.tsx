@@ -12,6 +12,8 @@ import { UnderwaterEngine } from "@/game/UnderwaterEngine";
 import {
   BuildingTypeId,
   FishSkinId,
+  HOME_BUILD_COST,
+  HOME_FURNITURE_DEFS,
   HudState,
   MerchantItemId,
   OCEAN_REGIONS,
@@ -83,6 +85,22 @@ const INITIAL_HUD: HudState = {
     weaponLevel: 1,
     armorLevel: 1,
   },
+  home: {
+    built: false,
+    inside: false,
+    nearSite: false,
+    nearDoor: false,
+    nearBed: false,
+    nearExit: false,
+    canBuild: false,
+    resources: { coralWood: 0, shellStone: 0, glowCrystal: 0 },
+    ownedFurniture: [],
+    sleepingFade: false,
+    wellRestedTimer: 0,
+  },
+  nearHermitCrabName: null,
+  wearingShellColor: null,
+  shellsStolenCount: 0,
   minimap: {
     playerX: 0,
     playerZ: 18,
@@ -95,6 +113,7 @@ const INITIAL_HUD: HudState = {
     landmarks: [],
     activeGate: null,
     dungeonPortal: { x: 74, z: 152 },
+    homeSite: { x: -18, z: 88, built: false },
   },
   pearls: 0,
   totalPearls: 28,
@@ -156,6 +175,7 @@ export default function UnderwaterGame() {
   const [hud, setHud] = useState<HudState>(INITIAL_HUD);
   const [menuTab, setMenuTab] = useState<MenuTab>("quests");
   const [builderOpen, setBuilderOpen] = useState(false);
+  const [homeDecorOpen, setHomeDecorOpen] = useState(false);
   const [touchUiEnabled, setTouchUiEnabled] = useState(false);
   const [splashPhase, setSplashPhase] = useState<"intro" | "fading" | "done">(
     "intro"
@@ -773,6 +793,43 @@ export default function UnderwaterGame() {
                 </div>
               )}
 
+              {/* Compact Home-Building Resource Tracker (until house is built!) */}
+              {!hud.home.built && !hud.dungeon.active && !isRacing && (
+                <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-emerald-300/30 bg-slate-950/70 px-3 py-1.5 text-[10px] font-extrabold text-emerald-100 backdrop-blur-md">
+                  <span className="text-emerald-300 uppercase">Ресурсы дома:</span>
+                  <span>
+                    Коралл {hud.home.resources.coralWood}/
+                    {HOME_BUILD_COST.coralWood}
+                  </span>
+                  <span>•</span>
+                  <span>
+                    Ракушки {hud.home.resources.shellStone}/
+                    {HOME_BUILD_COST.shellStone}
+                  </span>
+                  <span>•</span>
+                  <span>
+                    Кристаллы {hud.home.resources.glowCrystal}/
+                    {HOME_BUILD_COST.glowCrystal}
+                  </span>
+                </div>
+              )}
+
+              {hud.home.wellRestedTimer > 0 && (
+                <div className="rounded-full border border-amber-300/45 bg-amber-500/20 px-3 py-1 text-[11px] font-extrabold text-amber-100 backdrop-blur-md">
+                  Бодрый сон (+20% скорость): {hud.home.wellRestedTimer}с
+                </div>
+              )}
+
+              {hud.wearingShellColor && (
+                <div className="flex items-center gap-1.5 rounded-full border border-pink-300/40 bg-slate-950/70 px-3 py-1 text-[11px] font-extrabold text-pink-100 backdrop-blur-md">
+                  <span
+                    className="h-2.5 w-2.5 rounded-full border border-white/60"
+                    style={{ backgroundColor: hud.wearingShellColor }}
+                  />
+                  <span>Угнанная ракушка на спине ({hud.shellsStolenCount})</span>
+                </div>
+              )}
+
               {/* Active Jetstream Current / Hobo Stink Curse / Dungeon Combat Status / Buffs */}
               {hud.hoboFollowing && (
                 <div className="rounded-2xl border border-lime-400/50 bg-lime-950/75 px-3.5 py-1.5 text-[11px] font-extrabold text-lime-200 shadow-lg backdrop-blur-md">
@@ -859,7 +916,39 @@ export default function UnderwaterGame() {
                 )}
               </button>
 
-              {hud.dungeon.active ? (
+              {hud.home.inside ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setHomeDecorOpen((o) => !o)}
+                    className={`cursor-pointer rounded-xl border px-3.5 py-2 text-xs font-black backdrop-blur-md transition ${
+                      homeDecorOpen
+                        ? "border-pink-300 bg-pink-500/35 text-pink-50"
+                        : "border-pink-300/50 bg-slate-950/70 text-pink-100 hover:bg-pink-500/25"
+                    }`}
+                  >
+                    Обставить ({hud.home.ownedFurniture.length}/
+                    {HOME_FURNITURE_DEFS.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.sleepInHome()}
+                    className="cursor-pointer rounded-xl border border-amber-300/50 bg-amber-400/20 px-3 py-2 text-xs font-black text-amber-100 backdrop-blur-md hover:bg-amber-400/35"
+                  >
+                    Поспать
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHomeDecorOpen(false);
+                      engineRef.current?.exitHome();
+                    }}
+                    className="cursor-pointer rounded-xl border border-white/20 bg-slate-950/70 px-3 py-2 text-xs font-bold text-white/90 backdrop-blur-md hover:bg-white/15"
+                  >
+                    На улицу
+                  </button>
+                </>
+              ) : hud.dungeon.active ? (
                 <>
                   <button
                     type="button"
@@ -898,7 +987,7 @@ export default function UnderwaterGame() {
                 </button>
               )}
 
-              {!hud.dungeon.active && (
+              {!hud.dungeon.active && !hud.home.inside && (
                 <button
                   type="button"
                   onClick={() => engineRef.current?.triggerSonarCall()}
@@ -1036,18 +1125,79 @@ export default function UnderwaterGame() {
             </div>
           )}
 
-          {/* DUNGEON PORTAL / RIDDLE GATE / RETURN PORTAL / NPC INTERACTION PROMPT */}
+          {/* HOME / SHELL-HEIST / DUNGEON PORTAL / RIDDLE GATE / NPC INTERACTION PROMPT */}
           {!hud.paused &&
             !hud.activeNpc &&
             !hud.dungeon.activeRiddle &&
             !hud.hookCapture.active &&
             !isRacing &&
-            (hud.dungeon.nearPortal ||
+            (hud.home.nearBed ||
+              hud.home.nearExit ||
+              hud.home.nearSite ||
+              hud.home.nearDoor ||
+              hud.nearHermitCrabName ||
+              hud.dungeon.nearPortal ||
               hud.dungeon.nearReturnPortal ||
               hud.dungeon.nearRiddleGate !== null ||
               hud.nearbyNpc) && (
               <div className="pointer-events-auto absolute bottom-44 left-1/2 z-20 -translate-x-1/2 lg:bottom-24">
-                {hud.dungeon.nearPortal ? (
+                {hud.home.nearBed ? (
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.sleepInHome()}
+                    className="cursor-pointer rounded-2xl border-2 border-amber-300/80 bg-gradient-to-r from-amber-500/90 to-pink-500/90 px-5 py-3 text-xs font-black whitespace-nowrap text-slate-950 shadow-2xl backdrop-blur-md transition hover:scale-105 sm:px-6 sm:text-sm"
+                  >
+                    Поспать в кровати-ракушке{" "}
+                    <span className="hidden lg:inline">[T]</span>
+                  </button>
+                ) : hud.home.nearExit ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHomeDecorOpen(false);
+                      engineRef.current?.exitHome();
+                    }}
+                    className="cursor-pointer rounded-2xl border border-teal-300/80 bg-slate-950/88 px-5 py-3 text-xs font-black whitespace-nowrap text-teal-100 shadow-2xl backdrop-blur-md transition hover:scale-105 sm:px-6 sm:text-sm"
+                  >
+                    Выйти из дома в океан{" "}
+                    <span className="hidden lg:inline">[T]</span>
+                  </button>
+                ) : hud.home.nearSite ? (
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.buildPersonalHome()}
+                    className={`cursor-pointer rounded-2xl border-2 px-5 py-3 text-xs font-black whitespace-nowrap shadow-2xl backdrop-blur-md transition hover:scale-105 sm:px-6 sm:text-sm ${
+                      hud.home.canBuild
+                        ? "border-emerald-200 bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 shadow-[0_0_30px_rgba(52,211,153,0.6)]"
+                        : "border-white/25 bg-slate-950/85 text-white/85"
+                    }`}
+                  >
+                    {hud.home.canBuild
+                      ? "Построить свой Подводный Дом!"
+                      : `Площадка дома: собери ${HOME_BUILD_COST.coralWood} корал., ${HOME_BUILD_COST.shellStone} рак., ${HOME_BUILD_COST.glowCrystal} крист.`}{" "}
+                    {hud.home.canBuild && (
+                      <span className="hidden lg:inline">[T]</span>
+                    )}
+                  </button>
+                ) : hud.home.nearDoor ? (
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.enterHome()}
+                    className="cursor-pointer rounded-2xl border-2 border-pink-300/80 bg-gradient-to-r from-pink-500/90 to-amber-400/90 px-5 py-3 text-xs font-black whitespace-nowrap text-slate-950 shadow-2xl backdrop-blur-md transition hover:scale-105 sm:px-6 sm:text-sm"
+                  >
+                    Войти в свой Подводный Дом{" "}
+                    <span className="hidden lg:inline">[T]</span>
+                  </button>
+                ) : hud.nearHermitCrabName ? (
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.stealCrabShell()}
+                    className="cursor-pointer rounded-2xl border-2 border-orange-300/85 bg-gradient-to-r from-orange-500/95 to-pink-500/95 px-5 py-3 text-xs font-black whitespace-nowrap text-white shadow-[0_0_28px_rgba(249,115,22,0.55)] backdrop-blur-md transition hover:scale-105 sm:px-6 sm:text-sm"
+                  >
+                    Угнать ракушку у «{hud.nearHermitCrabName}»!{" "}
+                    <span className="hidden lg:inline">[T]</span>
+                  </button>
+                ) : hud.dungeon.nearPortal ? (
                   <button
                     type="button"
                     onClick={() => engineRef.current?.enterDungeon()}
@@ -1132,8 +1282,96 @@ export default function UnderwaterGame() {
             </div>
           )}
 
-          {/* LIVE MINI-MAP RADAR (Bottom-Right, hidden inside enclosed Dungeon) */}
-          {!hud.paused && !hud.activeNpc && !hud.dungeon.active && (
+          {/* HOME INTERIOR FURNITURE DECORATOR MODAL */}
+          {hud.home.inside && homeDecorOpen && (
+            <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-md">
+              <div className="flex max-h-[86dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-pink-300/35 bg-slate-950/94 shadow-2xl">
+                <div className="flex items-center justify-between border-b border-white/10 p-5">
+                  <div>
+                    <div className="text-[10px] font-extrabold tracking-[0.22em] text-pink-300 uppercase">
+                      Обустройство твоего дома
+                    </div>
+                    <h3 className="mt-0.5 text-xl font-black text-white">
+                      Мебель и уют ({hud.home.ownedFurniture.length}/
+                      {HOME_FURNITURE_DEFS.length})
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-xl border border-amber-300/30 bg-amber-400/10 px-3 py-1.5 text-xs font-extrabold text-amber-200">
+                      Жемчуг: {hud.currency}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setHomeDecorOpen(false)}
+                      className="cursor-pointer rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-white/85 hover:bg-white/15"
+                    >
+                      Закрыть
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid flex-1 touch-pan-y grid-cols-1 gap-2.5 overflow-y-auto p-5 sm:grid-cols-2">
+                  {HOME_FURNITURE_DEFS.map((item) => {
+                    const owned = hud.home.ownedFurniture.includes(item.id);
+                    const canAfford = hud.currency >= item.cost;
+                    return (
+                      <div
+                        key={item.id}
+                        className={`flex flex-col justify-between rounded-2xl border p-3.5 ${
+                          owned
+                            ? "border-emerald-400/40 bg-emerald-500/10"
+                            : "border-white/10 bg-white/[0.04]"
+                        }`}
+                      >
+                        <div>
+                          <div className="text-sm font-black text-white">
+                            {item.name}
+                          </div>
+                          <p className="mt-1 text-xs leading-snug text-cyan-100/75">
+                            {item.desc}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={owned || !canAfford}
+                          onClick={() =>
+                            engineRef.current?.buyHomeFurniture(item.id)
+                          }
+                          className={`mt-3 w-full rounded-xl py-2 text-xs font-black transition ${
+                            owned
+                              ? "bg-emerald-500/20 text-emerald-200"
+                              : canAfford
+                                ? "cursor-pointer bg-gradient-to-r from-pink-400 to-amber-300 text-slate-950 hover:brightness-110"
+                                : "cursor-not-allowed bg-white/10 text-white/35"
+                          }`}
+                        >
+                          {owned ? "Установлено" : `Поставить • ${item.cost} ж.`}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* DREAMY SLEEP FADE OVERLAY */}
+          {hud.home.sleepingFade && (
+            <div className="pointer-events-none fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/92 backdrop-blur-md transition-opacity duration-500">
+              <div className="text-xs font-extrabold tracking-[0.3em] text-amber-200/80 uppercase">
+                Сладкий подводный сон
+              </div>
+              <div className="mt-2 text-2xl font-black text-white sm:text-4xl">
+                Ты спишь в уютной ракушке...
+              </div>
+            </div>
+          )}
+
+          {/* LIVE MINI-MAP RADAR (Bottom-Right, hidden inside enclosed Dungeon or Home) */}
+          {!hud.paused &&
+            !hud.activeNpc &&
+            !hud.dungeon.active &&
+            !hud.home.inside && (
             <div className="absolute right-3 bottom-3 z-10">
               <MiniMap
                 data={hud.minimap}

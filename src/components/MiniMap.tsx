@@ -168,6 +168,22 @@ export default function MiniMap({ data, currentRegion }: MiniMapProps) {
       ctx.stroke();
     }
 
+    // Personal Home Site / Built House Marker (crisp emerald/pink house badge!)
+    if (data.homeSite) {
+      const hx = half + data.homeSite.x * scale;
+      const hz = half + data.homeSite.z * scale;
+      ctx.fillStyle = data.homeSite.built ? "#f472b6" : "#34d399";
+      ctx.beginPath();
+      ctx.arc(hx, hz, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "bold 7px sans-serif";
+      ctx.fillText("Д", hx, hz + 0.5);
+    }
+
     // Dungeon Portal pulsing violet-cyan vortex marker!
     if (data.dungeonPortal) {
       const px = half + data.dungeonPortal.x * scale;

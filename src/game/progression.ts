@@ -248,12 +248,48 @@ export class ProgressionManager {
 
   public evaluateQuests(
     sessionPearls: number,
-    totalRelics: number
+    totalRelics: number,
+    extra?: {
+      homeBuilt: boolean;
+      homeResTotal: number;
+      furnitureCount: number;
+      shellsStolen: number;
+    }
   ): {
     quests: QuestState[];
     newlyCompleted: QuestState[];
   } {
+    const homeProgress = extra?.homeBuilt
+      ? 16
+      : Math.min(15, extra?.homeResTotal ?? 0);
     const rawQuests: Omit<QuestState, "completed">[] = [
+      {
+        id: "q_build_home",
+        title: "Построй свой Подводный Дом",
+        description:
+          "Собери ресурсы (6 кораллов, 5 ракушек, 4 кристалла) и построй дом на площадке у Деревушки",
+        progress: homeProgress,
+        target: 16,
+        reward: 20,
+      },
+      {
+        id: "q_steal_shell",
+        title: "Угонщик ракушек",
+        description:
+          "Подплыви к Крабу-Отшельнику и угони его ракушку прямо со спины [T]",
+        progress: Math.min(1, extra?.shellsStolen ?? 0),
+        target: 1,
+        reward: 8,
+      },
+      {
+        id: "q_furnish_home",
+        title: "Уют в своём доме",
+        description:
+          "Зайди внутрь построенного дома и обставь его 2 предметами мебели",
+        progress: Math.min(2, extra?.furnitureCount ?? 0),
+        target: 2,
+        reward: 12,
+      },
       {
         id: "q_build_2",
         title: "Архитектор рифа",
