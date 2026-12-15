@@ -96,10 +96,10 @@ export class SunkenWorldManager {
   constructor(scene: THREE.Scene, alreadyFoundRelicIds: Set<string>) {
     const rand = mulberry32(889911);
 
-    this.buildShipwreck(scene, 175, -60, "shipwreck", "Затонувший галеон «Морская Звезда»");
-    this.buildSunkenTemple(scene, -175, -70);
-    this.buildColosseumRuins(scene, 165, 155);
-    this.buildAncientAqueduct(scene, 74, 86);
+    this.buildShipwreck(scene, 360, -130, "shipwreck", "Затонувший галеон «Морская Звезда»");
+    this.buildSunkenTemple(scene, -360, -145);
+    this.buildColosseumRuins(scene, 315, 270);
+    this.buildAncientAqueduct(scene, 148, 128);
     this.buildGeysers(scene);
     this.buildRelics(scene, alreadyFoundRelicIds);
     this.seagrass = this.buildSeagrassMeadows(scene, rand);
@@ -112,8 +112,8 @@ export class SunkenWorldManager {
       name: "Бездонная Расщелина",
       label: "Б",
       color: "#a855f7",
-      position: new THREE.Vector3(10, getTerrainHeight(10, -215) + 12, -215),
-      radius: 42,
+      position: new THREE.Vector3(15, getTerrainHeight(15, -380) + 12, -380),
+      radius: 52,
     });
   }
 
@@ -425,12 +425,12 @@ export class SunkenWorldManager {
 
   private buildGeysers(scene: THREE.Scene): void {
     const coords: [number, number][] = [
-      [-28, 205],
-      [18, 215],
-      [-5, 185],
-      [35, 195],
-      [-125, 145],
-      [125, -90],
+      [-38, 385],
+      [22, 398],
+      [-8, 360],
+      [42, 375],
+      [-235, 265],
+      [255, -180],
     ];
 
     const ventMat = new THREE.MeshStandardMaterial({
@@ -494,8 +494,8 @@ export class SunkenWorldManager {
       name: "Долина Термальных Гейзеров",
       label: "В",
       color: "#f472b6",
-      position: new THREE.Vector3(-10, getTerrainHeight(-10, 205) + 8, 205),
-      radius: 38,
+      position: new THREE.Vector3(-15, getTerrainHeight(-15, 385) + 8, 385),
+      radius: 45,
     });
   }
 
@@ -706,8 +706,8 @@ export class SunkenWorldManager {
         lore: "Пиратский сундук из трюма затонувшего галеона, доверху набитый дублонами.",
         reward: 9,
         zone: "Бухта Затонувших Кораблей",
-        x: 162,
-        z: -48,
+        x: 344,
+        z: -118,
       },
       {
         id: "wheel",
@@ -715,8 +715,8 @@ export class SunkenWorldManager {
         lore: "Резной дубовый штурвал, переживший шторм столетней давности.",
         reward: 7,
         zone: "Бухта Затонувших Кораблей",
-        x: 192,
-        z: -74,
+        x: 382,
+        z: -146,
       },
       {
         id: "crown",
@@ -724,8 +724,8 @@ export class SunkenWorldManager {
         lore: "Сияющая диадема правителей затонувшей Цитадели Посейдона.",
         reward: 10,
         zone: "Цитадель Посейдона",
-        x: -168,
-        z: -62,
+        x: -348,
+        z: -136,
       },
       {
         id: "trident",
@@ -733,8 +733,8 @@ export class SunkenWorldManager {
         lore: "Золотой символ власти над морскими течениями на дне расщелины.",
         reward: 12,
         zone: "Бездонная Расщелина",
-        x: -12,
-        z: -210,
+        x: -10,
+        z: -376,
       },
       {
         id: "amphora",
@@ -742,8 +742,8 @@ export class SunkenWorldManager {
         lore: "Глиняный сосуд древних мореплавателей, покрытый перламутром.",
         reward: 7,
         zone: "Руины Затонувшего Города",
-        x: 158,
-        z: 148,
+        x: 306,
+        z: 262,
       },
       {
         id: "anchor",
@@ -751,8 +751,8 @@ export class SunkenWorldManager {
         lore: "Тяжёлый кованый якорь с золотым кольцом под древним акведуком.",
         reward: 7,
         zone: "Коралловая Лагуна",
-        x: 72,
-        z: 82,
+        x: 146,
+        z: 124,
       },
       {
         id: "compass",
@@ -760,8 +760,8 @@ export class SunkenWorldManager {
         lore: "Компас, чья стрелка всегда тянется к тайнам океана.",
         reward: 8,
         zone: "Долина Термальных Гейзеров",
-        x: -14,
-        z: 202,
+        x: -18,
+        z: 382,
       },
       {
         id: "meteor",
@@ -769,8 +769,8 @@ export class SunkenWorldManager {
         lore: "Загадочный светящийся кристалл, упавший в гущу гигантских водорослей.",
         reward: 11,
         zone: "Гигантский Лес Водорослей",
-        x: -178,
-        z: 148,
+        x: -348,
+        z: 268,
       },
     ];
 
@@ -862,7 +862,7 @@ export class SunkenWorldManager {
     const dummy = new THREE.Object3D();
     for (let i = 0; i < count; i++) {
       const a = rand() * Math.PI * 2;
-      const r = 8 + Math.sqrt(rand()) * 275;
+      const r = 8 + Math.sqrt(rand()) * 440;
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
       const y = getTerrainHeight(x, z) - 0.15;
@@ -917,8 +917,8 @@ export class SunkenWorldManager {
     const flukeGeo = new THREE.BoxGeometry(7.2, 0.34, 2.4);
 
     const specs = [
-      { r: 125, y: 26, speed: 0.042, scale: 1.55, angle: 0.6 },
-      { r: 230, y: 30, speed: -0.032, scale: 1.95, angle: 3.7 },
+      { r: 175, y: 26, speed: 0.036, scale: 1.75, angle: 0.6 },
+      { r: 345, y: 30, speed: -0.025, scale: 2.15, angle: 3.7 },
     ];
 
     specs.forEach((sp, i) => {
@@ -972,11 +972,11 @@ export class SunkenWorldManager {
 
     const orbits = [
       { c: new THREE.Vector3(32, 0, 32), r: 30, y: 18, speed: 0.16 },
-      { c: new THREE.Vector3(-155, 0, 125), r: 36, y: 14, speed: -0.14 },
-      { c: new THREE.Vector3(145, 0, 130), r: 34, y: 16, speed: 0.17 },
-      { c: new THREE.Vector3(-140, 0, -55), r: 32, y: 20, speed: 0.15 },
-      { c: new THREE.Vector3(145, 0, -48), r: 38, y: 19, speed: -0.13 },
-      { c: new THREE.Vector3(-10, 0, 180), r: 40, y: 22, speed: 0.15 },
+      { c: new THREE.Vector3(-330, 0, 248), r: 42, y: 14, speed: -0.14 },
+      { c: new THREE.Vector3(300, 0, 260), r: 38, y: 16, speed: 0.17 },
+      { c: new THREE.Vector3(-335, 0, -135), r: 38, y: 20, speed: 0.15 },
+      { c: new THREE.Vector3(340, 0, -120), r: 42, y: 19, speed: -0.13 },
+      { c: new THREE.Vector3(-15, 0, 370), r: 44, y: 22, speed: 0.15 },
     ];
 
     orbits.forEach((o, i) => {

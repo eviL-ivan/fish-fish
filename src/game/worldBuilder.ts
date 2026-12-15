@@ -8,36 +8,36 @@ import {
   getSandTextures,
 } from "./textures";
 
-export const WORLD_RADIUS = 360;
+export const WORLD_RADIUS = 560;
 export const WATER_SURFACE_Y = 48;
 
 export function getTerrainHeight(x: number, z: number): number {
   const dist = Math.sqrt(x * x + z * z);
 
   // Outer ocean basin rim rising gently toward distant rocky atoll islands
-  const rimLift = Math.max(0, (dist - 295) * 0.42);
+  const rimLift = Math.max(0, (dist - 485) * 0.38);
 
   // Natural rolling sandy reefs & valleys
   const baseHills =
-    Math.sin(x * 0.022) * Math.cos(z * 0.02) * 7.5 +
-    Math.sin(x * 0.055 + z * 0.042) * 3.1 +
-    Math.cos(x * 0.014 - z * 0.03) * 4.5 -
-    9.0;
+    Math.sin(x * 0.016) * Math.cos(z * 0.015) * 8.0 +
+    Math.sin(x * 0.042 + z * 0.035) * 3.2 +
+    Math.cos(x * 0.011 - z * 0.022) * 4.8 -
+    9.5;
 
-  // Deep Northern Abyssal Trench / Chasm (plunges down to y = -68, >115m depth!)
-  const t1dx = (x - 10) / 92;
-  const t1dz = (z + 215) / 48;
+  // Deep Northern Abyssal Trench / Chasm centered at (15, -380) plunging >115m!
+  const t1dx = (x - 15) / 108;
+  const t1dz = (z + 380) / 56;
   const t1DistSq = t1dx * t1dx + t1dz * t1dz;
-  const trench1 = -62 * Math.exp(-t1DistSq * 1.45);
+  const trench1 = -64 * Math.exp(-t1DistSq * 1.45);
 
-  // Secondary Deep Canyon Rift (South-West chasm plunging ~55m deep)
-  const t2dx = (x + 195) / 46;
-  const t2dz = (z - 45) / 84;
+  // Secondary Deep Canyon Rift (West-South-West chasm)
+  const t2dx = (x + 340) / 52;
+  const t2dz = (z - 70) / 96;
   const t2DistSq = t2dx * t2dx + t2dz * t2dz;
-  const trench2 = -46 * Math.exp(-t2DistSq * 1.65);
+  const trench2 = -48 * Math.exp(-t2DistSq * 1.6);
 
   // Central Lagoon shallow sandy plateau so starting area is bright & inviting
-  const lagoonFlat = Math.exp(-(dist * dist) / (75 * 75));
+  const lagoonFlat = Math.exp(-(dist * dist) / (85 * 85));
   const h = baseHills * (1 - lagoonFlat * 0.45) + trench1 + trench2 + rimLift;
 
   return Math.min(WATER_SURFACE_Y + 14, h);
@@ -140,7 +140,7 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     uNightMix: { value: 0 },
     uTime: { value: 0 },
   };
-  const skyGeo = new THREE.SphereGeometry(590, 32, 20);
+  const skyGeo = new THREE.SphereGeometry(860, 32, 20);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -251,10 +251,10 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
 
   // 1. MASSIVE 10x Sculpted Sandy Seabed with deep trenches
   const sandTex = getSandTextures();
-  sandTex.map.repeat.set(42, 42);
-  sandTex.bumpMap.repeat.set(42, 42);
+  sandTex.map.repeat.set(62, 62);
+  sandTex.bumpMap.repeat.set(62, 62);
 
-  const seabedGeo = new THREE.PlaneGeometry(820, 820, 148, 148);
+  const seabedGeo = new THREE.PlaneGeometry(1260, 1260, 160, 160);
   seabedGeo.rotateX(-Math.PI / 2);
   const posAttr = seabedGeo.attributes.position;
   const colors = new Float32Array(posAttr.count * 3);
@@ -341,7 +341,7 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
       void main() {
         // Fade caustics cleanly as you go down into the deep dark abyssal trenches or above water
         float depthFade = smoothstep(-32.0, -4.0, vWorldPos.y) * (1.0 - smoothstep(45.0, 48.0, vWorldPos.y));
-        float distFade = 1.0 - smoothstep(180.0, 360.0, length(vWorldPos.xz));
+        float distFade = 1.0 - smoothstep(280.0, 560.0, length(vWorldPos.xz));
         if (depthFade <= 0.01) discard;
 
         float c1 = causticPattern(vWorldPos.xz, uTime);
@@ -359,7 +359,7 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     uTime: { value: 0 },
     uNightMix: { value: 0 },
   };
-  const surfaceGeo = new THREE.PlaneGeometry(920, 920, 88, 88);
+  const surfaceGeo = new THREE.PlaneGeometry(1340, 1340, 96, 96);
   surfaceGeo.rotateX(-Math.PI / 2);
   const surfaceMat = new THREE.ShaderMaterial({
     transparent: true,
@@ -449,10 +449,10 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     { position: new THREE.Vector3(56, 0, 14), rotationY: -0.9, radius: 8.5 },
     { position: new THREE.Vector3(-54, 0, 18), rotationY: 0.85, radius: 8.5 },
     { position: new THREE.Vector3(6, 0, 62), rotationY: 0.25, radius: 9.0 },
-    { position: new THREE.Vector3(120, 0, -75), rotationY: 0.6, radius: 10.0 },
-    { position: new THREE.Vector3(-125, 0, -65), rotationY: -0.5, radius: 10.0 },
-    { position: new THREE.Vector3(115, 0, 115), rotationY: 1.1, radius: 9.5 },
-    { position: new THREE.Vector3(-120, 0, 110), rotationY: -1.0, radius: 9.5 },
+    { position: new THREE.Vector3(240, 0, -105), rotationY: 0.6, radius: 10.5 },
+    { position: new THREE.Vector3(-245, 0, -100), rotationY: -0.5, radius: 10.5 },
+    { position: new THREE.Vector3(215, 0, 195), rotationY: 1.1, radius: 10.0 },
+    { position: new THREE.Vector3(-225, 0, 175), rotationY: -1.0, radius: 10.0 },
   ];
 
   const runeMat = new THREE.MeshStandardMaterial({
@@ -518,9 +518,9 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
   }
   rockBaseGeo.computeVertexNormals();
 
-  for (let i = 0; i < 165; i++) {
+  for (let i = 0; i < 195; i++) {
     const angle = rand() * Math.PI * 2;
-    const dist = 20 + Math.sqrt(rand()) * 315;
+    const dist = 20 + Math.sqrt(rand()) * 485;
     const x = Math.cos(angle) * dist;
     const z = Math.sin(angle) * dist;
     const y = getTerrainHeight(x, z);
@@ -550,13 +550,13 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     return m;
   });
 
-  // Natural Stone Cave Bridges spanning across the Northern Abyssal Trench!
+  // Natural Stone Cave Bridges spanning across the Northern Abyssal Trench & SW Rift!
   const trenchBridgeCoords: [number, number, number][] = [
-    [-25, -215, 0.2],
-    [12, -212, -0.15],
-    [48, -218, 0.28],
-    [-195, 38, 1.35],
-    [-192, 68, 1.65],
+    [-30, -380, 0.2],
+    [16, -376, -0.15],
+    [62, -384, 0.28],
+    [-340, 52, 1.35],
+    [-335, 92, 1.65],
   ];
   trenchBridgeCoords.forEach(([bx, bz, rotY], idx) => {
     const floorY = getTerrainHeight(bx, bz);
@@ -752,14 +752,14 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
   const groveCenters = [
     new THREE.Vector2(-42, -32),
     new THREE.Vector2(48, -36),
-    new THREE.Vector2(-155, 120),
-    new THREE.Vector2(-190, 155),
-    new THREE.Vector2(-130, 160),
-    new THREE.Vector2(140, 85),
-    new THREE.Vector2(170, -110),
-    new THREE.Vector2(-150, -135),
-    new THREE.Vector2(20, 165),
-    new THREE.Vector2(-75, 195),
+    new THREE.Vector2(-325, 240),
+    new THREE.Vector2(-365, 275),
+    new THREE.Vector2(-290, 290),
+    new THREE.Vector2(245, 165),
+    new THREE.Vector2(305, -175),
+    new THREE.Vector2(-295, -185),
+    new THREE.Vector2(35, 325),
+    new THREE.Vector2(-125, 345),
   ];
 
   for (const center of groveCenters) {
@@ -890,12 +890,12 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     let z: number;
     let scale: number;
     if (i < 8) {
-      x = 10 + (rand() - 0.5) * 110;
-      z = -215 + (rand() - 0.5) * 65;
-      scale = 1.65 + rand() * 1.25;
+      x = 15 + (rand() - 0.5) * 130;
+      z = -380 + (rand() - 0.5) * 75;
+      scale = 1.7 + rand() * 1.25;
     } else {
       const angle = rand() * Math.PI * 2;
-      const dist = 24 + Math.sqrt(rand()) * 255;
+      const dist = 24 + Math.sqrt(rand()) * 420;
       x = Math.cos(angle) * dist;
       z = Math.sin(angle) * dist;
       scale = 0.85 + rand() * 0.9;

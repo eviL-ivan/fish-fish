@@ -106,8 +106,10 @@ const INITIAL_HUD: HudState = {
 
 function StatRow({ label, value, color }: { label: string; value: number; color: string }) {
   return (
-    <div className="flex items-center gap-3">
-      <span className="w-24 text-[11px] font-bold text-white/65">{label}</span>
+    <div className="flex items-center gap-2">
+      <span className="w-16 shrink-0 text-[10px] font-bold text-white/65 sm:w-22 sm:text-[11px]">
+        {label}
+      </span>
       <div className="flex flex-1 gap-1">
         {[1, 2, 3, 4, 5].map((i) => (
           <div
@@ -210,13 +212,13 @@ export default function UnderwaterGame() {
       />
 
       {/* ================================================================ */}
-      {/* EDITORIAL INTERACTIVE AQUARIUM MAIN MENU                         */}
+      {/* MOBILE-OPTIMIZED EDITORIAL AQUARIUM MAIN MENU                    */}
       {/* ================================================================ */}
       {!hud.started && (
-        <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-4 sm:p-7">
-          {/* Beveled Aquarium Glass Perimeter & Subtle Specular Reflection */}
+        <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 sm:p-5 lg:p-7">
+          {/* Beveled Aquarium Glass Perimeter & Specular Reflection */}
           <div
-            className="pointer-events-none absolute inset-2.5 rounded-[2rem] border border-cyan-100/25 shadow-[inset_0_0_80px_rgba(34,211,238,0.22),inset_0_1px_0_rgba(255,255,255,0.45)] sm:inset-4"
+            className="pointer-events-none absolute inset-1.5 rounded-[1.5rem] border border-cyan-100/25 shadow-[inset_0_0_70px_rgba(34,211,238,0.22),inset_0_1px_0_rgba(255,255,255,0.45)] sm:inset-3 sm:rounded-[2rem]"
             style={{
               background:
                 "linear-gradient(120deg, rgba(255,255,255,0.1) 0%, transparent 18%, transparent 82%, rgba(165,243,252,0.08) 100%)",
@@ -242,52 +244,53 @@ export default function UnderwaterGame() {
             ))}
           </div>
 
-          {/* Top Bar: Minimalist Branding + Live Aquarium Controls */}
-          <div className="relative z-10 flex items-start justify-between gap-4 px-2 pt-1">
-            <div>
-              <div className="text-[10px] font-extrabold tracking-[0.32em] text-cyan-200/80 uppercase">
+          {/* Top Bar: Compact on mobile, editorial on desktop */}
+          <div className="relative z-10 flex items-center justify-between gap-2 px-1.5 pt-1 sm:items-start sm:px-2">
+            <div className="min-w-0">
+              <div className="hidden text-[10px] font-extrabold tracking-[0.28em] text-cyan-200/80 uppercase sm:block">
                 Хроники океана • 7 регионов • Открытый 3D-мир
               </div>
-              <h1 className="mt-1 bg-gradient-to-r from-white via-cyan-100 to-teal-300 bg-clip-text text-3xl font-black tracking-tight text-transparent sm:text-5xl">
+              <h1 className="truncate bg-gradient-to-r from-white via-cyan-100 to-teal-300 bg-clip-text text-xl font-black tracking-tight text-transparent sm:mt-0.5 sm:text-4xl lg:text-5xl">
                 КОРАЛЛОВЫЙ ДРИФТ
               </h1>
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-2">
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => engineRef.current?.dropAquariumFood()}
-                className="cursor-pointer rounded-full border border-amber-200/35 bg-slate-950/45 px-4 py-2 text-xs font-bold text-amber-100 backdrop-blur-md transition hover:bg-amber-400/25"
+                className="cursor-pointer rounded-full border border-amber-200/35 bg-slate-950/50 px-3 py-1.5 text-[11px] font-bold text-amber-100 backdrop-blur-md transition hover:bg-amber-400/25 sm:px-4 sm:py-2 sm:text-xs"
               >
-                Покормить рыбку
+                Корм
               </button>
               <button
                 type="button"
                 onClick={() => engineRef.current?.toggleTimeMode()}
-                className="cursor-pointer rounded-full border border-white/20 bg-slate-950/45 px-4 py-2 text-xs font-bold text-white/90 backdrop-blur-md transition hover:bg-white/15"
+                className="cursor-pointer rounded-full border border-white/20 bg-slate-950/50 px-3 py-1.5 text-[11px] font-bold text-white/90 backdrop-blur-md transition hover:bg-white/15 sm:px-4 sm:py-2 sm:text-xs"
               >
-                {hud.timeMode === "day" ? "Освещение: День" : "Освещение: Ночь"}
+                {hud.timeMode === "day" ? "День" : "Ночь"}
               </button>
             </div>
           </div>
 
-          {/* Middle Left: Translucent Character Origin Dossier (Center & Right remain wide open!) */}
-          <div className="relative z-10 my-auto flex items-center justify-between px-2">
-            <div className="pointer-events-auto w-full max-w-sm rounded-3xl border border-white/15 bg-slate-950/55 p-5 shadow-2xl backdrop-blur-xl">
+          {/* DESKTOP MIDDLE: Left compact dossier so the Hero 3D Fish sits dead-center! */}
+          <div className="relative z-10 my-auto hidden items-center justify-between px-2 lg:flex">
+            <div className="pointer-events-auto w-full max-w-[315px] rounded-3xl border border-white/15 bg-slate-950/55 p-5 shadow-2xl backdrop-blur-xl">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-extrabold tracking-[0.2em] text-cyan-300 uppercase">
+                <span className="text-[10px] font-extrabold tracking-[0.18em] text-cyan-300 uppercase">
                   {currentSkin.title}
-                </span>
-                <span className="rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5 text-[10px] font-bold text-cyan-100">
-                  Старт: {currentSkin.startRegionName}
                 </span>
               </div>
 
-              <h2 className="mt-1.5 text-2xl font-black text-white">
+              <h2 className="mt-1 text-2xl font-black text-white">
                 {currentSkin.name}
               </h2>
 
-              <p className="mt-2 text-xs leading-relaxed text-cyan-50/80">
+              <div className="mt-1 inline-block rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5 text-[10px] font-bold text-cyan-100">
+                Старт: {currentSkin.startRegionName}
+              </div>
+
+              <p className="mt-2.5 text-xs leading-relaxed text-cyan-50/80">
                 {currentSkin.storyText}
               </p>
 
@@ -295,8 +298,7 @@ export default function UnderwaterGame() {
                 {currentSkin.conditionNote}
               </div>
 
-              {/* Starter Fish Stats */}
-              <div className="mt-4 space-y-2">
+              <div className="mt-3.5 space-y-2">
                 <StatRow
                   label="Скорость"
                   value={currentSkin.stats.speed}
@@ -322,26 +324,108 @@ export default function UnderwaterGame() {
               <button
                 type="button"
                 onClick={() => engineRef.current?.startGame()}
-                className="mt-5 w-full cursor-pointer rounded-2xl bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 py-3.5 text-sm font-black tracking-wide text-slate-950 shadow-[0_8px_28px_rgba(45,212,191,0.42)] transition hover:scale-[1.015] hover:brightness-110 active:scale-[0.985]"
+                className="mt-4 w-full cursor-pointer rounded-2xl bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 py-3 text-sm font-black tracking-wide text-slate-950 shadow-[0_8px_28px_rgba(45,212,191,0.42)] transition hover:scale-[1.015] hover:brightness-110 active:scale-[0.985]"
               >
                 Начать путешествие
               </button>
             </div>
 
-            <div className="hidden max-w-[200px] text-right lg:block">
-              <div className="text-[10px] font-bold tracking-[0.2em] text-cyan-100/60 uppercase">
-                Живой аквариум
+            <div className="max-w-[185px] text-right">
+              <div className="text-[10px] font-bold tracking-[0.2em] text-cyan-100/65 uppercase">
+                Превью вида
               </div>
-              <p className="mt-1 text-xs leading-relaxed text-white/65">
-                Кликни по стеклу, чтобы бросить корм рыбке. Над волнами плывут
-                облака — в океане ты сможешь выпрыгнуть прямо к небу.
+              <p className="mt-1 text-xs leading-relaxed text-white/70">
+                Кликни по стеклу аквариума, чтобы бросить корм рыбке.
               </p>
             </div>
           </div>
 
-          {/* Bottom Sleek Horizontal Fish Selector Rail (all 7 visible at desktop width) */}
-          <div className="pointer-events-auto relative z-10 px-2 pb-1">
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">
+          {/* MOBILE & TABLET BOTTOM SHEET (keeps upper-middle 45% wide open for centered 3D fish!) */}
+          <div className="pointer-events-auto relative z-10 flex flex-col gap-2 px-1 pb-1 lg:hidden">
+            {/* Compact Mobile Fish Info + CTA */}
+            <div className="rounded-2xl border border-white/15 bg-slate-950/65 p-3.5 shadow-2xl backdrop-blur-xl">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-extrabold tracking-widest text-cyan-300 uppercase">
+                    {currentSkin.title}
+                  </div>
+                  <h2 className="truncate text-lg font-black text-white">
+                    {currentSkin.name}
+                  </h2>
+                </div>
+                <span className="shrink-0 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-bold text-cyan-100">
+                  {currentSkin.startRegionName}
+                </span>
+              </div>
+
+              <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-cyan-50/80">
+                {currentSkin.storyText}
+              </p>
+
+              {/* Compact 2x2 Stats Grid */}
+              <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5">
+                <StatRow
+                  label="Скорость"
+                  value={currentSkin.stats.speed}
+                  color="#38bdf8"
+                />
+                <StatRow
+                  label="Выносл."
+                  value={currentSkin.stats.stamina}
+                  color="#34d399"
+                />
+                <StatRow
+                  label="Сонар"
+                  value={currentSkin.stats.sonar}
+                  color="#fbbf24"
+                />
+                <StatRow
+                  label="Свечение"
+                  value={currentSkin.stats.glow}
+                  color="#c084fc"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => engineRef.current?.startGame()}
+                className="mt-3 w-full cursor-pointer rounded-xl bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 py-3 text-sm font-black text-slate-950 shadow-lg active:scale-[0.98]"
+              >
+                Начать путешествие
+              </button>
+            </div>
+
+            {/* Mobile Horizontal Swipeable Fish Selector */}
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+              {PLAYER_SKINS.map((s) => {
+                const active = hud.skin === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => handleSelectSkin(s.id)}
+                    className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-left backdrop-blur-md transition ${
+                      active
+                        ? "border-cyan-300 bg-slate-950/85 shadow-[0_0_16px_rgba(34,211,238,0.3)]"
+                        : "border-white/15 bg-slate-950/50"
+                    }`}
+                  >
+                    <span
+                      className="h-3 w-3 shrink-0 rounded-full border border-white/40"
+                      style={{ backgroundColor: s.primary }}
+                    />
+                    <span className="text-xs font-extrabold whitespace-nowrap text-white">
+                      {s.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* DESKTOP BOTTOM RAIL (all 7 species visible in one clean row) */}
+          <div className="pointer-events-auto relative z-10 hidden px-2 pb-1 lg:block">
+            <div className="grid grid-cols-7 gap-1.5">
               {PLAYER_SKINS.map((s) => {
                 const active = hud.skin === s.id;
                 return (

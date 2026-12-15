@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { FishBodyShape, FishSkinConfig } from "./types";
+import { FishSkinConfig, FishSkinId } from "./types";
 
 export interface FishRig {
   root: THREE.Group;
@@ -10,15 +10,16 @@ export interface FishRig {
   leftPectoral: THREE.Mesh;
   rightPectoral: THREE.Mesh;
   whiskers?: THREE.Mesh[];
+  streamer?: THREE.Mesh;
   swimPhase: number;
   emissiveMaterials: THREE.MeshStandardMaterial[];
 }
 
-const bodyGeoCache = new Map<FishBodyShape, THREE.BufferGeometry>();
-const tailGeoCache = new Map<FishBodyShape, THREE.BufferGeometry>();
-const dorsalGeoCache = new Map<FishBodyShape, THREE.BufferGeometry>();
-let sharedPectoralGeo: THREE.BufferGeometry | null = null;
-let sharedVentralGeo: THREE.BufferGeometry | null = null;
+const bodyGeoCache = new Map<string, THREE.BufferGeometry>();
+const tailGeoCache = new Map<string, THREE.BufferGeometry>();
+const dorsalGeoCache = new Map<string, THREE.BufferGeometry>();
+const ventralGeoCache = new Map<string, THREE.BufferGeometry>();
+const pectoralGeoCache = new Map<string, THREE.BufferGeometry>();
 let sharedEyeWhiteGeo: THREE.SphereGeometry | null = null;
 let sharedEyePupilGeo: THREE.SphereGeometry | null = null;
 let sharedScaleBump: THREE.CanvasTexture | null = null;
@@ -32,7 +33,6 @@ function getScaleBumpTexture(): THREE.CanvasTexture {
   ctx.fillStyle = "#808080";
   ctx.fillRect(0, 0, 256, 128);
 
-  // Overlapping fish scale relief map
   for (let row = 0; row < 12; row++) {
     for (let col = 0; col < 18; col++) {
       const cx = col * 15 + (row % 2) * 7.5;
@@ -55,11 +55,11 @@ function getScaleBumpTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function getBodyGeometry(shape: FishBodyShape): THREE.BufferGeometry {
-  const cached = bodyGeoCache.get(shape);
+function getBodyGeometry(skinId: FishSkinId): THREE.BufferGeometry {
+  const cached = bodyGeoCache.get(skinId);
   if (cached) return cached;
 
-  const geo = new THREE.SphereGeometry(1, 24, 16);
+  const geo = new THREE.SphereGeometry(1, 26, 18);
   const pos = geo.attributes.position;
 
   for (let i = 0; i < pos.count; i++) {
@@ -67,44 +67,79 @@ function getBodyGeometry(shape: FishBodyShape): THREE.BufferGeometry {
     const y = pos.getY(i);
     const z = pos.getZ(i);
 
-    const zNorm = (z + 1) * 0.5; // 0 at tail, 1 at nose
+    const zNorm = (z + 1) * 0.5; // 0 = tail, 1 = nose
     const poleFade = Math.sqrt(Math.max(0, 1 - z * z));
 
-    let lengthScale = 1.26;
+    let lengthScale = 1.25;
     let widthProfile = 0.34;
-    let heightProfile = 0.56;
-    let yShift = 0.04 * Math.sin(zNorm * Math.PI);
+    let heightProfile = 0.55;
+    let yShift = 0.03 * Math.sin(zNorm * Math.PI);
 
-    if (shape === "fusiform") {
-      lengthScale = 1.28;
+    if (skinId === "catfish") {
+      // Unmistakable Catfish anatomy: wide, flat shovel head (+Z), sleek muscular long tapering tail (-Z)!
+      lengthScale = 1.62;
+      const headBroad = Math.pow(zNorm, 0.42);
+      widthProfile = 0.58 * Math.sin(headBroad * Math.PI) + 0.14 * Math.pow(zNorm, 2.2);
+      // Flattened dorsal-ventral profile, especially flat belly
+      heightProfile = 0.34 * Math.sin(Math.pow(zNorm, 0.58) * Math.PI) + 0.05 * (1 - zNorm);
+      // Flatten belly slightly
+      const bellyFlat = y < 0 ? 0.78 : 1.05;
+      yShift = -0.04 * zNorm;
+      pos.setXYZ(
+        i,
+        x * (0.06 + widthProfile * 1.1) * (0.42 + 0.58 * poleFade),
+        y * bellyFlat * (0.05 + heightProfile * 1.06) * (0.4 + 0.6 * poleFade) + yShift,
+        z * lengthScale
+      );
+      continue;
+    } else if (skinId === "idol") {
+      // Moorish Idol: tall triangular compressed disc + narrow elongated protruding snout!
+      lengthScale = 1.18;
+      const snoutPinch = zNorm > 0.78 ? Math.pow((zNorm - 0.78) / 0.22, 1.5) : 0;
       widthProfile =
-        0.34 * Math.sin(Math.pow(zNorm, 0.72) * Math.PI) + 0.03 * (1 - zNorm);
+        0.18 * Math.sin(Math.pow(zNorm, 0.8) * Math.PI) * (1 - snoutPinch * 0.55) + 0.02;
       heightProfile =
-        0.54 * Math.sin(Math.pow(zNorm, 0.66) * Math.PI) + 0.06 * (1 - zNorm);
-    } else if (shape === "disc") {
-      // Tall, thin reef angelfish / tang / Moorish idol disc silhouette
-      lengthScale = 1.08;
-      widthProfile =
-        0.22 * Math.sin(Math.pow(zNorm, 0.78) * Math.PI) + 0.025 * (1 - zNorm);
-      heightProfile =
-        0.82 * Math.sin(Math.pow(zNorm, 0.62) * Math.PI) + 0.07 * (1 - zNorm);
-      yShift = 0.06 * Math.sin(zNorm * Math.PI);
-    } else if (shape === "catfish") {
-      // Broad sleek catfish body: wider flattened head (+Z), long muscular tapering tail (-Z)
-      lengthScale = 1.48;
-      widthProfile =
-        0.48 * Math.sin(Math.pow(zNorm, 0.52) * Math.PI) + 0.04 * (1 - zNorm);
-      heightProfile =
-        0.38 * Math.sin(Math.pow(zNorm, 0.65) * Math.PI) + 0.05 * (1 - zNorm);
-      yShift = -0.02 * Math.sin(zNorm * Math.PI);
-    } else {
-      // Sleek elongated exotic veil fish (betta / mandarinfish)
+        0.95 * Math.sin(Math.pow(zNorm, 0.58) * Math.PI) * (1 - snoutPinch * 0.68) + 0.07;
+      yShift = 0.08 * Math.sin(zNorm * Math.PI) - snoutPinch * 0.18;
+      // Extend narrow snout forward
+      const extraSnout = snoutPinch * 0.42;
+      pos.setXYZ(
+        i,
+        x * (0.03 + widthProfile * 1.05) * (0.4 + 0.6 * poleFade),
+        y * (0.04 + heightProfile * 1.04) * (0.4 + 0.6 * poleFade) + yShift,
+        z * lengthScale + extraSnout
+      );
+      continue;
+    } else if (skinId === "emperor") {
+      // Emperor Angelfish: tall stately oval-diamond reef silhouette
+      lengthScale = 1.14;
+      widthProfile = 0.23 * Math.sin(Math.pow(zNorm, 0.76) * Math.PI) + 0.025;
+      heightProfile = 0.88 * Math.sin(Math.pow(zNorm, 0.64) * Math.PI) + 0.07;
+      yShift = 0.04 * Math.sin(zNorm * Math.PI);
+    } else if (skinId === "bluetang") {
+      // Blue Tang: sleek sporty oval torpedo with slim caudal peduncle
+      lengthScale = 1.24;
+      widthProfile = 0.24 * Math.sin(Math.pow(zNorm, 0.72) * Math.PI) + 0.02;
+      heightProfile = 0.68 * Math.sin(Math.pow(zNorm, 0.66) * Math.PI) + 0.04;
+      yShift = 0.03 * Math.sin(zNorm * Math.PI);
+    } else if (skinId === "mandarin") {
+      // Mandarinfish (Dragonet): plump rounded cheeks, tapered elongated tail, flat underside
       lengthScale = 1.38;
-      widthProfile =
-        0.27 * Math.sin(Math.pow(zNorm, 0.68) * Math.PI) + 0.02 * (1 - zNorm);
-      heightProfile =
-        0.44 * Math.sin(Math.pow(zNorm, 0.7) * Math.PI) + 0.05 * (1 - zNorm);
+      widthProfile = 0.42 * Math.sin(Math.pow(zNorm, 0.54) * Math.PI) + 0.03;
+      heightProfile = 0.46 * Math.sin(Math.pow(zNorm, 0.56) * Math.PI) + 0.05;
+      yShift = -0.02 * Math.sin(zNorm * Math.PI);
+    } else if (skinId === "neon") {
+      // Neon Betta: slender elegant elongated fighter body
+      lengthScale = 1.32;
+      widthProfile = 0.23 * Math.sin(Math.pow(zNorm, 0.68) * Math.PI) + 0.02;
+      heightProfile = 0.39 * Math.sin(Math.pow(zNorm, 0.7) * Math.PI) + 0.05;
       yShift = 0.02 * Math.sin(zNorm * Math.PI);
+    } else {
+      // Clownfish: friendly plump rounded coral-reef torso
+      lengthScale = 1.22;
+      widthProfile = 0.38 * Math.sin(Math.pow(zNorm, 0.68) * Math.PI) + 0.035;
+      heightProfile = 0.6 * Math.sin(Math.pow(zNorm, 0.64) * Math.PI) + 0.065;
+      yShift = 0.04 * Math.sin(zNorm * Math.PI);
     }
 
     pos.setXYZ(
@@ -116,36 +151,58 @@ function getBodyGeometry(shape: FishBodyShape): THREE.BufferGeometry {
   }
 
   geo.computeVertexNormals();
-  bodyGeoCache.set(shape, geo);
+  bodyGeoCache.set(skinId, geo);
   return geo;
 }
 
-function getTailGeometry(shape: FishBodyShape): THREE.BufferGeometry {
-  const cached = tailGeoCache.get(shape);
+function getTailGeometry(skinId: FishSkinId): THREE.BufferGeometry {
+  const cached = tailGeoCache.get(skinId);
   if (cached) return cached;
 
   const s = new THREE.Shape();
-  if (shape === "veil") {
-    // Long flowing ribbon veil tail
+  if (skinId === "catfish") {
+    // Broad rounded paddle/spatula catfish tail!
+    s.moveTo(0, 0.12);
+    s.quadraticCurveTo(-0.35, 0.48, -0.88, 0.36);
+    s.quadraticCurveTo(-1.05, 0, -0.88, -0.36);
+    s.quadraticCurveTo(-0.35, -0.48, 0, -0.12);
+    s.closePath();
+  } else if (skinId === "neon") {
+    // Dramatic Halfmoon Betta huge fan veil tail!
+    s.moveTo(0, 0.08);
+    s.quadraticCurveTo(-0.28, 0.92, -1.35, 1.08);
+    s.quadraticCurveTo(-1.62, 0.4, -1.48, 0);
+    s.quadraticCurveTo(-1.62, -0.4, -1.35, -1.08);
+    s.quadraticCurveTo(-0.28, -0.92, 0, -0.08);
+    s.closePath();
+  } else if (skinId === "bluetang") {
+    // Sharp swept athletic crescent speed tail
     s.moveTo(0, 0);
-    s.quadraticCurveTo(-0.45, 0.62, -1.22, 0.78);
-    s.quadraticCurveTo(-0.92, 0.25, -0.82, 0);
-    s.quadraticCurveTo(-0.92, -0.25, -1.22, -0.78);
-    s.quadraticCurveTo(-0.45, -0.62, 0, 0);
-  } else if (shape === "disc") {
-    // Sleek crescent reef tail
-    s.moveTo(0, 0);
-    s.quadraticCurveTo(-0.28, 0.56, -0.72, 0.68);
-    s.quadraticCurveTo(-0.42, 0.14, -0.34, 0);
-    s.quadraticCurveTo(-0.42, -0.14, -0.72, -0.68);
-    s.quadraticCurveTo(-0.28, -0.56, 0, 0);
+    s.quadraticCurveTo(-0.32, 0.62, -0.96, 0.78);
+    s.quadraticCurveTo(-0.46, 0.16, -0.38, 0);
+    s.quadraticCurveTo(-0.46, -0.16, -0.96, -0.78);
+    s.quadraticCurveTo(-0.32, -0.62, 0, 0);
+  } else if (skinId === "clownfish") {
+    // Soft rounded tropical fan tail
+    s.moveTo(0, 0.1);
+    s.quadraticCurveTo(-0.36, 0.56, -0.76, 0.44);
+    s.quadraticCurveTo(-0.88, 0, -0.76, -0.44);
+    s.quadraticCurveTo(-0.36, -0.56, 0, -0.1);
+    s.closePath();
+  } else if (skinId === "mandarin") {
+    // Wide scalloped dragonet fan tail
+    s.moveTo(0, 0.08);
+    s.quadraticCurveTo(-0.42, 0.64, -1.02, 0.62);
+    s.quadraticCurveTo(-1.12, 0, -1.02, -0.62);
+    s.quadraticCurveTo(-0.42, -0.64, 0, -0.08);
+    s.closePath();
   } else {
-    // Classic rounded-forked tropical tail
+    // Graceful forked crescent reef tail (Emperor / Idol)
     s.moveTo(0, 0);
-    s.quadraticCurveTo(-0.35, 0.44, -0.8, 0.56);
-    s.quadraticCurveTo(-0.54, 0.14, -0.46, 0);
-    s.quadraticCurveTo(-0.54, -0.14, -0.8, -0.56);
-    s.quadraticCurveTo(-0.35, -0.44, 0, 0);
+    s.quadraticCurveTo(-0.28, 0.58, -0.76, 0.68);
+    s.quadraticCurveTo(-0.42, 0.14, -0.34, 0);
+    s.quadraticCurveTo(-0.42, -0.14, -0.76, -0.68);
+    s.quadraticCurveTo(-0.28, -0.58, 0, 0);
   }
 
   const geo = new THREE.ExtrudeGeometry(s, {
@@ -158,35 +215,62 @@ function getTailGeometry(shape: FishBodyShape): THREE.BufferGeometry {
   geo.translate(0, 0, -0.018);
   geo.rotateY(-Math.PI / 2);
   geo.computeVertexNormals();
-  tailGeoCache.set(shape, geo);
+  tailGeoCache.set(skinId, geo);
   return geo;
 }
 
-function getDorsalGeometry(shape: FishBodyShape): THREE.BufferGeometry {
-  const cached = dorsalGeoCache.get(shape);
+function getDorsalGeometry(skinId: FishSkinId): THREE.BufferGeometry {
+  const cached = dorsalGeoCache.get(skinId);
   if (cached) return cached;
 
   const s = new THREE.Shape();
-  if (shape === "disc") {
-    // Dramatic tall sweeping pennant / banner dorsal fin
+  if (skinId === "catfish") {
+    // Compact triangular dorsal spine fin + low rear adipose ridge
+    s.moveTo(0.45, 0);
+    s.lineTo(0.22, 0.56);
+    s.quadraticCurveTo(-0.08, 0.42, -0.22, 0.04);
+    s.lineTo(-0.55, 0.04);
+    s.quadraticCurveTo(-0.85, 0.24, -1.18, 0.06);
+    s.lineTo(-1.12, -0.06);
+    s.lineTo(0.42, -0.06);
+    s.closePath();
+  } else if (skinId === "idol") {
+    // Iconic ultra-long trailing Moorish Idol dorsal pennant!
     s.moveTo(0.32, 0);
-    s.quadraticCurveTo(0.08, 0.92, -0.78, 1.08);
-    s.quadraticCurveTo(-0.62, 0.42, -0.74, -0.05);
+    s.quadraticCurveTo(0.18, 1.35, -1.65, 1.55);
+    s.quadraticCurveTo(-0.72, 0.95, -0.58, 0.02);
     s.lineTo(0.28, -0.12);
     s.closePath();
-  } else if (shape === "veil") {
-    // Flowing translucent crest
-    s.moveTo(0.42, 0);
-    s.quadraticCurveTo(0.02, 0.74, -0.95, 0.66);
-    s.quadraticCurveTo(-0.82, 0.22, -0.68, -0.04);
-    s.lineTo(0.36, -0.06);
+  } else if (skinId === "neon") {
+    // Huge billowing Betta dorsal sail
+    s.moveTo(0.35, 0);
+    s.quadraticCurveTo(0.05, 1.05, -1.18, 0.92);
+    s.quadraticCurveTo(-1.05, 0.35, -0.78, -0.04);
+    s.lineTo(0.3, -0.06);
+    s.closePath();
+  } else if (skinId === "mandarin") {
+    // Tall spiky double dragonet dorsal crest!
+    s.moveTo(0.55, 0);
+    s.lineTo(0.38, 0.88);
+    s.lineTo(0.05, 0.28);
+    s.quadraticCurveTo(-0.35, 0.62, -0.82, 0.42);
+    s.lineTo(-0.74, -0.04);
+    s.lineTo(0.5, -0.06);
+    s.closePath();
+  } else if (skinId === "emperor") {
+    // Sweeping regal angelfish back-swept dorsal plume
+    s.moveTo(0.45, 0);
+    s.quadraticCurveTo(0.05, 0.72, -1.08, 0.82);
+    s.quadraticCurveTo(-0.78, 0.28, -0.75, -0.08);
+    s.lineTo(0.38, -0.1);
     s.closePath();
   } else {
-    s.moveTo(0.42, 0);
-    s.quadraticCurveTo(0.15, 0.48, -0.25, 0.42);
-    s.quadraticCurveTo(-0.58, 0.34, -0.68, 0.04);
-    s.lineTo(-0.45, -0.06);
-    s.lineTo(0.35, -0.06);
+    // Rounded double-scalloped clownfish / tang dorsal
+    s.moveTo(0.48, 0);
+    s.quadraticCurveTo(0.26, 0.5, 0.02, 0.36);
+    s.quadraticCurveTo(-0.32, 0.48, -0.68, 0.08);
+    s.lineTo(-0.55, -0.06);
+    s.lineTo(0.42, -0.06);
     s.closePath();
   }
 
@@ -200,17 +284,69 @@ function getDorsalGeometry(shape: FishBodyShape): THREE.BufferGeometry {
   geo.translate(0, 0, -0.014);
   geo.rotateY(-Math.PI / 2);
   geo.computeVertexNormals();
-  dorsalGeoCache.set(shape, geo);
+  dorsalGeoCache.set(skinId, geo);
   return geo;
 }
 
-function getSharedPectoralGeometry(): THREE.BufferGeometry {
-  if (sharedPectoralGeo) return sharedPectoralGeo;
+function getVentralGeometry(skinId: FishSkinId): THREE.BufferGeometry {
+  const cached = ventralGeoCache.get(skinId);
+  if (cached) return cached;
+
+  const s = new THREE.Shape();
+  if (skinId === "catfish") {
+    // Long continuous catfish anal fin running along lower tail!
+    s.moveTo(0.15, 0);
+    s.quadraticCurveTo(-0.45, -0.34, -1.25, -0.18);
+    s.lineTo(-1.15, 0.05);
+    s.lineTo(0.1, 0.05);
+    s.closePath();
+  } else if (skinId === "neon") {
+    // Flowing grand Betta lower veil skirt
+    s.moveTo(0.32, 0);
+    s.quadraticCurveTo(-0.18, -0.92, -1.15, -0.76);
+    s.lineTo(-0.82, 0.05);
+    s.closePath();
+  } else if (skinId === "emperor" || skinId === "idol") {
+    // Dramatic pointed lower crescent fin
+    s.moveTo(0.22, 0);
+    s.quadraticCurveTo(-0.1, -0.72, -0.95, -0.62);
+    s.lineTo(-0.62, 0.06);
+    s.closePath();
+  } else {
+    s.moveTo(0.2, 0);
+    s.quadraticCurveTo(-0.1, -0.34, -0.54, -0.24);
+    s.lineTo(-0.4, 0.04);
+    s.closePath();
+  }
+
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.024,
+    bevelEnabled: false,
+  });
+  geo.translate(0, 0, -0.012);
+  geo.rotateY(-Math.PI / 2);
+  geo.computeVertexNormals();
+  ventralGeoCache.set(skinId, geo);
+  return geo;
+}
+
+function getPectoralGeometry(skinId: FishSkinId): THREE.BufferGeometry {
+  const cached = pectoralGeoCache.get(skinId);
+  if (cached) return cached;
+
   const shape = new THREE.Shape();
-  shape.moveTo(0, 0);
-  shape.quadraticCurveTo(0.14, 0.18, 0.48, 0.1);
-  shape.quadraticCurveTo(0.52, -0.12, 0.22, -0.2);
-  shape.quadraticCurveTo(0.05, -0.15, 0, 0);
+  if (skinId === "catfish" || skinId === "mandarin") {
+    // Wide rounded bottom-dweller wing paddles
+    shape.moveTo(0, 0);
+    shape.quadraticCurveTo(0.24, 0.28, 0.68, 0.14);
+    shape.quadraticCurveTo(0.72, -0.18, 0.3, -0.28);
+    shape.quadraticCurveTo(0.08, -0.2, 0, 0);
+  } else {
+    shape.moveTo(0, 0);
+    shape.quadraticCurveTo(0.14, 0.18, 0.48, 0.1);
+    shape.quadraticCurveTo(0.52, -0.12, 0.22, -0.2);
+    shape.quadraticCurveTo(0.05, -0.15, 0, 0);
+  }
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: 0.02,
@@ -221,26 +357,7 @@ function getSharedPectoralGeometry(): THREE.BufferGeometry {
   });
   geo.translate(0, 0, -0.01);
   geo.computeVertexNormals();
-  sharedPectoralGeo = geo;
-  return geo;
-}
-
-function getSharedVentralGeometry(): THREE.BufferGeometry {
-  if (sharedVentralGeo) return sharedVentralGeo;
-  const shape = new THREE.Shape();
-  shape.moveTo(0.2, 0);
-  shape.quadraticCurveTo(-0.1, -0.34, -0.54, -0.24);
-  shape.lineTo(-0.4, 0.04);
-  shape.closePath();
-
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.024,
-    bevelEnabled: false,
-  });
-  geo.translate(0, 0, -0.012);
-  geo.rotateY(-Math.PI / 2);
-  geo.computeVertexNormals();
-  sharedVentralGeo = geo;
+  pectoralGeoCache.set(skinId, geo);
   return geo;
 }
 
@@ -258,7 +375,6 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
 
-  // Smooth vertical shading (rich dorsal, sunlit pearlescent belly)
   const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
   baseGrad.addColorStop(0, skin.primary);
   baseGrad.addColorStop(0.74, skin.primary);
@@ -284,46 +400,49 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
       ctx.fillRect(b.x, 0, b.bw, h);
     }
   } else if (skin.pattern === "catfish") {
-    // Mottled river/deep catfish olive-slate skin with organic spots & pale belly
-    ctx.fillStyle = skin.secondary;
-    ctx.globalAlpha = 0.45;
-    for (let i = 0; i < 42; i++) {
+    // Rich mottled olive-bronze river/deep catfish skin with pale creamy belly!
+    const bellyGrad = ctx.createLinearGradient(0, h * 0.58, 0, h);
+    bellyGrad.addColorStop(0, "rgba(218, 200, 168, 0)");
+    bellyGrad.addColorStop(1, "#e2d4b7");
+    ctx.fillStyle = bellyGrad;
+    ctx.fillRect(0, h * 0.58, w, h * 0.42);
+
+    ctx.fillStyle = "#2d3b32";
+    ctx.globalAlpha = 0.55;
+    for (let i = 0; i < 48; i++) {
       ctx.beginPath();
       ctx.ellipse(
-        Math.random() * w,
-        24 + Math.random() * 145,
-        14 + Math.random() * 28,
-        8 + Math.random() * 14,
-        Math.random() * 0.5,
+        ((i * 73) % w),
+        18 + ((i * 41) % 128),
+        16 + (i % 4) * 9,
+        9 + (i % 3) * 6,
+        (i % 5) * 0.2,
         0,
         Math.PI * 2
       );
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    // Warm sand-gold lateral shimmer
+    // Lateral golden-bronze whisker-line stripe
     ctx.fillStyle = skin.accent;
-    ctx.globalAlpha = 0.35;
-    ctx.fillRect(0, 128, w, 28);
+    ctx.globalAlpha = 0.45;
+    ctx.fillRect(0, 126, w, 16);
     ctx.globalAlpha = 1;
   } else if (skin.pattern === "tang") {
     ctx.fillStyle = skin.secondary;
     ctx.beginPath();
     ctx.ellipse(256, 74, 156, 62, 0, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.fillStyle = skin.primary;
     ctx.beginPath();
     ctx.ellipse(226, 98, 74, 34, 0, 0, Math.PI * 2);
     ctx.fill();
-
     const tailGrad = ctx.createLinearGradient(0, 0, 110, 0);
     tailGrad.addColorStop(0, skin.accent);
     tailGrad.addColorStop(1, "rgba(255,214,10,0)");
     ctx.fillStyle = tailGrad;
     ctx.fillRect(0, 0, 110, h);
   } else if (skin.pattern === "mandarin") {
-    // Psychedelic wavy neon turquoise & deep navy ribbons on orange
     ctx.lineCap = "round";
     for (let i = 0; i < 9; i++) {
       const yBase = 24 + i * 26;
@@ -336,13 +455,11 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
-
       ctx.strokeStyle = skin.secondary;
       ctx.lineWidth = 9;
       ctx.stroke();
     }
   } else if (skin.pattern === "emperor") {
-    // Emperor Angelfish glowing golden horizontal/curved stripes + sapphire face mask
     ctx.strokeStyle = skin.secondary;
     ctx.lineWidth = 10;
     for (let y = 20; y < h - 18; y += 26) {
@@ -351,46 +468,37 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
       ctx.quadraticCurveTo(w * 0.45, y - 18, w * 0.85, y + 6);
       ctx.stroke();
     }
-    // Royal cyan rim mask near nose
     ctx.fillStyle = "#0a1128";
     ctx.fillRect(w * 0.78, 0, w * 0.22, h);
     ctx.fillStyle = skin.accent;
     ctx.fillRect(w * 0.76, 0, 10, h);
   } else if (skin.pattern === "idol") {
-    // Moorish Idol dramatic black-white-gold vertical bands
     ctx.fillStyle = skin.secondary;
     ctx.fillRect(84, 0, 88, h);
     ctx.fillRect(285, 0, 112, h);
-    // Warm sunlit gold saddle
     const goldGrad = ctx.createLinearGradient(170, 0, 285, 0);
     goldGrad.addColorStop(0, skin.accent);
     goldGrad.addColorStop(1, skin.primary);
     ctx.fillStyle = goldGrad;
     ctx.fillRect(172, 0, 113, h);
-    // Orange snout accent
     ctx.fillStyle = "#ff7b00";
     ctx.fillRect(w - 52, 84, 52, 84);
   } else if (skin.pattern === "neon") {
-    // Iridescent glowing cyan + magenta lateral bands & speckles
     const stripeGrad = ctx.createLinearGradient(0, 0, w, 0);
     stripeGrad.addColorStop(0, skin.accent);
     stripeGrad.addColorStop(0.5, skin.secondary);
     stripeGrad.addColorStop(1, "#ffffff");
     ctx.fillStyle = stripeGrad;
     ctx.fillRect(0, 92, w, 34);
-
     ctx.fillStyle = skin.accent;
     ctx.fillRect(0, 132, w * 0.72, 28);
-
-    // Bioluminescent stardust spots
     ctx.fillStyle = "rgba(255,255,255,0.65)";
     for (let i = 0; i < 65; i++) {
       ctx.beginPath();
-      ctx.arc(Math.random() * w, 30 + Math.random() * 190, 2.5, 0, Math.PI * 2);
+      ctx.arc(((i * 53) % w), 30 + ((i * 37) % 190), 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
   } else {
-    // Tropical reef stripes + lateral iridescent sheen
     ctx.fillStyle = skin.secondary;
     ctx.globalAlpha = 0.82;
     for (let x = 75; x < 430; x += 72) {
@@ -401,14 +509,16 @@ function createFishTexture(skin: FishSkinConfig): THREE.CanvasTexture {
     ctx.fillRect(0, 110, w, 16);
   }
 
-  // Shimmering overlapping scale detail
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
-  ctx.lineWidth = 1.4;
-  for (let y = 20; y < h - 14; y += 22) {
-    for (let x = 14; x < w; x += 26) {
-      ctx.beginPath();
-      ctx.arc(x + ((y / 22) % 2) * 13, y, 11, -Math.PI * 0.42, Math.PI * 0.42);
-      ctx.stroke();
+  // Subtle scales (smooth leathery skin for catfish!)
+  if (skin.pattern !== "catfish") {
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.lineWidth = 1.4;
+    for (let y = 20; y < h - 14; y += 22) {
+      for (let x = 14; x < w; x += 26) {
+        ctx.beginPath();
+        ctx.arc(x + ((y / 22) % 2) * 13, y, 11, -Math.PI * 0.42, Math.PI * 0.42);
+        ctx.stroke();
+      }
     }
   }
 
@@ -426,7 +536,7 @@ export function createFishRig(
 ): FishRig {
   const scale = options?.scale ?? 1;
   const deformableBody = options?.deformableBody ?? false;
-  const shape = skin.shape;
+  const skinId = skin.id;
 
   const root = new THREE.Group();
   root.scale.setScalar(scale);
@@ -434,30 +544,30 @@ export function createFishRig(
   const texture = createFishTexture(skin);
   const scaleBump = getScaleBumpTexture();
   const bodyGeo = deformableBody
-    ? getBodyGeometry(shape).clone()
-    : getBodyGeometry(shape);
+    ? getBodyGeometry(skinId).clone()
+    : getBodyGeometry(skinId);
 
   const isGlowing = skin.pattern === "neon" || skin.pattern === "mandarin";
 
   const bodyMat = new THREE.MeshStandardMaterial({
     map: texture,
-    bumpMap: scaleBump,
+    bumpMap: skinId === "catfish" ? null : scaleBump,
     bumpScale: 0.035,
-    roughness: 0.22,
-    metalness: 0.18,
+    roughness: skinId === "catfish" ? 0.34 : 0.22,
+    metalness: 0.16,
     emissive: new THREE.Color(skin.emissive),
-    emissiveIntensity: isGlowing ? 0.58 : 0.14,
+    emissiveIntensity: isGlowing ? 0.58 : 0.15,
   });
 
   const finMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(skin.finColor),
-    roughness: 0.3,
+    roughness: 0.28,
     metalness: 0.1,
     transparent: true,
-    opacity: shape === "veil" ? 0.8 : 0.9,
+    opacity: skinId === "neon" ? 0.78 : 0.9,
     side: THREE.DoubleSide,
     emissive: new THREE.Color(skin.emissive),
-    emissiveIntensity: isGlowing ? 0.7 : 0.18,
+    emissiveIntensity: isGlowing ? 0.72 : 0.18,
   });
 
   const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
@@ -472,69 +582,121 @@ export function createFishRig(
   }
 
   const tailZ =
-    shape === "disc"
-      ? -0.98
-      : shape === "catfish"
-        ? -1.36
-        : shape === "veil"
+    skinId === "catfish"
+      ? -1.48
+      : skinId === "idol" || skinId === "emperor"
+        ? -1.04
+        : skinId === "mandarin"
           ? -1.26
           : -1.16;
   const tailPivot = new THREE.Group();
   tailPivot.position.set(0, 0, tailZ);
-  const tailMesh = new THREE.Mesh(getTailGeometry(shape), finMat);
+  const tailMesh = new THREE.Mesh(getTailGeometry(skinId), finMat);
   tailPivot.add(tailMesh);
   root.add(tailPivot);
 
-  // Sculpted long Catfish Barbels (Whiskers!)
+  const dorsalY =
+    skinId === "idol" || skinId === "emperor"
+      ? 0.68
+      : skinId === "catfish"
+        ? 0.26
+        : skinId === "neon"
+          ? 0.32
+          : 0.44;
+  const dorsalFin = new THREE.Mesh(getDorsalGeometry(skinId), finMat);
+  dorsalFin.position.set(0, dorsalY, -0.05);
+  root.add(dorsalFin);
+
+  const ventralY =
+    skinId === "idol" || skinId === "emperor"
+      ? -0.58
+      : skinId === "catfish"
+        ? -0.22
+        : -0.34;
+  const ventralFin = new THREE.Mesh(getVentralGeometry(skinId), finMat);
+  ventralFin.position.set(0, ventralY, -0.18);
+  root.add(ventralFin);
+
+  const pecX =
+    skinId === "catfish"
+      ? 0.44
+      : skinId === "idol" || skinId === "emperor"
+        ? 0.19
+        : 0.28;
+  const pecY = skinId === "catfish" ? -0.12 : -0.1;
+  const pecZ = skinId === "catfish" ? 0.48 : 0.24;
+
+  const pecGeo = getPectoralGeometry(skinId);
+  const leftPectoral = new THREE.Mesh(pecGeo, finMat);
+  leftPectoral.position.set(pecX, pecY, pecZ);
+  leftPectoral.rotation.set(0.15, -0.65, -0.22);
+  root.add(leftPectoral);
+
+  const rightPectoral = new THREE.Mesh(pecGeo, finMat);
+  rightPectoral.position.set(-pecX, pecY, pecZ);
+  rightPectoral.scale.x = -1;
+  rightPectoral.rotation.set(0.15, 0.65, 0.22);
+  root.add(rightPectoral);
+
+  // Species-specific anatomical features!
   let whiskers: THREE.Mesh[] | undefined;
-  if (shape === "catfish") {
+  if (skinId === "catfish") {
+    // 6 iconic curved Catfish Barbels (2 huge sweeping upper whiskers + 4 chin feelers) + broad catfish mouth rim!
     whiskers = [];
     const whiskerMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(skin.accent),
-      roughness: 0.45,
+      emissive: new THREE.Color("#4a3319"),
+      emissiveIntensity: 0.25,
+      roughness: 0.4,
     });
-    const longWGeo = new THREE.CylinderGeometry(0.028, 0.008, 1.35, 6);
-    longWGeo.translate(0, 0.67, 0);
-    for (const side of [-1, 1]) {
-      const upperW = new THREE.Mesh(longWGeo, whiskerMat);
-      upperW.position.set(side * 0.22, -0.02, 1.24);
-      upperW.rotation.set(0.35, 0, side * -1.15);
-      root.add(upperW);
-      whiskers.push(upperW);
 
-      const lowerW = new THREE.Mesh(longWGeo, whiskerMat);
-      lowerW.scale.set(0.75, 0.62, 0.75);
-      lowerW.position.set(side * 0.14, -0.1, 1.28);
-      lowerW.rotation.set(0.55, 0, side * -0.82);
-      root.add(lowerW);
-      whiskers.push(lowerW);
+    // Curved whisker geometry via TubeGeometry for super organic feel!
+    const longCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0.42, -0.05, 0.25),
+      new THREE.Vector3(0.95, -0.12, -0.15),
+      new THREE.Vector3(1.38, -0.18, -0.82),
+    ]);
+    const longWGeo = new THREE.TubeGeometry(longCurve, 12, 0.032, 6, false);
+
+    const shortCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0.24, -0.15, 0.2),
+      new THREE.Vector3(0.42, -0.35, 0.05),
+    ]);
+    const shortWGeo = new THREE.TubeGeometry(shortCurve, 8, 0.022, 5, false);
+
+    for (const side of [-1, 1]) {
+      const mainW = new THREE.Mesh(longWGeo, whiskerMat);
+      mainW.position.set(side * 0.28, -0.04, 1.48);
+      if (side < 0) mainW.scale.x = -1;
+      root.add(mainW);
+      whiskers.push(mainW);
+
+      const chin1 = new THREE.Mesh(shortWGeo, whiskerMat);
+      chin1.position.set(side * 0.2, -0.14, 1.52);
+      if (side < 0) chin1.scale.x = -1;
+      root.add(chin1);
+      whiskers.push(chin1);
+
+      const chin2 = new THREE.Mesh(shortWGeo, whiskerMat);
+      chin2.scale.set(side * 0.65, 0.65, 0.65);
+      chin2.position.set(side * 0.1, -0.18, 1.56);
+      root.add(chin2);
+      whiskers.push(chin2);
     }
+
+    // Wide catfish lip/snout ridge
+    const lip = new THREE.Mesh(
+      new THREE.TorusGeometry(0.24, 0.055, 8, 16, Math.PI),
+      whiskerMat
+    );
+    lip.position.set(0, -0.08, 1.54);
+    lip.rotation.x = Math.PI / 2;
+    root.add(lip);
   }
 
-  const dorsalFin = new THREE.Mesh(getDorsalGeometry(shape), finMat);
-  dorsalFin.position.set(
-    0,
-    shape === "disc" ? 0.62 : shape === "veil" ? 0.36 : 0.44,
-    -0.05
-  );
-  root.add(dorsalFin);
-
-  const ventralFin = new THREE.Mesh(getSharedVentralGeometry(), finMat);
-  ventralFin.position.set(0, shape === "disc" ? -0.56 : -0.36, -0.18);
-  root.add(ventralFin);
-
-  const pecX = shape === "disc" ? 0.19 : 0.27;
-  const leftPectoral = new THREE.Mesh(getSharedPectoralGeometry(), finMat);
-  leftPectoral.position.set(pecX, -0.1, 0.24);
-  leftPectoral.rotation.set(0.15, -0.65, -0.25);
-  root.add(leftPectoral);
-
-  const rightPectoral = new THREE.Mesh(getSharedPectoralGeometry(), finMat);
-  rightPectoral.position.set(-pecX, -0.1, 0.24);
-  rightPectoral.scale.x = -1;
-  rightPectoral.rotation.set(0.15, 0.65, 0.25);
-  root.add(rightPectoral);
-
+  // Glossy Eyes positioned anatomically per species
   if (!sharedEyeWhiteGeo) {
     sharedEyeWhiteGeo = new THREE.SphereGeometry(0.11, 10, 10);
   }
@@ -543,7 +705,7 @@ export function createFishRig(
   }
 
   const eyeWhiteMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: skinId === "catfish" ? 0xfef08a : 0xffffff,
     roughness: 0.12,
     metalness: 0.08,
   });
@@ -553,11 +715,30 @@ export function createFishRig(
     metalness: 0.25,
   });
 
-  const eyeX = shape === "disc" ? 0.15 : 0.22;
-  const eyeZ = shape === "disc" ? 0.64 : 0.78;
+  const eyeX =
+    skinId === "catfish"
+      ? 0.34
+      : skinId === "idol" || skinId === "emperor"
+        ? 0.15
+        : 0.24;
+  const eyeY =
+    skinId === "catfish"
+      ? 0.16
+      : skinId === "mandarin"
+        ? 0.22
+        : 0.15;
+  const eyeZ =
+    skinId === "catfish"
+      ? 1.12
+      : skinId === "idol"
+        ? 0.72
+        : 0.78;
+  const eyeScale = skinId === "mandarin" ? 1.25 : skinId === "catfish" ? 0.92 : 1.0;
+
   for (const side of [-1, 1]) {
     const eyeGroup = new THREE.Group();
-    eyeGroup.position.set(side * eyeX, 0.15, eyeZ);
+    eyeGroup.position.set(side * eyeX, eyeY, eyeZ);
+    eyeGroup.scale.setScalar(eyeScale);
     const white = new THREE.Mesh(sharedEyeWhiteGeo, eyeWhiteMat);
     const pupil = new THREE.Mesh(sharedEyePupilGeo, eyePupilMat);
     pupil.position.set(side * 0.052, 0.008, 0.05);
@@ -601,8 +782,10 @@ export function animateFishRig(
 
   if (rig.whiskers) {
     for (let i = 0; i < rig.whiskers.length; i++) {
-      rig.whiskers[i].rotation.x =
-        0.4 + Math.sin(rig.swimPhase * 0.8 + i) * 0.14 - speedRatio * 0.25;
+      rig.whiskers[i].rotation.y =
+        Math.sin(rig.swimPhase * 0.65 + i * 0.9) * 0.12;
+      rig.whiskers[i].rotation.z =
+        Math.cos(rig.swimPhase * 0.55 + i) * 0.08;
     }
   }
 
@@ -614,7 +797,7 @@ export function animateFishRig(
       const bx = base[i * 3];
       const by = base[i * 3 + 1];
       const bz = base[i * 3 + 2];
-      const rearFactor = THREE.MathUtils.clamp((0.8 - bz) / 2.0, 0, 1);
+      const rearFactor = THREE.MathUtils.clamp((0.8 - bz) / 2.2, 0, 1);
       const flex =
         Math.sin(rig.swimPhase - bz * 2.15) *
           bendStrength *

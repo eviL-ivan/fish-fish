@@ -35,12 +35,12 @@ export class FishSchoolManager {
     // Regional species habitat clusters across the giant 10x ocean!
     const regionAnchors: [number, number][] = [
       [0, 6], // Lagoon
-      [155, -52], // Shipwreck Bay
-      [-155, -55], // Citadel
-      [-155, 125], // Kelp Forest (Catfish!)
-      [150, 138], // Colosseum
-      [-8, 190], // Geyser Valley
-      [10, -195], // Abyssal Trench (Neon fish!)
+      [345, -125], // Shipwreck Bay
+      [-345, -135], // Citadel
+      [-325, 245], // Kelp Forest (Catfish!)
+      [305, 260], // Colosseum
+      [-15, 375], // Geyser Valley
+      [15, -365], // Abyssal Trench (Neon fish!)
     ];
 
     for (let i = 0; i < count; i++) {

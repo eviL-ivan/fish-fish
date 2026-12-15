@@ -176,12 +176,12 @@ export class UnderwaterEngine {
     this.fog = new THREE.FogExp2(this.currentDayFog.getHex(), 0.0046);
     this.scene.fog = this.fog;
 
-    // Vast 10x view distance so distant schools, whales, clouds & ruins shine!
+    // Vast view distance for 1120m ocean & SkyDome
     this.camera = new THREE.PerspectiveCamera(
-      62,
+      60,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.15,
-      720
+      1050
     );
 
     this.hemiLight = new THREE.HemisphereLight(
@@ -444,12 +444,12 @@ export class UnderwaterEngine {
     for (const f of this.foodFlakes) {
       if (f.life <= 0 && dropped < 5) {
         f.mesh.position.set(
-          this.playerPos.x + (Math.random() - 0.5) * 6,
-          this.playerPos.y + 4.5 + Math.random() * 2,
-          this.playerPos.z + (Math.random() - 0.5) * 4
+          (Math.random() - 0.5) * 2.8,
+          16.4 + Math.random() * 1.4,
+          14.0 + (Math.random() - 0.5) * 1.6
         );
         f.mesh.visible = true;
-        f.velY = -1.1 - Math.random() * 0.6;
+        f.velY = -0.85 - Math.random() * 0.45;
         f.life = 5.5;
         dropped++;
       }
@@ -970,38 +970,36 @@ export class UnderwaterEngine {
     }
 
     if (!this.started) {
-      // Interactive Aquarium Showcase Swim — chases dropped food flakes!
+      // Centered Hero 3D Fish Preview right in the middle of the Aquarium!
       const activeFlake = this.foodFlakes.find((f) => f.life > 0);
       if (activeFlake) {
         const dir = activeFlake.mesh.position.clone().sub(this.playerPos);
         const dist = dir.length();
-        if (dist < 1.2) {
+        if (dist < 1.1) {
           activeFlake.life = 0;
           activeFlake.mesh.visible = false;
           this.audio.playBubble(1.5);
         } else {
           dir.normalize();
-          this.playerPos.addScaledVector(dir, 7.5 * dt);
+          this.playerPos.addScaledVector(dir, 6.2 * dt);
           this.yaw = Math.atan2(dir.x, dir.z);
-          this.pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.5, 0.5));
+          this.pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.4, 0.4));
         }
       } else {
-        const tx = Math.sin(this.elapsed * 0.45) * 4.2;
-        const ty = 13.5 + Math.sin(this.elapsed * 0.85) * 1.1;
-        const tz = 13.5 + Math.cos(this.elapsed * 0.45) * 2.2;
-        const dx = tx - this.playerPos.x;
-        const dz = tz - this.playerPos.z;
-        this.playerPos.lerp(new THREE.Vector3(tx, ty, tz), Math.min(1, dt * 2.5));
-        if (Math.hypot(dx, dz) > 0.02) {
-          this.yaw = Math.atan2(dx, dz);
-        }
-        this.pitch = Math.sin(this.elapsed * 0.85) * 0.1;
+        // Gentle centered turntable showcase so you clearly admire every fin, whisker & texture!
+        const cx = Math.sin(this.elapsed * 0.55) * 0.45;
+        const cy = 14.5 + Math.sin(this.elapsed * 1.15) * 0.35;
+        const cz = 14.0 + Math.cos(this.elapsed * 0.55) * 0.25;
+        this.playerPos.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, dt * 4));
+        // Slowly present crisp 3/4 side profile turning smoothly left & right
+        this.yaw = Math.PI * 0.52 + Math.sin(this.elapsed * 0.48) * 0.62;
+        this.pitch = Math.sin(this.elapsed * 0.9) * 0.06;
       }
 
       this.playerRig.root.position.copy(this.playerPos);
       this.playerRig.root.rotation.order = "YXZ";
       this.playerRig.root.rotation.set(-this.pitch, this.yaw, 0);
-      animateFishRig(this.playerRig, dt, 0.55, 0);
+      animateFishRig(this.playerRig, dt, 0.5, 0);
       return;
     }
 
@@ -1168,21 +1166,27 @@ export class UnderwaterEngine {
     }
 
     if (!this.started) {
-      // Crystal Aquarium Showcase View: looking slightly upward so you see sky/clouds above water,
-      // distant swimming schools, and your hero fish right in front of the glass!
-      this.orbitYawOffset += dt * 0.2;
+      // Responsive Centered Hero Fish Framing:
+      // Portrait mobile -> pull back slightly & shift target downward so fish sits dead-center in upper aquarium window above bottom card!
+      // Desktop -> close crisp hero framing right in the visual center of the viewport!
+      this.orbitYawOffset += dt * 0.18;
+      const isPortrait = this.camera.aspect < 0.85;
+      const camDist = isPortrait ? 6.4 : 4.8;
+      const yOffset = isPortrait ? -1.15 : 0.05;
+      const xOffset = isPortrait ? 0 : -0.45; // Subtle shift on desktop so left dossier never touches hero fish!
+
       const targetPos = new THREE.Vector3(
-        Math.sin(this.orbitYawOffset) * 2.5,
-        12.4,
-        21.8
+        xOffset + Math.sin(this.orbitYawOffset) * 0.65,
+        14.6 + Math.sin(this.orbitYawOffset * 0.7) * 0.25,
+        14.0 + camDist
       );
       const targetLook = new THREE.Vector3(
-        this.playerPos.x * 0.5,
-        15.2,
-        2.0
+        this.playerPos.x + xOffset * 0.6,
+        this.playerPos.y + yOffset,
+        this.playerPos.z
       );
-      this.camPos.lerp(targetPos, Math.min(1, dt * 3.5));
-      this.camLook.lerp(targetLook, Math.min(1, dt * 4.5));
+      this.camPos.lerp(targetPos, Math.min(1, dt * 5.0));
+      this.camLook.lerp(targetLook, Math.min(1, dt * 6.0));
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
       return;

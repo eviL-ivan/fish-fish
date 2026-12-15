@@ -102,37 +102,37 @@ export class OceanLifeAndDangerManager {
     const boatSpecs = [
       {
         name: "Шхуна «Морской Волк»",
-        center: new THREE.Vector3(95, 0, -45),
-        radius: 65,
-        speed: 0.08,
+        center: new THREE.Vector3(215, 0, -95),
+        radius: 95,
+        speed: 0.065,
         depth: 22,
       },
       {
         name: "Баркас «Удачливый Крюк»",
-        center: new THREE.Vector3(-90, 0, 55),
-        radius: 75,
-        speed: -0.075,
+        center: new THREE.Vector3(-210, 0, 120),
+        radius: 105,
+        speed: -0.06,
         depth: 24,
       },
       {
         name: "Лодка «Старый Рыбак»",
-        center: new THREE.Vector3(25, 0, 75),
-        radius: 58,
-        speed: 0.095,
+        center: new THREE.Vector3(35, 0, 175),
+        radius: 85,
+        speed: 0.075,
         depth: 20,
       },
       {
         name: "Катер «Северный Ветер»",
-        center: new THREE.Vector3(-85, 0, -110),
-        radius: 70,
-        speed: 0.07,
+        center: new THREE.Vector3(-185, 0, -210),
+        radius: 95,
+        speed: 0.06,
         depth: 26,
       },
       {
         name: "Траулер «Волна»",
-        center: new THREE.Vector3(140, 0, 120),
-        radius: 68,
-        speed: -0.085,
+        center: new THREE.Vector3(245, 0, 200),
+        radius: 90,
+        speed: -0.07,
         depth: 25,
       },
     ];
@@ -307,8 +307,8 @@ export class OceanLifeAndDangerManager {
         color: "#10b981",
         reward: 6,
         zone: "Гигантский Лес Водорослей",
-        x: -165,
-        z: 142,
+        x: -332,
+        z: 262,
       },
       {
         id: "crab_kelp",
@@ -317,8 +317,8 @@ export class OceanLifeAndDangerManager {
         color: "#34d399",
         reward: 6,
         zone: "Гигантский Лес Водорослей",
-        x: -140,
-        z: 92,
+        x: -292,
+        z: 215,
       },
       {
         id: "crab_pirate",
@@ -327,8 +327,8 @@ export class OceanLifeAndDangerManager {
         color: "#fbbf24",
         reward: 10,
         zone: "Бухта Затонувших Кораблей",
-        x: 170,
-        z: -52,
+        x: 352,
+        z: -122,
       },
       {
         id: "crab_sapphire",
@@ -337,8 +337,8 @@ export class OceanLifeAndDangerManager {
         color: "#38bdf8",
         reward: 10,
         zone: "Цитадель Посейдона",
-        x: -170,
-        z: -62,
+        x: -352,
+        z: -138,
       },
       {
         id: "crab_marble",
@@ -347,8 +347,8 @@ export class OceanLifeAndDangerManager {
         color: "#fb7185",
         reward: 7,
         zone: "Руины Затонувшего Города",
-        x: 162,
-        z: 148,
+        x: 312,
+        z: 262,
       },
       {
         id: "crab_lava",
@@ -357,8 +357,8 @@ export class OceanLifeAndDangerManager {
         color: "#f43f5e",
         reward: 10,
         zone: "Долина Термальных Гейзеров",
-        x: -4,
-        z: 205,
+        x: -10,
+        z: 382,
       },
       {
         id: "crab_abyss_crystal",
@@ -367,8 +367,8 @@ export class OceanLifeAndDangerManager {
         color: "#c084fc",
         reward: 16,
         zone: "Бездонная Расщелина",
-        x: 14,
-        z: -215,
+        x: 18,
+        z: -380,
       },
       {
         id: "crab_abyss_king",
@@ -377,8 +377,8 @@ export class OceanLifeAndDangerManager {
         color: "#00f5d4",
         reward: 18,
         zone: "Бездонная Расщелина",
-        x: -195,
-        z: 48,
+        x: -340,
+        z: 72,
       },
     ];
 
@@ -483,43 +483,43 @@ export class OceanLifeAndDangerManager {
   }
 
   private buildJetstreamCurrents(scene: THREE.Scene): void {
-    // 4 fast underwater jetstream rivers connecting the huge 10x world regions!
+    // 4 sweeping high-speed underwater jetstream highways connecting the widely spaced regions!
     const defs: { name: string; pts: [number, number, number][] }[] = [
       {
         name: "Восточный поток к Галеону",
         pts: [
-          [28, 18, -12],
-          [72, 22, -26],
-          [118, 20, -45],
-          [155, 16, -55],
+          [42, 18, -14],
+          [145, 22, -55],
+          [245, 20, -95],
+          [332, 16, -122],
         ],
       },
       {
         name: "Западный поток к Храму",
         pts: [
-          [-28, 18, -14],
-          [-74, 22, -32],
-          [-120, 20, -52],
-          [-160, 14, -64],
+          [-42, 18, -16],
+          [-145, 22, -62],
+          [-250, 20, -105],
+          [-332, 14, -134],
         ],
       },
       {
         name: "Северный поток к Расщелине",
         pts: [
-          [4, 20, -48],
-          [14, 16, -105],
-          [6, 6, -155],
-          [10, -14, -198],
+          [4, 20, -56],
+          [14, 18, -155],
+          [8, 8, -260],
+          [15, -16, -355],
         ],
       },
       {
         name: "Южное Большое течение",
         pts: [
-          [-148, 16, 120],
-          [-75, 20, 178],
-          [10, 22, 198],
-          [105, 18, 175],
-          [155, 16, 145],
+          [-305, 16, 235],
+          [-165, 20, 335],
+          [-12, 22, 372],
+          [165, 18, 335],
+          [292, 16, 255],
         ],
       },
     ];
@@ -608,8 +608,8 @@ export class OceanLifeAndDangerManager {
         lore: "Спрятанная кристаллическая каверна на самом дне расщелины на глубине более 100 м.",
         zone: "Бездонная Расщелина",
         reward: 15,
-        x: 12,
-        z: -214,
+        x: 16,
+        z: -378,
         yOffset: 2.5,
       },
       {
@@ -618,8 +618,8 @@ export class OceanLifeAndDangerManager {
         lore: "Потайная ниша под кормой затонувшего пиратского галеона с мешочком жемчуга.",
         zone: "Бухта Затонувших Кораблей",
         reward: 10,
-        x: 178,
-        z: -68,
+        x: 368,
+        z: -140,
         yOffset: 2.2,
       },
       {
@@ -628,8 +628,8 @@ export class OceanLifeAndDangerManager {
         lore: "Забытая ниша за колоннами Цитадели Посейдона.",
         zone: "Цитадель Посейдона",
         reward: 10,
-        x: -188,
-        z: -74,
+        x: -375,
+        z: -152,
         yOffset: 2.5,
       },
       {
@@ -638,8 +638,8 @@ export class OceanLifeAndDangerManager {
         lore: "Уютное убежище в самой гуще гигантских водорослей.",
         zone: "Гигантский Лес Водорослей",
         reward: 9,
-        x: -190,
-        z: 154,
+        x: -362,
+        z: 274,
         yOffset: 2.4,
       },
       {
@@ -648,8 +648,8 @@ export class OceanLifeAndDangerManager {
         lore: "Секретный тайник под обрушенной аркой Затонувшего Амфитеатра.",
         zone: "Руины Затонувшего Города",
         reward: 11,
-        x: 175,
-        z: 162,
+        x: 328,
+        z: 278,
         yOffset: 2.8,
       },
     ];
@@ -756,7 +756,7 @@ export class OceanLifeAndDangerManager {
     for (let s = 0; s < schoolCount; s++) {
       const a = (s / schoolCount) * Math.PI * 2 + 0.35;
       // Place schools cleanly out in the mid-and-far ocean (85..245m) so they shimmer in the distance!
-      const ringDist = s < 6 ? 95 + s * 14 : 165 + (s - 6) * 18;
+      const ringDist = s < 6 ? 115 + s * 22 : 245 + (s - 6) * 28;
       const cx = Math.cos(a) * ringDist;
       const cz = Math.sin(a) * ringDist;
       const color = schoolPalette[s % schoolPalette.length];
