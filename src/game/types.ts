@@ -489,6 +489,7 @@ export interface PlacedBuilding {
 
 export type RegionId =
   | "lagoon"
+  | "fish_village"
   | "shipwreck_bay"
   | "ancient_temple"
   | "kelp_forest"
@@ -517,6 +518,16 @@ export const OCEAN_REGIONS: RegionInfo[] = [
     x: -110,
     z: 45,
     radius: 74,
+  },
+  {
+    id: "fish_village",
+    name: "Рыбья Деревушка",
+    subtitle: "Уютные домики, весёлые торговцы, бродяга и Портал Подземелья",
+    color: "#fb923c",
+    fogHex: "#0e7f96",
+    x: 36,
+    z: 120,
+    radius: 62,
   },
   {
     id: "shipwreck_bay",
@@ -580,9 +591,22 @@ export const OCEAN_REGIONS: RegionInfo[] = [
   },
 ];
 
-export type MerchantItemId = "treasure_map" | "turbo_elixir" | "flock_horn";
+export type MerchantItemId =
+  | "treasure_map"
+  | "turbo_elixir"
+  | "flock_horn"
+  | "soap_breeze"
+  | "heal_shell"
+  | "weapon_upgrade"
+  | "armor_upgrade";
 
-export type NpcRole = "merchant" | "racer" | "sage";
+export type NpcRole =
+  | "merchant"
+  | "racer"
+  | "sage"
+  | "village_shop"
+  | "village_smith"
+  | "hobo";
 
 export interface WorldNpcInfo {
   id: string;
@@ -623,6 +647,33 @@ export interface HookCaptureState {
   boatName: string;
 }
 
+export interface DungeonRiddle {
+  gateIndex: number;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  hint: string;
+}
+
+export interface DungeonHudState {
+  active: boolean;
+  nearPortal: boolean;
+  nearReturnPortal: boolean;
+  nearChest: boolean;
+  nearRiddleGate: number | null;
+  activeRiddle: DungeonRiddle | null;
+  stage: number; // 1, 2, 3, 4 (vault)
+  stageLabel: string;
+  enemiesAlive: number;
+  chestsOpened: number;
+  totalChests: number;
+  dungeonClearedCount: number;
+  playerHp: number;
+  playerMaxHp: number;
+  weaponLevel: number;
+  armorLevel: number;
+}
+
 export interface MinimapSnapshot {
   playerX: number;
   playerZ: number;
@@ -634,6 +685,7 @@ export interface MinimapSnapshot {
   buildings: { x: number; z: number; type: BuildingTypeId }[];
   landmarks: { x: number; z: number; label: string; color: string }[];
   activeGate: { x: number; z: number } | null;
+  dungeonPortal: { x: number; z: number };
 }
 
 export interface RelicInfo {
@@ -693,6 +745,9 @@ export interface HudState {
   pendingFlockCount: number;
   turboElixirTimer: number;
   treasureMapTimer: number;
+  hoboFollowing: boolean;
+  hoboAsked: boolean;
+  dungeon: DungeonHudState;
   minimap: MinimapSnapshot;
   // World Stats
   pearls: number;

@@ -63,6 +63,26 @@ const INITIAL_HUD: HudState = {
   pendingFlockCount: 0,
   turboElixirTimer: 0,
   treasureMapTimer: 0,
+  hoboFollowing: false,
+  hoboAsked: false,
+  dungeon: {
+    active: false,
+    nearPortal: false,
+    nearReturnPortal: false,
+    nearChest: false,
+    nearRiddleGate: null,
+    activeRiddle: null,
+    stage: 1,
+    stageLabel: "Зал I • Болотные Жабы",
+    enemiesAlive: 0,
+    chestsOpened: 0,
+    totalChests: 3,
+    dungeonClearedCount: 0,
+    playerHp: 100,
+    playerMaxHp: 100,
+    weaponLevel: 1,
+    armorLevel: 1,
+  },
   minimap: {
     playerX: 0,
     playerZ: 18,
@@ -74,6 +94,7 @@ const INITIAL_HUD: HudState = {
     buildings: [],
     landmarks: [],
     activeGate: null,
+    dungeonPortal: { x: 74, z: 152 },
   },
   pearls: 0,
   totalPearls: 28,
@@ -752,7 +773,50 @@ export default function UnderwaterGame() {
                 </div>
               )}
 
-              {/* Active Jetstream Current / Relic Proximity / Buffs */}
+              {/* Active Jetstream Current / Hobo Stink Curse / Dungeon Combat Status / Buffs */}
+              {hud.hoboFollowing && (
+                <div className="rounded-2xl border border-lime-400/50 bg-lime-950/75 px-3.5 py-1.5 text-[11px] font-extrabold text-lime-200 shadow-lg backdrop-blur-md">
+                  Дымок вони Бродяги • Купи мыло у Булька или прыгни из воды 3 раза!
+                </div>
+              )}
+
+              {hud.dungeon.active && (
+                <div className="pointer-events-auto flex flex-col gap-1.5 rounded-2xl border border-violet-300/40 bg-slate-950/80 px-3.5 py-2.5 text-xs shadow-xl backdrop-blur-md">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-black text-violet-200">
+                      {hud.dungeon.stageLabel}
+                    </span>
+                    <span className="font-mono text-[11px] font-bold text-amber-300">
+                      Сундуки: {hud.dungeon.chestsOpened}/{hud.dungeon.totalChests}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-extrabold text-rose-300 uppercase">
+                      HP
+                    </span>
+                    <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-white/15">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 transition-all duration-150"
+                        style={{
+                          width: `${Math.round(
+                            (hud.dungeon.playerHp /
+                              Math.max(1, hud.dungeon.playerMaxHp)) *
+                              100
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                    <span className="font-mono text-[11px] font-black text-white">
+                      {hud.dungeon.playerHp}/{hud.dungeon.playerMaxHp}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] font-bold text-cyan-100/75">
+                    <span>Врагов в подземелье: {hud.dungeon.enemiesAlive}</span>
+                    <span>Волна Ур.{hud.dungeon.weaponLevel}</span>
+                  </div>
+                </div>
+              )}
+
               {hud.inCurrentName && (
                 <div className="rounded-full border border-cyan-300/45 bg-cyan-500/25 px-3.5 py-1 text-[11px] font-extrabold text-cyan-100 backdrop-blur-md">
                   Поток: {hud.inCurrentName}
@@ -795,7 +859,24 @@ export default function UnderwaterGame() {
                 )}
               </button>
 
-              {!isRacing ? (
+              {hud.dungeon.active ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.triggerAttack()}
+                    className="cursor-pointer rounded-xl border border-rose-300/60 bg-gradient-to-r from-rose-500 to-amber-500 px-3.5 py-2 text-xs font-black text-white shadow-lg transition hover:brightness-110 active:scale-95"
+                  >
+                    Удар <span className="hidden lg:inline">[F / Клик]</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.exitDungeon()}
+                    className="cursor-pointer rounded-xl border border-white/20 bg-slate-950/70 px-3 py-2 text-xs font-bold text-white/90 backdrop-blur-md hover:bg-white/15"
+                  >
+                    Выйти
+                  </button>
+                </>
+              ) : !isRacing ? (
                 <button
                   type="button"
                   onClick={() => setBuilderOpen((o) => !o)}
@@ -817,13 +898,15 @@ export default function UnderwaterGame() {
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => engineRef.current?.triggerSonarCall()}
-                className="cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-cyan-200 backdrop-blur-md transition hover:bg-cyan-500/20"
-              >
-                Сонар <span className="hidden lg:inline">[F]</span>
-              </button>
+              {!hud.dungeon.active && (
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.triggerSonarCall()}
+                  className="cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-cyan-200 backdrop-blur-md transition hover:bg-cyan-500/20"
+                >
+                  Сонар <span className="hidden lg:inline">[F]</span>
+                </button>
+              )}
 
               {hud.flockCount > 0 && !isRacing && (
                 <button
@@ -953,26 +1036,104 @@ export default function UnderwaterGame() {
             </div>
           )}
 
-          {/* REGIONAL NPC INTERACTION PROMPT (clears mobile joystick & right thumb buttons!) */}
-          {hud.nearbyNpc &&
-            !hud.paused &&
+          {/* DUNGEON PORTAL / RIDDLE GATE / RETURN PORTAL / NPC INTERACTION PROMPT */}
+          {!hud.paused &&
             !hud.activeNpc &&
+            !hud.dungeon.activeRiddle &&
             !hud.hookCapture.active &&
-            !isRacing && (
+            !isRacing &&
+            (hud.dungeon.nearPortal ||
+              hud.dungeon.nearReturnPortal ||
+              hud.dungeon.nearRiddleGate !== null ||
+              hud.nearbyNpc) && (
               <div className="pointer-events-auto absolute bottom-44 left-1/2 z-20 -translate-x-1/2 lg:bottom-24">
-                <button
-                  type="button"
-                  onClick={() => engineRef.current?.openNearbyNpc()}
-                  className="cursor-pointer rounded-2xl border border-white/30 bg-slate-950/85 px-5 py-2.5 text-xs font-black whitespace-nowrap text-white shadow-2xl backdrop-blur-md transition hover:scale-105 hover:border-cyan-300 sm:px-6 sm:text-sm"
-                >
-                  Поговорить: {hud.nearbyNpc.name}{" "}
-                  <span className="hidden lg:inline">[T]</span>
-                </button>
+                {hud.dungeon.nearPortal ? (
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.enterDungeon()}
+                    className="cursor-pointer rounded-2xl border-2 border-violet-300/80 bg-gradient-to-r from-violet-600/90 to-cyan-600/90 px-5 py-3 text-xs font-black whitespace-nowrap text-white shadow-[0_0_30px_rgba(168,85,247,0.65)] backdrop-blur-md transition hover:scale-105 sm:px-6 sm:text-sm"
+                  >
+                    Войти в Подземелье Загадок{" "}
+                    <span className="hidden lg:inline">[T]</span>
+                  </button>
+                ) : hud.dungeon.nearReturnPortal ? (
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.exitDungeon()}
+                    className="cursor-pointer rounded-2xl border-2 border-cyan-300/80 bg-gradient-to-r from-cyan-500/90 to-emerald-500/90 px-5 py-3 text-xs font-black whitespace-nowrap text-slate-950 shadow-2xl backdrop-blur-md transition hover:scale-105 sm:px-6 sm:text-sm"
+                  >
+                    Вернуться в Рыбью Деревушку{" "}
+                    <span className="hidden lg:inline">[T]</span>
+                  </button>
+                ) : hud.dungeon.nearRiddleGate !== null ? (
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.openNearbyRiddle()}
+                    className="cursor-pointer rounded-2xl border-2 border-amber-300/80 bg-slate-950/90 px-5 py-3 text-xs font-black whitespace-nowrap text-amber-200 shadow-[0_0_28px_rgba(251,191,36,0.45)] backdrop-blur-md transition hover:scale-105 sm:px-6 sm:text-sm"
+                  >
+                    Разгадать Загадку Врат{" "}
+                    <span className="hidden lg:inline">[T]</span>
+                  </button>
+                ) : (
+                  hud.nearbyNpc && (
+                    <button
+                      type="button"
+                      onClick={() => engineRef.current?.openNearbyNpc()}
+                      className="cursor-pointer rounded-2xl border border-white/30 bg-slate-950/85 px-5 py-2.5 text-xs font-black whitespace-nowrap text-white shadow-2xl backdrop-blur-md transition hover:scale-105 hover:border-cyan-300 sm:px-6 sm:text-sm"
+                    >
+                      Поговорить: {hud.nearbyNpc.name}{" "}
+                      <span className="hidden lg:inline">[T]</span>
+                    </button>
+                  )
+                )}
               </div>
             )}
 
-          {/* LIVE MINI-MAP RADAR (Bottom-Right) */}
-          {!hud.paused && !hud.activeNpc && (
+          {/* ANCIENT DUNGEON RIDDLE MODAL */}
+          {hud.dungeon.activeRiddle && (
+            <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-md">
+              <div className="max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-violet-300/40 bg-slate-950/95 p-6 shadow-[0_24px_80px_rgba(124,58,237,0.4)]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-extrabold tracking-[0.22em] text-violet-300 uppercase">
+                    Врата Загадок • Испытание {hud.dungeon.activeRiddle.gateIndex + 1}/3
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.closeDungeonRiddle()}
+                    className="cursor-pointer rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-bold text-white/75 hover:bg-white/15"
+                  >
+                    Закрыть
+                  </button>
+                </div>
+
+                <h3 className="mt-3 text-lg leading-snug font-black text-white sm:text-xl">
+                  «{hud.dungeon.activeRiddle.question}»
+                </h3>
+
+                <p className="mt-2 text-xs text-cyan-200/75">
+                  Подсказка: {hud.dungeon.activeRiddle.hint}
+                </p>
+
+                <div className="mt-5 flex flex-col gap-2.5">
+                  {hud.dungeon.activeRiddle.options.map((opt, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() =>
+                        engineRef.current?.answerDungeonRiddle(idx)
+                      }
+                      className="cursor-pointer rounded-2xl border border-white/15 bg-white/[0.06] px-4 py-3 text-left text-sm font-extrabold text-white transition hover:border-cyan-300 hover:bg-cyan-400/20 active:scale-[0.98]"
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* LIVE MINI-MAP RADAR (Bottom-Right, hidden inside enclosed Dungeon) */}
+          {!hud.paused && !hud.activeNpc && !hud.dungeon.active && (
             <div className="absolute right-3 bottom-3 z-10">
               <MiniMap
                 data={hud.minimap}
@@ -1108,6 +1269,8 @@ export default function UnderwaterGame() {
               onBuyItem={handleBuyMerchantItem}
               onBuyUpgrade={handleBuyUpgrade}
               onStartRace={() => engineRef.current?.startRace()}
+              onAcceptHobo={() => engineRef.current?.acceptHoboSleepover()}
+              onDeclineHobo={() => engineRef.current?.declineHoboSleepover()}
             />
           )}
 
@@ -1127,16 +1290,19 @@ export default function UnderwaterGame() {
             />
           )}
 
-          {/* MULTI-TOUCH MOBILE CONTROLS (Virtual Joystick + Up/Down/Boost buttons) */}
+          {/* MULTI-TOUCH MOBILE CONTROLS (Virtual Joystick + Up/Down/Boost/Attack buttons) */}
           {touchUiEnabled &&
             !hud.paused &&
             !hud.activeNpc &&
+            !hud.dungeon.activeRiddle &&
             !hud.hookCapture.active &&
             !builderOpen && (
               <MobileControls
                 onInputChange={handleVirtualInput}
                 stamina={hud.stamina}
                 aboveWater={hud.aboveWater}
+                inDungeon={hud.dungeon.active}
+                onAttack={() => engineRef.current?.triggerAttack()}
               />
             )}
 

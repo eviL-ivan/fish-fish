@@ -49,6 +49,15 @@ export interface ArchInfo {
   radius: number;
 }
 
+export interface WorldCollider {
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
+  rz: number;
+}
+
 interface KelpStalk {
   mesh: THREE.Mesh;
   baseRotX: number;
@@ -96,6 +105,7 @@ interface CloudEntity {
 
 export interface UnderwaterWorld {
   arches: ArchInfo[];
+  colliders: WorldCollider[];
   bioluminescentMaterials: THREE.MeshStandardMaterial[];
   sunBeamMaterials: THREE.MeshBasicMaterial[];
   causticsUniforms: {
@@ -127,6 +137,7 @@ function mulberry32(seed: number) {
 
 export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
   const rand = mulberry32(421337);
+  const colliders: WorldCollider[] = [];
   const bioluminescentMaterials: THREE.MeshStandardMaterial[] = [];
   const sunBeamMaterials: THREE.MeshBasicMaterial[] = [];
   const kelpStalks: KelpStalk[] = [];
@@ -484,10 +495,25 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     archGroup.add(torus);
 
     const pillarGeo = new THREE.CylinderGeometry(1.85, 2.3, 5.2, 10);
+    const cosA = Math.cos(arch.rotationY);
+    const sinA = Math.sin(arch.rotationY);
     for (const side of [-1, 1]) {
       const pillar = new THREE.Mesh(pillarGeo, ruinsMat);
       pillar.position.set(side * arch.radius, 1.8, 0);
       archGroup.add(pillar);
+
+      // Register solid stone pillar colliders so fish swim THROUGH the arch, not through its stone legs!
+      const lx = side * arch.radius;
+      const wx = arch.position.x + lx * cosA;
+      const wz = arch.position.z - lx * sinA;
+      colliders.push({
+        x: wx,
+        y: groundY + 1.8,
+        z: wz,
+        rx: 2.35,
+        ry: 3.4,
+        rz: 2.35,
+      });
 
       const crystal = new THREE.Mesh(crystalGeo, runeMat);
       crystal.position.set(side * (arch.radius - 0.1), 5.0, 1.5);
@@ -525,15 +551,30 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     const z = Math.sin(angle) * dist;
     const y = getTerrainHeight(x, z);
 
+    // Keep Fish Village plaza (32, 115) & Dungeon Portal plaza (74, 152) clear of random boulders!
+    if (Math.hypot(x - 32, z - 115) < 42) continue;
+    if (Math.hypot(x - 74, z - 152) < 22) continue;
+
     const rock = new THREE.Mesh(rockBaseGeo, rockMat);
     const isDeep = y < -26;
     const sx = (isDeep ? 5.5 : 2.8) + rand() * 8.5;
     const sy = (isDeep ? 9.0 : 2.2) + rand() * 10.5;
     const sz = (isDeep ? 5.5 : 2.8) + rand() * 8.5;
     rock.scale.set(sx, sy, sz);
-    rock.position.set(x, y + sy * 0.25, z);
+    const ryPos = y + sy * 0.25;
+    rock.position.set(x, ryPos, z);
     rock.rotation.set(rand() * 0.4, rand() * Math.PI * 2, rand() * 0.4);
     scene.add(rock);
+
+    // Register solid 3D rock ellipsoid collider — fish cannot swim through rocks!
+    colliders.push({
+      x,
+      y: ryPos,
+      z,
+      rx: sx * 0.92,
+      ry: sy * 0.92,
+      rz: sz * 0.92,
+    });
   }
 
   // Deep Abyssal Trench Cave Overhangs & Glowing Giant Crystal Spires!
@@ -571,8 +612,10 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     // Glowing cave crystals hanging along the trench walls & floor
     for (let c = 0; c < 6; c++) {
       const mat = abyssCrystalMats[(idx + c) % abyssCrystalMats.length];
+      const rad = 1.1 + rand() * 1.4;
+      const h = 5.5 + rand() * 7.5;
       const spire = new THREE.Mesh(
-        new THREE.ConeGeometry(1.1 + rand() * 1.4, 5.5 + rand() * 7.5, 6),
+        new THREE.ConeGeometry(rad, h, 6),
         mat
       );
       const ox = (rand() - 0.5) * 32;
@@ -581,6 +624,14 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
       spire.position.set(bx + ox, cy + 2.5, bz + oz);
       spire.rotation.set((rand() - 0.5) * 0.5, rand() * Math.PI, (rand() - 0.5) * 0.5);
       scene.add(spire);
+      colliders.push({
+        x: bx + ox,
+        y: cy + 2.5,
+        z: bz + oz,
+        rx: rad * 0.9,
+        ry: h * 0.48,
+        rz: rad * 0.9,
+      });
     }
 
     // Soft bioluminescent cavern point light down in the abyss
@@ -998,6 +1049,7 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
 
   return {
     arches,
+    colliders,
     bioluminescentMaterials,
     sunBeamMaterials,
     causticsUniforms,

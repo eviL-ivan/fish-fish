@@ -13,6 +13,8 @@ interface MobileControlsProps {
   onInputChange: (next: VirtualInputState) => void;
   stamina: number;
   aboveWater: boolean;
+  inDungeon?: boolean;
+  onAttack?: () => void;
 }
 
 const MAX_RADIUS = 42;
@@ -21,6 +23,8 @@ export default function MobileControls({
   onInputChange,
   stamina,
   aboveWater,
+  inDungeon = false,
+  onAttack,
 }: MobileControlsProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
   const activePointerId = useRef<number | null>(null);
@@ -192,6 +196,21 @@ export default function MobileControls({
             <span className="text-xs leading-none">▼</span>
           </button>
         </div>
+
+        {/* Dedicated Combat Attack Button when inside the Dungeon (or fighting!) */}
+        {inDungeon && onAttack && (
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              onAttack();
+            }}
+            className="flex h-16 w-16 flex-col items-center justify-center rounded-full border-2 border-rose-300/80 bg-gradient-to-br from-rose-500/85 to-amber-500/85 text-[11px] font-black tracking-wider text-white uppercase shadow-[0_0_24px_rgba(244,63,94,0.65)] backdrop-blur-md active:scale-90"
+          >
+            <span>Удар</span>
+            <span className="text-[8px] opacity-90">Волна</span>
+          </button>
+        )}
 
         {/* Big Turbo Boost Thumb Button */}
         <button

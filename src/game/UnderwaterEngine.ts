@@ -2,7 +2,9 @@ import * as THREE from "three";
 import { UnderwaterAudio } from "./audio";
 import { FishSchoolManager } from "./boids";
 import { CollectiblesManager } from "./collectibles";
+import { DUNGEON_PORTAL_POS, DungeonManager } from "./dungeonSystem";
 import { animateFishRig, createFishRig, FishRig } from "./fishMesh";
+import { FishVillageManager } from "./fishVillage";
 import {
   detectRegion,
   MerchantsAndBuildingsManager,
@@ -34,6 +36,7 @@ import {
   UnderwaterWorld,
   WATER_SURFACE_Y,
   WORLD_RADIUS,
+  WorldCollider,
 } from "./worldBuilder";
 
 interface TrailBubble {
@@ -76,6 +79,8 @@ export class UnderwaterEngine {
   private sunken: SunkenWorldManager;
   private oceanLife: OceanLifeAndDangerManager;
   private merchantsAndBuildings: MerchantsAndBuildingsManager;
+  private fishVillage: FishVillageManager;
+  private dungeon: DungeonManager;
   private schools: FishSchoolManager;
   private collectibles: CollectiblesManager;
   private race: RaceManager;
@@ -106,6 +111,9 @@ export class UnderwaterEngine {
   private geyserUpwardVel = 0;
   private airVelY = 0;
   private aboveWater = false;
+  private hoboBreachWashCount = 0;
+  private pointerDownTime = 0;
+  private pointerMoved = false;
   private inCurrentName: string | null = null;
   private ringsPassed = 0;
 
@@ -224,6 +232,8 @@ export class UnderwaterEngine {
       this.scene,
       this.progression.placedBuildings
     );
+    this.fishVillage = new FishVillageManager(this.scene);
+    this.dungeon = new DungeonManager(this.scene);
     this.schools = new FishSchoolManager(this.scene, 132);
     this.collectibles = new CollectiblesManager(this.scene, this.world.arches);
     this.race = new RaceManager(this.scene);
@@ -372,7 +382,10 @@ export class UnderwaterEngine {
     }
 
     if (code === "Escape" && this.started) {
-      if (this.activeNpc) {
+      if (this.dungeon.activeRiddle) {
+        this.dungeon.activeRiddle = null;
+        this.emitHud();
+      } else if (this.activeNpc) {
         this.closeNpc();
       } else {
         this.setPaused(!this.paused);
@@ -381,18 +394,28 @@ export class UnderwaterEngine {
     }
 
     this.keys.add(code);
-    if (!this.started || this.showIntroStory || this.paused || this.activeNpc)
+    if (
+      !this.started ||
+      this.showIntroStory ||
+      this.paused ||
+      this.activeNpc ||
+      this.dungeon.activeRiddle
+    )
       return;
     this.audio.resume();
 
-    if (code === "KeyT" && this.nearbyNpc) {
-      this.openNearbyNpc();
+    if (code === "KeyT") {
+      this.handlePrimaryInteract();
     } else if (code === "KeyG") {
       this.acceptFlockInvites();
     } else if (code === "KeyX") {
       this.releaseFlockToSolo();
     } else if (code === "KeyF") {
-      this.triggerSonarCall();
+      if (this.dungeon.active) {
+        this.triggerAttack();
+      } else {
+        this.triggerSonarCall();
+      }
     } else if (code === "KeyN") {
       this.toggleTimeMode();
     } else if (code === "KeyV") {
@@ -410,9 +433,17 @@ export class UnderwaterEngine {
       this.dropAquariumFood();
       return;
     }
-    if (this.showIntroStory || this.paused || this.activeNpc) return;
+    if (
+      this.showIntroStory ||
+      this.paused ||
+      this.activeNpc ||
+      this.dungeon.activeRiddle
+    )
+      return;
     this.audio.resume();
     this.isDragging = true;
+    this.pointerDownTime = performance.now();
+    this.pointerMoved = false;
     this.lastPointerX = e.clientX;
     this.lastPointerY = e.clientY;
   };
@@ -423,12 +454,14 @@ export class UnderwaterEngine {
       !this.started ||
       this.paused ||
       this.activeNpc ||
+      this.dungeon.activeRiddle ||
       this.hookCapture.active
     ) {
       return;
     }
     const dx = e.clientX - this.lastPointerX;
     const dy = e.clientY - this.lastPointerY;
+    if (Math.abs(dx) + Math.abs(dy) > 4) this.pointerMoved = true;
     this.lastPointerX = e.clientX;
     this.lastPointerY = e.clientY;
 
@@ -443,7 +476,15 @@ export class UnderwaterEngine {
   };
 
   private handlePointerUp = (): void => {
+    const quickTap =
+      this.isDragging &&
+      !this.pointerMoved &&
+      performance.now() - this.pointerDownTime < 220;
     this.isDragging = false;
+    // Quick canvas click fires Hydro-Blast inside the Dungeon!
+    if (quickTap && this.started && this.dungeon.active && !this.paused && !this.dungeon.activeRiddle) {
+      this.triggerAttack();
+    }
   };
 
   // --- Public UI Controls ---
@@ -554,6 +595,124 @@ export class UnderwaterEngine {
     this.emitHud();
   }
 
+  public handlePrimaryInteract(): void {
+    if (this.dungeon.active) {
+      if (this.dungeon.nearReturnPortal) {
+        this.exitDungeon();
+        return;
+      }
+      if (this.dungeon.nearRiddleGate !== null) {
+        this.openNearbyRiddle();
+        return;
+      }
+    } else if (this.dungeon.nearPortal) {
+      this.enterDungeon();
+      return;
+    }
+    if (this.nearbyNpc) {
+      this.openNearbyNpc();
+    }
+  }
+
+  public acceptHoboSleepover(): void {
+    this.fishVillage.acceptHoboSleepover();
+    this.hoboBreachWashCount = 0;
+    this.activeNpc = null;
+    this.audio.playBubble(0.75);
+    this.showToast(
+      "Бродяга счастлив! Теперь он преследует тебя со шлейфом вони — купи мыло у Булька!",
+      4.8
+    );
+    this.emitHud();
+  }
+
+  public declineHoboSleepover(): void {
+    this.fishVillage.declineHoboSleepover();
+    this.activeNpc = null;
+    this.audio.playBubble(1.0);
+    this.showToast("Бродяга вздохнул и остался греться у старой бочки", 3.0);
+    this.emitHud();
+  }
+
+  public enterDungeon(): void {
+    if (this.dungeon.active) return;
+    this.activeNpc = null;
+    const spawnPos = this.dungeon.enterDungeon(this.playerPos);
+    this.playerPos.copy(spawnPos);
+    this.yaw = Math.PI; // Facing straight down the -Z dungeon corridor!
+    this.pitch = 0;
+    this.speed = 6;
+    this.camPos.set(spawnPos.x, spawnPos.y + 3.2, spawnPos.z + 9);
+    this.camLook.set(spawnPos.x, spawnPos.y, spawnPos.z - 12);
+    this.audio.resume();
+    this.audio.playSonar();
+    this.showToast(
+      "Ты вошёл в Затонувшее Подземелье! Сражайся [F / клик], решай загадки и найди сокровища!",
+      4.5
+    );
+    this.emitHud();
+  }
+
+  public exitDungeon(): void {
+    if (!this.dungeon.active) return;
+    const ret = this.dungeon.exitDungeon();
+    this.playerPos.copy(ret);
+    this.yaw = Math.PI * 0.75;
+    this.pitch = 0;
+    this.camPos.set(ret.x, ret.y + 4, ret.z + 10);
+    this.audio.playBubble(1.3);
+    this.showToast("Ты вернулся к Рыбьей Деревушке!", 3.0);
+    this.emitHud();
+  }
+
+  public openNearbyRiddle(): void {
+    if (!this.dungeon.active || this.dungeon.nearRiddleGate === null) return;
+    const opened = this.dungeon.openNearbyRiddle();
+    if (!opened) {
+      this.audio.playCountdownBeep(false);
+      this.showToast(
+        "Сначала победи Короля-Жабу и Вожака Птиц в этом зале!",
+        3.2
+      );
+    } else {
+      this.isDragging = false;
+      this.keys.clear();
+      this.audio.playBubble(1.25);
+    }
+    this.emitHud();
+  }
+
+  public answerDungeonRiddle(optionIndex: number): void {
+    const res = this.dungeon.answerRiddle(optionIndex);
+    if (res.correct) {
+      if (res.reward > 0) this.progression.addReward(res.reward, 25);
+      this.audio.playFinishFanfare(true);
+    } else {
+      this.audio.playCountdownBeep(false);
+    }
+    if (res.message) this.showToast(res.message, 4.0);
+    this.emitHud();
+  }
+
+  public closeDungeonRiddle(): void {
+    this.dungeon.activeRiddle = null;
+    this.emitHud();
+  }
+
+  public triggerAttack(): void {
+    this.audio.resume();
+    const cosP = Math.cos(this.pitch);
+    const forward = new THREE.Vector3(
+      Math.sin(this.yaw) * cosP,
+      Math.sin(this.pitch),
+      Math.cos(this.yaw) * cosP
+    );
+    const fired = this.dungeon.triggerPlayerAttack(this.playerPos, forward);
+    if (fired) {
+      this.audio.playRing(1.35);
+    }
+  }
+
   public acceptFlockInvites(): void {
     const joined = this.schools.acceptPendingFlock();
     if (joined > 0) {
@@ -638,6 +797,65 @@ export class UnderwaterEngine {
         3.5
       );
       this.refreshQuests();
+      this.emitHud();
+      return true;
+    }
+
+    if (item === "soap_breeze") {
+      if (!this.progression.spendCurrency(3)) return false;
+      this.progression.merchantTrades++;
+      this.progression.save();
+      const washed = this.fishVillage.washOffHobo();
+      this.audio.playPearl();
+      this.showToast(
+        washed
+          ? "Мыльная Жемчужина смыла вонь! Бродяга получил чистое одеяло и уплыл к своей бочке!"
+          : "Ты сверкаешь свежестью морского бриза!",
+        4.2
+      );
+      this.emitHud();
+      return true;
+    }
+
+    if (item === "heal_shell") {
+      if (!this.progression.spendCurrency(3)) return false;
+      this.progression.merchantTrades++;
+      this.progression.save();
+      this.dungeon.healFull();
+      this.audio.playPearl();
+      this.showToast("Здоровье полностью восстановлено! Готов к Подземелью!", 3.0);
+      this.emitHud();
+      return true;
+    }
+
+    if (item === "weapon_upgrade") {
+      const cost = 4 + this.dungeon.weaponLevel * 3;
+      if (this.dungeon.weaponLevel >= 4 || !this.progression.spendCurrency(cost))
+        return false;
+      this.dungeon.upgradeWeapon();
+      this.progression.merchantTrades++;
+      this.progression.save();
+      this.audio.playFinishFanfare(true);
+      this.showToast(
+        `Фугу-Кузнец выковал Гидро-Волну Ур.${this.dungeon.weaponLevel}!`,
+        3.6
+      );
+      this.emitHud();
+      return true;
+    }
+
+    if (item === "armor_upgrade") {
+      const cost = 4 + this.dungeon.armorLevel * 4;
+      if (this.dungeon.armorLevel >= 3 || !this.progression.spendCurrency(cost))
+        return false;
+      this.dungeon.upgradeArmor();
+      this.progression.merchantTrades++;
+      this.progression.save();
+      this.audio.playFinishFanfare(true);
+      this.showToast(
+        `Коралловый Щит Ур.${this.dungeon.armorLevel}! Макс. здоровье: ${this.dungeon.playerMaxHp}`,
+        3.6
+      );
       this.emitHud();
       return true;
     }
@@ -894,6 +1112,20 @@ export class UnderwaterEngine {
       this.dayPhaseLabel = "Рассвет";
     } else {
       this.dayPhaseLabel = "День";
+    }
+
+    // Dedicated atmospheric lighting & crisp fog when inside the 3D Dungeon!
+    if (this.dungeon.active) {
+      this.fog.color.setHex(0x0d1026);
+      this.fog.density = 0.0082;
+      this.hemiLight.color.setHex(0x7c8cf8);
+      this.hemiLight.groundColor.setHex(0x1f243d);
+      this.hemiLight.intensity = 1.05;
+      this.sunLight.color.setHex(0xc4b5fd);
+      this.sunLight.intensity = 0.68;
+      this.playerLight.intensity = 2.4;
+      this.playerLight.position.copy(this.playerPos);
+      return;
     }
 
     // Dynamic Abyssal Depth Darkening as you dive below y = -15 into the deep trenches!
@@ -1182,11 +1414,27 @@ export class UnderwaterEngine {
 
     // BREACHING / LEAPING ABOVE THE WATER SURFACE INTO THE SKY & CLOUDS!
     const wasAbove = this.aboveWater;
-    if (this.playerPos.y >= WATER_SURFACE_Y) {
+    if (!this.dungeon.active && this.playerPos.y >= WATER_SURFACE_Y) {
       if (!wasAbove) {
         // Launch smoothly upward into the sunlit sky!
         this.airVelY = Math.max(10.5, fy * this.speed + this.geyserUpwardVel);
         this.audio.playBubble(1.55);
+        // 3 fresh-air leaps out of water also wash off the Hobo Fish stink!
+        if (this.fishVillage.hoboFollowing) {
+          this.hoboBreachWashCount += 1;
+          if (this.hoboBreachWashCount >= 3) {
+            this.fishVillage.washOffHobo();
+            this.showToast(
+              "Свежий морской ветер смыл вонь! Бродяга отстал и уплыл в деревню!",
+              4.0
+            );
+          } else {
+            this.showToast(
+              `Прыжок на воздух (${this.hoboBreachWashCount}/3), чтобы сбить запах Бродяги!`,
+              2.2
+            );
+          }
+        }
       }
       this.aboveWater = true;
       this.airVelY -= 24 * dt; // Gravity pulling gracefully back down
@@ -1201,30 +1449,41 @@ export class UnderwaterEngine {
       }
       this.playerVel.set(
         fx * this.speed,
-        fy * this.speed + this.geyserUpwardVel,
+        fy * this.speed + (this.dungeon.active ? 0 : this.geyserUpwardVel),
         fz * this.speed
       );
     }
 
     this.playerPos.addScaledVector(this.playerVel, dt);
 
-    // Keep inside massive 10x ocean bounds & above seabed
-    const horizDist = Math.hypot(this.playerPos.x, this.playerPos.z);
-    if (horizDist > WORLD_RADIUS - 14) {
-      const clamped = WORLD_RADIUS - 14;
-      this.playerPos.x = (this.playerPos.x / horizDist) * clamped;
-      this.playerPos.z = (this.playerPos.z / horizDist) * clamped;
-    }
+    if (this.dungeon.active) {
+      // Strictly keep player inside stone dungeon corridors, pillars & locked riddle barriers!
+      this.dungeon.clampPlayerInDungeon(this.playerPos);
+      this.resolveSolidCollisions(this.playerPos, this.dungeon.dungeonColliders);
+    } else {
+      // Keep inside massive 10x ocean bounds & above seabed
+      const horizDist = Math.hypot(this.playerPos.x, this.playerPos.z);
+      if (horizDist > WORLD_RADIUS - 14) {
+        const clamped = WORLD_RADIUS - 14;
+        this.playerPos.x = (this.playerPos.x / horizDist) * clamped;
+        this.playerPos.z = (this.playerPos.z / horizDist) * clamped;
+      }
 
-    const groundY = getTerrainHeight(this.playerPos.x, this.playerPos.z) + 1.6;
-    if (this.playerPos.y < groundY) {
-      this.playerPos.y = groundY;
-      if (this.pitch < 0)
-        this.pitch = THREE.MathUtils.lerp(this.pitch, 0, dt * 6);
-    }
-    if (this.playerPos.y > WATER_SURFACE_Y + 26) {
-      this.playerPos.y = WATER_SURFACE_Y + 26;
-      this.airVelY = Math.min(this.airVelY, 0);
+      // SOLID 3D COLLISIONS: Prevent swimming through rocks, boulders, arch legs & village houses!
+      this.resolveSolidCollisions(this.playerPos, this.world.colliders);
+      this.resolveSolidCollisions(this.playerPos, this.fishVillage.colliders);
+
+      const groundY =
+        getTerrainHeight(this.playerPos.x, this.playerPos.z) + 1.6;
+      if (this.playerPos.y < groundY) {
+        this.playerPos.y = groundY;
+        if (this.pitch < 0)
+          this.pitch = THREE.MathUtils.lerp(this.pitch, 0, dt * 6);
+      }
+      if (this.playerPos.y > WATER_SURFACE_Y + 26) {
+        this.playerPos.y = WATER_SURFACE_Y + 26;
+        this.airVelY = Math.min(this.airVelY, 0);
+      }
     }
 
     const targetRoll = -turnInput * 0.42;
@@ -1244,6 +1503,39 @@ export class UnderwaterEngine {
       1.6
     );
     animateFishRig(this.playerRig, dt, speedRatio, turnInput);
+  }
+
+  private resolveSolidCollisions(
+    pos: THREE.Vector3,
+    colliders: WorldCollider[]
+  ): void {
+    const playerRad = 1.45;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < colliders.length; i++) {
+        const c = colliders[i];
+        const dx = pos.x - c.x;
+        const dy = pos.y - c.y;
+        const dz = pos.z - c.z;
+        const rx = c.rx + playerRad;
+        const ry = c.ry + playerRad;
+        const rz = c.rz + playerRad;
+        if (Math.abs(dx) > rx || Math.abs(dy) > ry || Math.abs(dz) > rz)
+          continue;
+        const nx = dx / rx;
+        const ny = dy / ry;
+        const nz = dz / rz;
+        const distSq = nx * nx + ny * ny + nz * nz;
+        if (distSq < 1.0 && distSq > 1e-6) {
+          const dist = Math.sqrt(distSq);
+          const push = 1.005 / dist;
+          pos.x = c.x + dx * push;
+          pos.y = c.y + dy * push;
+          pos.z = c.z + dz * push;
+        } else if (distSq <= 1e-6) {
+          pos.y = c.y + ry;
+        }
+      }
+    }
   }
 
   private updateCamera(dt: number): void {
@@ -1313,8 +1605,19 @@ export class UnderwaterEngine {
       .addScaledVector(forward, -dist)
       .add(new THREE.Vector3(0, 2.5, 0));
 
-    const camFloor = getTerrainHeight(desiredCamPos.x, desiredCamPos.z) + 1.4;
-    if (desiredCamPos.y < camFloor) desiredCamPos.y = camFloor;
+    if (this.dungeon.active) {
+      desiredCamPos.x = THREE.MathUtils.clamp(desiredCamPos.x, -18.5, 18.5);
+      desiredCamPos.y = THREE.MathUtils.clamp(
+        desiredCamPos.y,
+        -248.5,
+        -224.5
+      );
+      desiredCamPos.z = THREE.MathUtils.clamp(desiredCamPos.z, -164, 13.5);
+    } else {
+      const camFloor =
+        getTerrainHeight(desiredCamPos.x, desiredCamPos.z) + 1.4;
+      if (desiredCamPos.y < camFloor) desiredCamPos.y = camFloor;
+    }
 
     this.camPos.lerp(desiredCamPos, Math.min(1, dt * 6.8));
     const desiredLook = this.playerPos
@@ -1413,11 +1716,17 @@ export class UnderwaterEngine {
       pendingFlockCount: this.schools.getPendingJoinCount(),
       turboElixirTimer: Math.ceil(this.turboElixirTimer),
       treasureMapTimer: Math.ceil(this.treasureMapTimer),
+      hoboFollowing: this.fishVillage.hoboFollowing,
+      hoboAsked: this.fishVillage.hoboAsked,
+      dungeon: this.dungeon.getHudState(this.playerPos),
       minimap: {
         playerX: this.playerPos.x,
         playerZ: this.playerPos.z,
         playerYaw: this.yaw,
-        npcs: this.merchantsAndBuildings.getNpcList().map((n) => ({
+        npcs: [
+          ...this.merchantsAndBuildings.getNpcList(),
+          ...this.fishVillage.getNpcList(),
+        ].map((n) => ({
           x: n.x,
           z: n.z,
           name: n.name,
@@ -1434,6 +1743,7 @@ export class UnderwaterEngine {
         })),
         landmarks: this.sunken.getLandmarkMapData(),
         activeGate: this.race.getActiveGateCoords(),
+        dungeonPortal: DUNGEON_PORTAL_POS,
       },
       pearls: this.collectibles.getCollectedCount(),
       totalPearls: this.collectibles.getTotalPearls(),
@@ -1475,7 +1785,7 @@ export class UnderwaterEngine {
     const rawDt = THREE.MathUtils.clamp((now - this.lastTime) / 1000, 0, 0.05);
     this.lastTime = now;
 
-    if (this.paused || this.activeNpc) {
+    if (this.paused || this.activeNpc || this.dungeon.activeRiddle) {
       this.renderer.render(this.scene, this.camera);
       return;
     }
@@ -1573,7 +1883,48 @@ export class UnderwaterEngine {
       dt,
       this.playerPos
     );
-    this.nearbyNpc = mbEvents.nearbyNpc;
+    this.fishVillage.update(
+      dt,
+      this.elapsed,
+      this.playerPos,
+      this.yaw,
+      this.dungeon.active
+    );
+    const villageNearbyNpc = this.dungeon.active
+      ? null
+      : this.fishVillage.findNearbyNpc(this.playerPos);
+    this.nearbyNpc = villageNearbyNpc ?? mbEvents.nearbyNpc;
+
+    const dungeonRes = this.dungeon.update(
+      dt,
+      this.elapsed,
+      this.playerPos,
+      this.camera.position
+    );
+    if (dungeonRes.pearlsGained > 0 || dungeonRes.xpGained > 0) {
+      this.progression.addReward(dungeonRes.pearlsGained, dungeonRes.xpGained);
+      this.refreshQuests();
+    }
+    if (dungeonRes.playedChestSound) {
+      this.audio.playFinishFanfare(true);
+    } else if (dungeonRes.playedHitSound) {
+      this.audio.playBubble(0.8);
+    }
+    if (dungeonRes.toast) {
+      this.showToast(dungeonRes.toast, 3.6);
+      this.emitHud();
+    }
+    if (dungeonRes.playerDefeated) {
+      const ret = this.dungeon.exitDungeon();
+      this.playerPos.copy(ret);
+      this.dungeon.healFull();
+      this.audio.playCountdownBeep(false);
+      this.showToast(
+        "Ты потерял силы в Подземелье и очнулся у Рыбьей Деревушки! Загляни к Фугу-Кузнецу за щитом!",
+        4.6
+      );
+      this.emitHud();
+    }
 
     if (mbEvents.customArchBoost) {
       this.audio.playRing(1.18);

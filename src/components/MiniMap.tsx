@@ -47,6 +47,7 @@ export default function MiniMap({ data, currentRegion }: MiniMapProps) {
     // 7 Ocean Regions rendered as genuinely distinct asymmetric archipelago shapes!
     const stretchByRegion: Record<string, [number, number, number]> = {
       lagoon: [1.18, 0.85, -0.3],
+      fish_village: [1.12, 0.92, 0.25],
       shipwreck_bay: [1.3, 0.78, 0.45],
       colosseum_ruins: [0.95, 1.15, -0.5],
       abyssal_trench: [1.65, 0.56, 0.08], // Long wide deep horizontal gorge!
@@ -164,6 +165,21 @@ export default function MiniMap({ data, currentRegion }: MiniMapProps) {
       ctx.fill();
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
+
+    // Dungeon Portal pulsing violet-cyan vortex marker!
+    if (data.dungeonPortal) {
+      const px = half + data.dungeonPortal.x * scale;
+      const pz = half + data.dungeonPortal.z * scale;
+      ctx.fillStyle = "#a855f7";
+      ctx.beginPath();
+      ctx.arc(px, pz, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(px, pz, 7.0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
