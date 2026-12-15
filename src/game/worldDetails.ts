@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { getSoftBokehTexture } from "./visualEffects";
 import { getTerrainHeight, WATER_SURFACE_Y, WorldCollider } from "./worldBuilder";
 
 interface AnimatedClam {
@@ -366,9 +367,11 @@ export class WorldDetailsManager {
       spGeo,
       new THREE.PointsMaterial({
         color: 0xf0abfc,
-        size: 0.72,
+        map: getSoftBokehTexture(),
+        size: 1.25,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.9,
+        alphaTest: 0.01,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })

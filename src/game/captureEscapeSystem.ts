@@ -490,6 +490,41 @@ export class CaptureEscapeManager {
     filterBox.position.set(-15, -2, -9.2);
     g.add(filterBox);
 
+    // 3D Supermarket "АТАК" Clerk in green apron & yellow-trimmed cap standing outside the glass!
+    const clerk = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xfed7aa, roughness: 0.6 });
+    const apronMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.5 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.6 });
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.6, 11, 12), shirtMat);
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(5.6, 9.5, 1.4), apronMat);
+    apron.position.set(0, -0.5, 2.4);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(2.8, 14, 12), skinMat);
+    head.position.y = 7.8;
+    const capDome = new THREE.Mesh(
+      new THREE.SphereGeometry(2.95, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      apronMat
+    );
+    capDome.position.y = 8.4;
+    const capVisor = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.35, 3.0), shirtMat);
+    capVisor.position.set(0, 8.6, 2.5);
+    const mustache = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 0.55, 0.6),
+      new THREE.MeshStandardMaterial({ color: 0x451a03 })
+    );
+    mustache.position.set(0, 6.8, 2.65);
+    for (const side of [-1, 1]) {
+      const cEye = new THREE.Mesh(
+        new THREE.SphereGeometry(0.38, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0x0f172a })
+      );
+      cEye.position.set(side * 1.0, 7.9, 2.55);
+      clerk.add(cEye);
+    }
+    clerk.add(torso, apron, head, capDome, capVisor, mustache);
+    clerk.position.set(11.5, -2.5, -19.5);
+    clerk.rotation.y = -0.25;
+    g.add(clerk);
+
     // 3 Yellow Plastic Filter/Lid Latches to break!
     this.addEscapeTarget("atac_market", g, new THREE.Vector3(-12, 3, -7), 0xfacc15, "Защёлка фильтра #1", 0);
     this.addEscapeTarget("atac_market", g, new THREE.Vector3(0, 7.5, -8.5), 0xfacc15, "Крышка аквариума #2", 2);
@@ -680,56 +715,136 @@ export class CaptureEscapeManager {
     windowMesh.position.set(-16, 13, -34);
     g.add(windowMesh);
 
-    // Glowing Living Room TV + Cozy Navy Sofa outside the tank!
+    // Glowing Living Room TV with colorful "РЫБЬИ НОВОСТИ" Cartoon Channel + Cozy Sofa with Cushions!
     const tvFrame = new THREE.Mesh(
       new THREE.BoxGeometry(22, 13, 1.4),
       new THREE.MeshStandardMaterial({ color: 0x0f172a })
     );
-    tvFrame.position.set(16, 10, -34);
+    tvFrame.position.set(17, 9, -34);
+    const tvTex = makeCanvasSign(
+      "#0369a1",
+      "#38bdf8",
+      "РЫБЬИ НОВОСТИ TV",
+      "СРОЧНО: БЕГЛЕЦ ИЗ ОКЕАНА!",
+      "#fef08a"
+    );
     const tvScreen = new THREE.Mesh(
       new THREE.PlaneGeometry(20, 11),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      new THREE.MeshBasicMaterial({ map: tvTex })
     );
-    tvScreen.position.set(16, 10, -33.2);
+    tvScreen.position.set(17, 9, -33.2);
     const sofa = new THREE.Mesh(
       new THREE.BoxGeometry(28, 8, 10),
       new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.8 })
     );
-    sofa.position.set(-14, -6, -28);
+    sofa.position.set(-15, -6, -28);
+    const cushionMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.7 });
+    for (const cx of [-22, -8]) {
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(4.5, 4.2, 2.2), cushionMat);
+      pil.position.set(cx, -1.5, -24.5);
+      pil.rotation.z = cx < -15 ? 0.15 : -0.15;
+      g.add(pil);
+    }
     g.add(tvFrame, tvScreen, sofa);
 
-    // GIANT 3D GINGER HOUSE CAT stalking right outside the back glass!!
+    // EXPRESSIVE SCULPTED 3D GINGER TABBY HOUSE CAT stalking right outside the back glass!!
     const gingerMat = new THREE.MeshStandardMaterial({
       color: 0xf97316,
-      roughness: 0.55,
+      roughness: 0.58,
     });
-    const catBellyMat = new THREE.MeshStandardMaterial({ color: 0xffedd5 });
-    const catHead = new THREE.Mesh(new THREE.SphereGeometry(5.5, 16, 14), gingerMat);
-    const catBody = new THREE.Mesh(new THREE.SphereGeometry(6.8, 14, 12), gingerMat);
-    catBody.scale.set(1.2, 0.9, 1.1);
-    catBody.position.set(0, -8.5, -2.5);
+    const stripeMat = new THREE.MeshStandardMaterial({
+      color: 0xb45309,
+      roughness: 0.65,
+    });
+    const catBellyMat = new THREE.MeshStandardMaterial({ color: 0xfff7ed, roughness: 0.6 });
+    const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.55 });
+    const collarMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35 });
+    const bellMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.45,
+      metalness: 0.85,
+      roughness: 0.18,
+    });
+
+    const catHead = new THREE.Mesh(new THREE.SphereGeometry(5.2, 18, 14), gingerMat);
+    catHead.scale.set(1.08, 0.94, 0.96);
+    const catBody = new THREE.Mesh(new THREE.SphereGeometry(6.4, 16, 12), gingerMat);
+    catBody.scale.set(1.15, 0.95, 1.0);
+    catBody.position.set(0, -8.2, -1.8);
+    const chestFluff = new THREE.Mesh(new THREE.SphereGeometry(3.8, 12, 10), catBellyMat);
+    chestFluff.scale.set(0.95, 1.1, 0.65);
+    chestFluff.position.set(0, -6.5, 3.2);
+
+    // Red Collar + Shiny Golden Bell!
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.55, 8, 22), collarMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, -4.3, 0.2);
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 10), bellMat);
+    bell.position.set(0, -4.7, 4.5);
+
+    // 3 Cute Tabby Tiger Forehead Stripes!
+    for (let s = -1; s <= 1; s++) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.2, 0.5), stripeMat);
+      st.position.set(s * 1.15, 3.6, 3.8 - Math.abs(s) * 0.25);
+      st.rotation.z = -s * 0.15;
+      this.gingerCatGroup.add(st);
+    }
+
+    // Swishing Striped Tail curling behind the cat
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.15, 9.5, 10), stripeMat);
+    tail.position.set(5.8, -5.5, -5.0);
+    tail.rotation.z = -0.55;
+
+    const whiskMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     for (const side of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(2.0, 4.2, 5), gingerMat);
-      ear.position.set(side * 3.4, 5.2, 0);
-      ear.rotation.z = -side * 0.28;
+      // Pointy outer ear + pink inner triangle
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(2.15, 4.4, 5), gingerMat);
+      ear.position.set(side * 3.55, 4.65, 0.2);
+      ear.rotation.z = -side * 0.26;
+      const inEar = new THREE.Mesh(new THREE.ConeGeometry(1.25, 2.9, 5), innerEarMat);
+      inEar.position.set(side * 3.55, 4.45, 0.85);
+      inEar.rotation.z = -side * 0.26;
+
+      // Expressive Emerald Cat Eyes with Vertical Slit Pupil & White Starlight Glint!
       const eye = new THREE.Mesh(
-        new THREE.SphereGeometry(1.15, 10, 8),
+        new THREE.SphereGeometry(1.18, 12, 10),
         new THREE.MeshBasicMaterial({ color: 0x4ade80 })
       );
-      eye.position.set(side * 2.1, 0.9, 4.6);
+      eye.scale.set(1.05, 1.12, 0.65);
+      eye.position.set(side * 2.15, 0.95, 4.45);
       const pupil = new THREE.Mesh(
-        new THREE.BoxGeometry(0.28, 1.65, 0.35),
+        new THREE.BoxGeometry(0.32, 1.72, 0.35),
         new THREE.MeshBasicMaterial({ color: 0x090d16 })
       );
-      pupil.position.set(side * 2.1, 0.9, 5.55);
-      this.gingerCatGroup.add(ear, eye, pupil);
+      pupil.position.set(side * 2.15, 0.95, 5.15);
+      const glint = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 6, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      glint.position.set(side * 2.15 + 0.35, 1.38, 5.28);
+
+      // Plump Twin Cream Whisker Cheeks + 3 Crisp White Whiskers per side!
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(1.45, 10, 8), catBellyMat);
+      cheek.position.set(side * 1.15, -1.25, 4.65);
+      for (let w = -1; w <= 1; w++) {
+        const whisk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.04, 4.4, 5), whiskMat);
+        whisk.rotation.z = Math.PI / 2 + side * (w * 0.16);
+        whisk.position.set(side * 3.45, -1.2 + w * 0.48, 4.95);
+        this.gingerCatGroup.add(whisk);
+      }
+
+      this.gingerCatGroup.add(ear, inEar, eye, pupil, glint, cheek);
     }
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.9, 4), new THREE.MeshStandardMaterial({ color: 0xfb7185 }));
-    nose.position.set(0, -0.8, 5.4);
-    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), catBellyMat);
-    muzzle.position.set(0, -1.6, 4.7);
-    this.gingerCatGroup.add(catHead, catBody, nose, muzzle);
-    this.gingerCatGroup.position.set(0, 4, -19.5);
+    const nose = new THREE.Mesh(
+      new THREE.ConeGeometry(0.72, 0.85, 4),
+      new THREE.MeshStandardMaterial({ color: 0xfb7185 })
+    );
+    nose.rotation.x = Math.PI;
+    nose.position.set(0, -0.48, 5.55);
+
+    this.gingerCatGroup.add(catHead, catBody, chestFluff, collar, bell, tail, nose);
+    this.gingerCatGroup.position.set(0, 1.2, -19.5);
     g.add(this.gingerCatGroup);
 
     // GIANT 3D GINGER CAT PAW dipping down from the top surface into the water!

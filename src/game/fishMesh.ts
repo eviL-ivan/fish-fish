@@ -21,6 +21,7 @@ export interface FishRig {
   auraRainbowMats?: THREE.MeshBasicMaterial[];
   evolutionGroup?: THREE.Group;
   evolutionTier?: number;
+  gillCovers?: THREE.Mesh[];
   swimPhase: number;
   emissiveMaterials: THREE.MeshStandardMaterial[];
 }
@@ -1348,7 +1349,8 @@ export function createFishRig(
     skin.pattern === "royal_puffer";
 
   const isPufferSkin = skinId === "puffer" || skinId === "royal_puffer";
-  const bodyMat = new THREE.MeshStandardMaterial({
+  // Glossy wet-scale MeshPhysicalMaterial with clearcoat sheen for realistic underwater fish light reflection!
+  const bodyMat = new THREE.MeshPhysicalMaterial({
     map: texture,
     bumpMap:
       skinId === "catfish" || skinId === "hammerhead" || isPufferSkin
@@ -1356,23 +1358,25 @@ export function createFishRig(
         : skinId === "angler"
           ? getAnglerBumpTexture()
           : scaleBump,
-    bumpScale: skinId === "angler" ? 0.085 : 0.035,
+    bumpScale: skinId === "angler" ? 0.085 : 0.038,
     roughness:
       skinId === "hammerhead" || skinId === "swordfish"
-        ? 0.18
+        ? 0.16
         : isPufferSkin
-          ? 0.21
+          ? 0.19
           : skinId === "angler"
-            ? 0.34
-            : 0.26,
+            ? 0.32
+            : 0.24,
     metalness:
       skinId === "swordfish" || skinId === "hammerhead"
-        ? 0.32
+        ? 0.34
         : isPufferSkin
           ? 0.14
           : skinId === "angler"
             ? 0.18
-            : 0.15,
+            : 0.16,
+    clearcoat: skinId === "angler" ? 0.35 : 0.72,
+    clearcoatRoughness: 0.16,
     emissive: new THREE.Color(
       skinId === "angler"
         ? "#100a24"
@@ -1554,6 +1558,7 @@ export function createFishRig(
   let anglerBulb: THREE.Mesh | undefined;
   let anglerJaw: THREE.Group | undefined;
   const flutterParts: THREE.Object3D[] = [];
+  const gillCovers: THREE.Mesh[] = [];
 
   // Paired Ventral Pelvic Fins + Subtle Sculpted Gill Covers (Opercula) for anatomical realism!
   if (!isPuffer && skinId !== "seadragon") {
@@ -1588,6 +1593,7 @@ export function createFishRig(
         );
         gill.rotation.set(0, side * Math.PI * 0.52, side * 0.2);
         root.add(gill);
+        gillCovers.push(gill);
       }
     }
   }
@@ -2617,9 +2623,9 @@ export function createFishRig(
             ? 0.34
             : skinId === "seadragon"
               ? 0.18
-              : skinId === "idol" || skinId === "emperor"
-                ? 0.15
-                : 0.24;
+              : skin.shape === "disc" || skinId === "idol" || skinId === "emperor" || skinId === "bluetang"
+                ? 0.148
+                : 0.215;
   const eyeY =
     skinId === "hammerhead"
       ? 0.06
@@ -2685,6 +2691,11 @@ export function createFishRig(
     metalness: 0.28,
   });
   const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const socketRimMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(skin.primary).multiplyScalar(0.52),
+    roughness: 0.35,
+  });
+  const socketRimGeo = new THREE.TorusGeometry(0.112, 0.022, 6, 14);
   const irisGeo = new THREE.SphereGeometry(0.086, 12, 10);
   const bigGlintGeo = new THREE.SphereGeometry(0.026, 8, 8);
   const tinyGlintGeo = new THREE.SphereGeometry(0.013, 6, 6);
@@ -2693,6 +2704,11 @@ export function createFishRig(
     const eyeGroup = new THREE.Group();
     eyeGroup.position.set(side * eyeX, eyeY, eyeZ);
     eyeGroup.scale.setScalar(eyeScale);
+
+    // Subtle sculpted orbital eye rim so eyes sit naturally nestled into the head
+    const rim = new THREE.Mesh(socketRimGeo, socketRimMat);
+    rim.rotation.y = side * Math.PI * 0.44;
+    rim.position.set(-side * 0.015, 0, -0.008);
 
     const white = new THREE.Mesh(sharedEyeWhiteGeo, eyeWhiteMat);
     const iris = new THREE.Mesh(irisGeo, speciesIrisMat);
@@ -2708,7 +2724,7 @@ export function createFishRig(
     const tinyGlint = new THREE.Mesh(tinyGlintGeo, glintMat);
     tinyGlint.position.set(side * 0.072, -0.022, 0.096);
 
-    eyeGroup.add(white, iris, pupil, bigGlint, tinyGlint);
+    eyeGroup.add(rim, white, iris, pupil, bigGlint, tinyGlint);
     bodyParent.add(eyeGroup);
   }
 
@@ -3238,6 +3254,7 @@ export function createFishRig(
     puffAmount: 0,
     auraGroup,
     auraRainbowMats,
+    gillCovers: gillCovers.length > 0 ? gillCovers : undefined,
     swimPhase: Math.random() * Math.PI * 2,
     emissiveMaterials: [bodyMat, finMat],
   };
@@ -3401,6 +3418,14 @@ export function animateFishRig(
   if (rig.evolutionGroup) {
     rig.evolutionGroup.rotation.y -= dt * (1.1 + speedRatio * 1.4);
     rig.evolutionGroup.position.y = Math.sin(rig.swimPhase * 0.4) * 0.08;
+  }
+
+  // Live gentle gill-cover breathing expansion!
+  if (rig.gillCovers) {
+    const gillPulse = 1 + Math.sin(rig.swimPhase * 0.48) * 0.14;
+    for (const g of rig.gillCovers) {
+      g.scale.set(gillPulse, 1, gillPulse);
+    }
   }
 
   if (rig.bodyBasePositions) {

@@ -17,6 +17,28 @@ interface ShockRing {
   maxScale: number;
 }
 
+let sharedBokehSprite: THREE.CanvasTexture | null = null;
+
+/** Generates a soft glowing circular bokeh sprite so PointsMaterial NEVER renders hard white squares! */
+export function getSoftBokehTexture(): THREE.CanvasTexture {
+  if (sharedBokehSprite) return sharedBokehSprite;
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d")!;
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, "rgba(255, 255, 255, 1.0)");
+  grad.addColorStop(0.35, "rgba(220, 250, 255, 0.78)");
+  grad.addColorStop(0.72, "rgba(140, 230, 255, 0.22)");
+  grad.addColorStop(1, "rgba(140, 230, 255, 0.0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  sharedBokehSprite = tex;
+  return tex;
+}
+
 /**
  * High-impact underwater atmosphere & VFX system:
  * 1. 320 wrapping Marine Snow / Bioluminescent Plankton particles around the player
@@ -69,9 +91,11 @@ export class VisualEffectsManager {
 
     this.planktonMat = new THREE.PointsMaterial({
       color: 0xa5f3fc,
-      size: 0.34,
+      map: getSoftBokehTexture(),
+      size: 0.68,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.62,
+      alphaTest: 0.01,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });

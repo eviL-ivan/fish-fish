@@ -400,18 +400,32 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
       varying vec3 vWorldPos;
       varying float vWave;
       void main() {
-        float ripple = 0.5 + 0.5 * sin(vWorldPos.x * 0.24 + uTime * 1.85 + sin(vWorldPos.z * 0.22));
-        float sparkle = pow(ripple, 5.0) * 0.75;
+        // Multi-directional organic Gerstner-style wave shimmer (no harsh 1D zigzags!)
+        vec2 uv1 = vWorldPos.xz * 0.065;
+        vec2 uv2 = vWorldPos.xz * 0.115;
+        float w1 = sin(uv1.x * 2.1 + uTime * 1.1 + cos(uv1.y * 1.9 - uTime * 0.8));
+        float w2 = cos(uv2.y * 2.4 - uTime * 1.35 + sin(uv2.x * 2.2 + uTime * 0.9));
+        float w3 = sin((uv1.x - uv1.y) * 2.8 + uTime * 0.75);
+        float caustic = smoothstep(0.35, 1.0, 0.5 + 0.22 * (w1 + w2 + w3));
+        float sparkle = pow(caustic, 3.6) * 0.55;
 
-        vec3 dayCol = mix(vec3(0.08, 0.52, 0.72), vec3(0.42, 0.92, 0.98), 0.5 + vWave * 0.28);
-        dayCol += vec3(0.98, 1.0, 0.94) * sparkle;
+        // Soft Fresnel / Snell's Window effect: clearer sky overhead, silky turquoise shimmer toward horizon
+        float viewDist = length(vWorldPos.xz - cameraPosition.xz);
+        float horizonMix = smoothstep(35.0, 260.0, viewDist);
 
-        vec3 nightCol = mix(vec3(0.02, 0.09, 0.24), vec3(0.14, 0.42, 0.72), 0.5 + vWave * 0.24);
-        nightCol += vec3(0.65, 0.85, 1.0) * sparkle * 0.55;
+        vec3 zenithDay = vec3(0.24, 0.76, 0.92);
+        vec3 horizonDay = vec3(0.06, 0.44, 0.66);
+        vec3 dayCol = mix(zenithDay, horizonDay, horizonMix) + vec3(0.14, 0.24, 0.28) * (vWave * 0.25);
+        dayCol += vec3(0.92, 0.99, 1.0) * sparkle;
+
+        vec3 zenithNight = vec3(0.05, 0.18, 0.40);
+        vec3 horizonNight = vec3(0.01, 0.07, 0.18);
+        vec3 nightCol = mix(zenithNight, horizonNight, horizonMix);
+        nightCol += vec3(0.55, 0.82, 1.0) * sparkle * 0.48;
 
         vec3 col = mix(dayCol, nightCol, uNightMix);
-        // Crystal-clear translucent water so sky, clouds & boats clearly shine through from underwater!
-        float alpha = mix(0.36, 0.30, uNightMix) + sparkle * 0.25;
+        float baseAlpha = mix(0.24, 0.52, horizonMix);
+        float alpha = mix(baseAlpha, baseAlpha * 0.82, uNightMix) + sparkle * 0.22;
         gl_FragColor = vec4(col, alpha);
       }
     `,

@@ -263,6 +263,11 @@ export class UnderwaterEngine {
     this.sunLight.position.set(85, 160, 60);
     this.scene.add(this.sunLight);
 
+    // Subtle underwater turquoise-aqua rim fill light for rich 3D fish silhouettes & wet-scale volume
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.68);
+    rimLight.position.set(-90, -40, -110);
+    this.scene.add(rimLight);
+
     this.playerLight = new THREE.PointLight(0x72efdd, 0.9, 42, 1.3);
     this.scene.add(this.playerLight);
 

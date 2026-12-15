@@ -881,15 +881,18 @@ export default function UnderwaterGame() {
                 </span>
               </div>
 
-              {/* 5-Chapter Story Campaign Tracker */}
-              {!isRacing && !hud.paused && !hud.activeNpc && (
-                <StoryChapterCard
-                  story={hud.story}
-                  onNavigate={() =>
-                    engineRef.current?.navigateToStoryObjective()
-                  }
-                />
-              )}
+              {/* 5-Chapter Story Campaign Tracker (hidden inside Escape Tank for clean unobstructed framing!) */}
+              {!isRacing &&
+                !hud.paused &&
+                !hud.activeNpc &&
+                hud.escape.phase === "none" && (
+                  <StoryChapterCard
+                    story={hud.story}
+                    onNavigate={() =>
+                      engineRef.current?.navigateToStoryObjective()
+                    }
+                  />
+                )}
 
               {/* Live Ocean Event Banner (Pearl Shower / Ghost Galleon / Firefly Tide / Storm!) */}
               {!isRacing &&
@@ -926,8 +929,12 @@ export default function UnderwaterGame() {
                   </div>
                 )}
 
-              {/* Active Side Quest (desktop cleanly nested below story card) */}
-              {!isRacing && !hud.paused && !hud.activeNpc && hud.activeQuest && (
+              {/* Active Side Quest (desktop cleanly nested below story card, hidden inside Escape Tank) */}
+              {!isRacing &&
+                !hud.paused &&
+                !hud.activeNpc &&
+                hud.escape.phase === "none" &&
+                hud.activeQuest && (
                 <button
                   type="button"
                   onClick={() => handleOpenMenu("quests")}
@@ -981,8 +988,11 @@ export default function UnderwaterGame() {
                 </div>
               )}
 
-              {/* Compact Home-Building Resource Tracker (until house is built!) */}
-              {!hud.home.built && !hud.dungeon.active && !isRacing && (
+              {/* Compact Home-Building Resource Tracker (until house is built, hidden in Escape/Dungeon!) */}
+              {!hud.home.built &&
+                !hud.dungeon.active &&
+                hud.escape.phase === "none" &&
+                !isRacing && (
                 <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-emerald-300/30 bg-slate-950/70 px-3 py-1.5 text-[10px] font-extrabold text-emerald-100 backdrop-blur-md">
                   <span className="text-emerald-300 uppercase">Ресурсы дома:</span>
                   <span>
@@ -1113,7 +1123,8 @@ export default function UnderwaterGame() {
               {!isRacing &&
                 hud.activeMap === "main_ocean" &&
                 !hud.dungeon.active &&
-                !hud.home.inside && (
+                !hud.home.inside &&
+                hud.escape.phase === "none" && (
                   <button
                     type="button"
                     onClick={() => engineRef.current?.triggerNextOceanEvent()}
@@ -1229,7 +1240,7 @@ export default function UnderwaterGame() {
                     Выйти
                   </button>
                 </>
-              ) : !isRacing ? (
+              ) : !isRacing && hud.escape.phase === "none" ? (
                 <button
                   type="button"
                   onClick={() => setBuilderOpen((o) => !o)}
@@ -1251,7 +1262,9 @@ export default function UnderwaterGame() {
                 </button>
               )}
 
-              {!hud.dungeon.active && !hud.home.inside && (
+              {!hud.dungeon.active &&
+                !hud.home.inside &&
+                hud.escape.phase === "none" && (
                 <button
                   type="button"
                   onClick={() => engineRef.current?.triggerSonarCall()}
@@ -1308,8 +1321,12 @@ export default function UnderwaterGame() {
             </div>
           </div>
 
-          {/* CENTER FLOATING BANNERS (positioned cleanly clear of top-left quest & top-right buttons!) */}
-          <div className="pointer-events-none absolute top-28 left-1/2 z-10 flex w-full max-w-md -translate-x-1/2 flex-col items-center gap-2 px-3">
+          {/* CENTER FLOATING BANNERS (top-16 during Escape so Ginger Cat & ATAC diorama stay unobstructed!) */}
+          <div
+            className={`pointer-events-none absolute left-1/2 z-10 flex w-full max-w-md -translate-x-1/2 flex-col items-center gap-2 px-3 ${
+              hud.escape.phase === "escaping" ? "top-14" : "top-28"
+            }`}
+          >
             {/* 3D CAPTURE ESCAPE MISSION HUD BAR (АТАК / Зоомагазин / Квартира людей!) */}
             {hud.escape.phase === "escaping" && !hud.paused && (
               <div className="pointer-events-auto w-full rounded-2xl border border-rose-400/60 bg-slate-950/88 px-4 py-2.5 shadow-[0_0_32px_rgba(244,63,94,0.38)] backdrop-blur-xl">
