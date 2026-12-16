@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { animateFishRig, createFishRig, FishRig } from "./fishMesh";
+import { getWoodPlankTextures } from "./textures";
 import { PLAYER_SKINS, RareCrabInfo, SecretSpotInfo } from "./types";
 import { getTerrainHeight, WATER_SURFACE_Y } from "./worldBuilder";
 
@@ -239,27 +240,53 @@ export class OceanLifeAndDangerManager {
       },
     ];
 
+    const woodTex = getWoodPlankTextures();
     const hullMat = new THREE.MeshStandardMaterial({
-      color: 0x7c4a28,
-      roughness: 0.78,
+      color: 0xa47148,
+      map: woodTex.map,
+      bumpMap: woodTex.bumpMap,
+      bumpScale: 0.28,
+      roughness: 0.72,
     });
     const trimMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
-      roughness: 0.5,
+      color: 0xf8fafc,
+      roughness: 0.42,
+    });
+    const glassWinMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0f172a,
+      roughness: 0.1,
+      metalness: 0.4,
+      clearcoat: 1.0,
     });
     const redMat = new THREE.MeshStandardMaterial({
       color: 0xdc2626,
-      roughness: 0.6,
+      roughness: 0.55,
+    });
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: 0xd97706,
+      metalness: 0.85,
+      roughness: 0.22,
+    });
+    const sailMat = new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      roughness: 0.75,
+      side: THREE.DoubleSide,
     });
     const hatMat = new THREE.MeshStandardMaterial({
       color: 0xfacc15,
-      roughness: 0.5,
+      roughness: 0.45,
     });
     const baitMat = new THREE.MeshStandardMaterial({
       color: 0xff3b30,
       emissive: 0xff2a55,
       emissiveIntensity: 1.1,
       roughness: 0.2,
+    });
+    const wormMat = new THREE.MeshStandardMaterial({
+      color: 0xf472b6,
+      emissive: 0xec4899,
+      emissiveIntensity: 0.75,
+      roughness: 0.35,
     });
     const hookMetalMat = new THREE.MeshStandardMaterial({
       color: 0xe2e8f0,
@@ -278,63 +305,144 @@ export class OceanLifeAndDangerManager {
     boatSpecs.forEach((sp, idx) => {
       const group = new THREE.Group();
 
-      // Boat wooden hull floating right at water surface (visible from below & above!)
+      // Textured wooden plank hull + keel + bow + raised gunwale rails + deck benches
       const hull = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.2, 11.5), hullMat);
       hull.position.y = 0.2;
-      const keel = new THREE.Mesh(
-        new THREE.BoxGeometry(4.4, 1.4, 10.2),
-        redMat
-      );
+      const keel = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.4, 10.2), redMat);
       keel.position.y = -0.9;
       const bow = new THREE.Mesh(new THREE.ConeGeometry(2.8, 4.4, 4), hullMat);
       bow.rotation.y = Math.PI / 4;
       bow.rotation.x = Math.PI / 2;
       bow.position.set(0, 0.2, 7.6);
-      const cabin = new THREE.Mesh(
-        new THREE.BoxGeometry(3.4, 2.2, 3.6),
-        trimMat
-      );
-      cabin.position.set(0, 2.1, -1.6);
+      const stern = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.5, 0.55), hullMat);
+      stern.position.set(0, 0.45, -5.85);
+      for (const sx of [-2.48, 2.48]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.65, 11.6), hullMat);
+        rail.position.set(sx, 1.45, 0);
+        group.add(rail);
+      }
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.25, 1.2), hullMat);
+      bench.position.set(0, 1.28, 2.2);
 
-      // Fisherman with yellow rain hat & long fishing rod!
-      const fisherBody = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.45, 0.55, 1.8, 8),
-        hatMat
+      // Detailed White Wheelhouse Cabin with windshield, portholes, lantern, chimney & lifebuoy
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.4, 3.6), trimMat);
+      cabin.position.set(0, 2.25, -1.6);
+      const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.26, 4.0), redMat);
+      cabinRoof.position.set(0, 3.5, -1.6);
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 0.2), glassWinMat);
+      windshield.position.set(0, 2.55, 0.22);
+      const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 1.4, 8), glassWinMat);
+      chimney.position.set(-0.9, 4.2, -2.4);
+      const cabGlow = new THREE.Mesh(
+        new THREE.SphereGeometry(0.35, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
       );
+      cabGlow.position.set(0, 2.6, 0.3);
+      const lifebuoy = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.16, 8, 14), redMat);
+      lifebuoy.rotation.y = Math.PI / 2;
+      lifebuoy.position.set(1.78, 2.35, -1.6);
+
+      // Tall Wooden Mast with billowing triangular sail & red pennant flag
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 8.2, 8), hullMat);
+      mast.position.set(0, 5.2, 1.2);
+      const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 4.2, 6), hullMat);
+      boom.rotation.x = Math.PI / 2;
+      boom.position.set(0, 4.3, -0.7);
+      const sail = new THREE.Mesh(new THREE.ConeGeometry(2.4, 5.4, 3), sailMat);
+      sail.scale.set(0.15, 1, 1.1);
+      sail.rotation.y = Math.PI / 2;
+      sail.position.set(0, 6.4, 0.2);
+      const pennant = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.65), redMat);
+      pennant.position.set(0, 9.0, 0.45);
+      pennant.rotation.y = Math.PI / 2;
+
+      // Underwater Bronze Stern Rudder & 3-Blade Propeller (visible from below!)
+      const rudder = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.65, 1.25), brassMat);
+      rudder.position.set(0, -1.35, -5.65);
+      const propHub = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.6, 8), brassMat);
+      propHub.rotation.x = Math.PI / 2;
+      propHub.position.set(0, -1.25, -4.85);
+      for (let pb = 0; pb < 3; pb++) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.35), brassMat);
+        blade.position.set(0, -1.25, -4.95);
+        blade.rotation.z = (pb / 3) * Math.PI * 2;
+        group.add(blade);
+      }
+
+      // Upgraded Fisherman with oilskin coat, sou'wester brim hat, face & reeled fishing rod!
+      const fisherBody = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.58, 1.8, 10), hatMat);
       fisherBody.position.set(1.2, 2.2, 2.8);
       const fisherHead = new THREE.Mesh(
         new THREE.SphereGeometry(0.42, 10, 10),
         new THREE.MeshStandardMaterial({ color: 0xf1c27d })
       );
-      fisherHead.position.set(1.2, 3.4, 2.8);
-      const rod = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.05, 0.09, 6.2, 6),
-        hullMat
-      );
-      rod.position.set(3.2, 4.2, 3.5);
+      fisherHead.position.set(1.2, 3.35, 2.8);
+      const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.14, 12), hatMat);
+      hatBrim.position.set(1.2, 3.65, 2.8);
+      const hatDome = new THREE.Mesh(new THREE.SphereGeometry(0.44, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hatMat);
+      hatDome.position.set(1.2, 3.68, 2.8);
+      const rodArm = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.95, 6), hatMat);
+      rodArm.position.set(1.65, 2.6, 3.0);
+      rodArm.rotation.z = -1.05;
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.1, 6.4, 7), hullMat);
+      rod.position.set(3.2, 4.3, 3.5);
       rod.rotation.z = -0.95;
+      const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.26, 10), hookMetalMat);
+      reel.rotation.x = Math.PI / 2;
+      reel.position.set(2.05, 3.2, 3.3);
 
-      group.add(hull, keel, bow, cabin, fisherBody, fisherHead, rod);
+      group.add(
+        hull,
+        keel,
+        bow,
+        stern,
+        bench,
+        cabin,
+        cabinRoof,
+        windshield,
+        chimney,
+        cabGlow,
+        lifebuoy,
+        mast,
+        boom,
+        sail,
+        pennant,
+        rudder,
+        propHub,
+        fisherBody,
+        fisherHead,
+        hatBrim,
+        hatDome,
+        rodArm,
+        rod,
+        reel
+      );
       scene.add(group);
 
-      // Hanging fishing line + glowing baited hook + warning halo
+      // Hanging fishing line + two-tone bobber, curved metallic J-hook, glowing bait worm & warning halo
       const hookGroup = new THREE.Group();
-      const bobber = new THREE.Mesh(
-        new THREE.SphereGeometry(0.42, 10, 10),
+      const bobberTop = new THREE.Mesh(
+        new THREE.SphereGeometry(0.42, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
         baitMat
       );
+      const bobberBot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.42, 10, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
+        trimMat
+      );
       const hookCurve = new THREE.Mesh(
-        new THREE.TorusGeometry(0.55, 0.1, 8, 16, Math.PI * 1.35),
+        new THREE.TorusGeometry(0.55, 0.11, 8, 16, Math.PI * 1.35),
         hookMetalMat
       );
-      hookCurve.position.y = -0.75;
+      hookCurve.position.y = -0.78;
       hookCurve.rotation.z = Math.PI * 0.85;
-      const warnRing = new THREE.Mesh(
-        new THREE.RingGeometry(1.4, 1.8, 20),
-        warnRingMat
-      );
+      for (let w = 0; w < 3; w++) {
+        const seg = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), wormMat);
+        seg.position.set(0.28 + w * 0.15, -1.05 - w * 0.16, (w % 2 === 0 ? 1 : -1) * 0.1);
+        hookGroup.add(seg);
+      }
+      const warnRing = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.85, 22), warnRingMat);
       warnRing.rotation.x = Math.PI / 2;
-      hookGroup.add(bobber, hookCurve, warnRing);
+      hookGroup.add(bobberTop, bobberBot, hookCurve, warnRing);
       scene.add(hookGroup);
 
       const lineGeo = new THREE.BufferGeometry().setFromPoints([
@@ -501,36 +609,74 @@ export class OceanLifeAndDangerManager {
         s.rarity === "легендарный" ? 1.55 : s.rarity === "эпический" ? 1.3 : 1.05;
       group.scale.setScalar(scale);
 
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshPhysicalMaterial({
         color: s.color,
         emissive: s.color,
         emissiveIntensity:
-          s.rarity === "легендарный" ? 0.95 : s.rarity === "эпический" ? 0.45 : 0.18,
-        roughness: 0.3,
-        metalness: s.rarity === "эпический" ? 0.55 : 0.15,
+          s.rarity === "легендарный" ? 0.85 : s.rarity === "эпический" ? 0.4 : 0.15,
+        roughness: 0.24,
+        metalness: s.rarity === "эпический" ? 0.45 : 0.12,
+        clearcoat: 0.9,
       });
+      const bellyMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 });
 
       const body = new THREE.Mesh(bodyGeo, mat);
-      group.add(body);
+      const ridge = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 8), mat);
+      ridge.scale.set(1.15, 0.35, 0.85);
+      ridge.position.y = 0.28;
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.76, 10, 8), bellyMat);
+      belly.scale.set(1.12, 0.28, 0.85);
+      belly.position.y = -0.24;
+      group.add(body, ridge, belly);
 
-      // Eyestalks
-      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
-      for (const side of [-1, 1]) {
-        const stalk = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.05, 0.05, 0.38, 6),
-          mat
-        );
-        stalk.position.set(side * 0.36, 0.42, 0.65);
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), eyeMat);
-        eye.position.set(side * 0.36, 0.62, 0.68);
-        group.add(stalk, eye);
+      // Glowing Crystal Crown Spikes on Epic & Legendary Crabs!
+      if (s.rarity === "эпический" || s.rarity === "легендарный") {
+        const crownMat = new THREE.MeshStandardMaterial({
+          color: 0xfef08a,
+          emissive: s.rarity === "легендарный" ? 0xfacc15 : s.color,
+          emissiveIntensity: 1.4,
+          roughness: 0.15,
+        });
+        for (let k = -1; k <= 1; k++) {
+          const spike = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.48 - Math.abs(k) * 0.1, 5), crownMat);
+          spike.position.set(k * 0.34, 0.56, -0.05);
+          spike.rotation.z = -k * 0.25;
+          group.add(spike);
+        }
       }
 
-      // Waving pincers
+      // Expressive Eyestalks with white sclera, dark pupil & glint
+      const scleraMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      for (const side of [-1, 1]) {
+        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.42, 6), mat);
+        stalk.position.set(side * 0.36, 0.42, 0.65);
+        const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), scleraMat);
+        sclera.position.set(side * 0.36, 0.64, 0.68);
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), eyeMat);
+        pupil.position.set(side * 0.36, 0.65, 0.78);
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.03, 5, 5), scleraMat);
+        glint.position.set(side * 0.36 + 0.03, 0.69, 0.83);
+        group.add(stalk, sclera, pupil, glint);
+      }
+
+      // Articulated Waving Pincers with forearm + upper/lower curved claw tips
       const leftClaw = new THREE.Mesh(clawGeo, mat);
       leftClaw.position.set(1.15, 0.15, 0.85);
       const rightClaw = new THREE.Mesh(clawGeo, mat);
       rightClaw.position.set(-1.15, 0.15, 0.85);
+      for (const [side, claw] of [
+        [1, leftClaw],
+        [-1, rightClaw],
+      ] as [number, THREE.Mesh][]) {
+        const tipUp = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.58, 6), mat);
+        tipUp.rotation.z = side * 0.95;
+        tipUp.position.set(side * -0.2, 0.22, 0.28);
+        const tipLow = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.5, 6), mat);
+        tipLow.rotation.z = side * 1.35;
+        tipLow.position.set(side * -0.18, -0.05, 0.3);
+        claw.add(tipUp, tipLow);
+      }
       group.add(leftClaw, rightClaw);
 
       // 6 skittering legs

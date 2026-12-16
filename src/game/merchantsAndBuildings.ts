@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createFishRig, FishRig } from "./fishMesh";
+import { getRuinsTexture, getWoodPlankTextures } from "./textures";
 import {
   BuildingTypeId,
   OCEAN_REGIONS,
@@ -139,10 +140,14 @@ export class MerchantsAndBuildingsManager {
       let fishRig: FishRig | undefined;
 
       if (info.role === "merchant") {
-        // Cozy Squid Merchant stall + animated Squid body
+        // Textured Wood Squid Merchant Stall with potion bottles, pearl basket, map scroll & lanterns!
+        const woodTex = getWoodPlankTextures();
         const woodMat = new THREE.MeshStandardMaterial({
-          color: 0x6c462f,
-          roughness: 0.8,
+          color: 0x8b5a3c,
+          map: woodTex.map,
+          bumpMap: woodTex.bumpMap,
+          bumpScale: 0.22,
+          roughness: 0.72,
         });
         const canopyMat = new THREE.MeshStandardMaterial({
           color: info.color,
@@ -154,64 +159,105 @@ export class MerchantsAndBuildingsManager {
         const lanternMat = new THREE.MeshStandardMaterial({
           color: 0xfff3b0,
           emissive: 0xffbe0b,
-          emissiveIntensity: 1.35,
+          emissiveIntensity: 1.45,
+        });
+        const goldMat = new THREE.MeshStandardMaterial({
+          color: 0xffd166,
+          metalness: 0.78,
+          roughness: 0.22,
         });
 
         const stall = new THREE.Group();
         stall.position.set(0, 0, -2.8);
         for (const sx of [-2.3, 2.3]) {
-          const post = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.14, 0.18, 5.4, 8),
-            woodMat
-          );
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 5.4, 8), woodMat);
           post.position.set(sx, 2.6, 0);
           stall.add(post);
-          const lantern = new THREE.Mesh(
-            new THREE.SphereGeometry(0.34, 10, 10),
-            lanternMat
-          );
+          const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 10), lanternMat);
           lantern.position.set(sx, 4.3, 0.45);
-          stall.add(lantern);
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.28, 8), goldMat);
+          cap.position.set(sx, 4.65, 0.45);
+          stall.add(lantern, cap);
         }
-        const canopy = new THREE.Mesh(
-          new THREE.ConeGeometry(3.6, 1.9, 6),
-          canopyMat
-        );
+        const canopy = new THREE.Mesh(new THREE.ConeGeometry(3.65, 1.95, 8), canopyMat);
         canopy.position.set(0, 5.7, 0);
-        stall.add(canopy);
-        const counter = new THREE.Mesh(
-          new THREE.BoxGeometry(4.5, 1.35, 1.35),
-          woodMat
-        );
+        const canopyFinial = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), goldMat);
+        canopyFinial.position.set(0, 6.85, 0);
+        stall.add(canopy, canopyFinial);
+
+        const counter = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.35, 1.45), woodMat);
         counter.position.set(0, 0.7, 0.35);
         stall.add(counter);
+
+        // Counter wares: 3 colorful glowing potion bottles, pearl basket & rolled treasure scroll!
+        const potionCols = [0x38bdf8, 0xf43f5e, 0xa855f7];
+        for (let p = 0; p < 3; p++) {
+          const bottle = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.16, 0.22, 0.56, 8),
+            new THREE.MeshPhysicalMaterial({
+              color: potionCols[p],
+              emissive: potionCols[p],
+              emissiveIntensity: 0.65,
+              roughness: 0.12,
+              clearcoat: 1.0,
+            })
+          );
+          bottle.position.set(-1.55 + p * 0.42, 1.66, 0.5);
+          const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.12, 6), woodMat);
+          cork.position.set(-1.55 + p * 0.42, 1.98, 0.5);
+          stall.add(bottle, cork);
+        }
+        const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.42, 0.42, 10), woodMat);
+        basket.position.set(0.15, 1.56, 0.42);
+        stall.add(basket);
+        for (const [ox, oz] of [[-0.16, 0.38], [0.18, 0.36], [0.0, 0.55]]) {
+          const bp = new THREE.Mesh(
+            new THREE.SphereGeometry(0.16, 8, 8),
+            new THREE.MeshStandardMaterial({ color: 0xfffbeb, emissive: 0xfef08a, emissiveIntensity: 0.5 })
+          );
+          bp.position.set(0.15 + ox, 1.8, oz);
+          stall.add(bp);
+        }
+        const scroll = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.14, 1.05, 8),
+          new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.75 })
+        );
+        scroll.rotation.z = Math.PI / 2;
+        scroll.rotation.y = 0.35;
+        scroll.position.set(1.45, 1.5, 0.55);
+        stall.add(scroll);
         root.add(stall);
 
-        // Stylized 3D Squid
+        // Stylized 3D Squid with merchant top-hat, flared mantle fins & gleaming eyes
         const skinMat = new THREE.MeshStandardMaterial({
           color: info.color,
           emissive: info.color,
           emissiveIntensity: 0.28,
-          roughness: 0.3,
+          roughness: 0.28,
         });
-        const mantle = new THREE.Mesh(
-          new THREE.SphereGeometry(0.95, 16, 14),
-          skinMat
-        );
+        const mantle = new THREE.Mesh(new THREE.SphereGeometry(0.95, 16, 14), skinMat);
         mantle.scale.set(0.88, 1.55, 0.88);
         mantle.position.y = 1.35;
         bodyGroup.add(mantle);
 
-        const hatBrim = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.95, 1.05, 0.16, 16),
-          new THREE.MeshStandardMaterial({
-            color: 0xffd166,
-            metalness: 0.7,
-            roughness: 0.25,
-          })
-        );
+        for (const s of [-1, 1]) {
+          const fin = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.0, 4), skinMat);
+          fin.scale.set(0.25, 1, 0.85);
+          fin.rotation.z = s * -0.75;
+          fin.position.set(s * 0.75, 2.05, 0);
+          bodyGroup.add(fin);
+        }
+
+        const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.16, 16), goldMat);
         hatBrim.position.y = 2.42;
-        bodyGroup.add(hatBrim);
+        const hatCrown = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.62, 0.72, 0.85, 14),
+          new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.45 })
+        );
+        hatCrown.position.y = 2.9;
+        const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.73, 0.74, 0.18, 14), goldMat);
+        hatBand.position.y = 2.58;
+        bodyGroup.add(hatBrim, hatCrown, hatBand);
 
         const eyeWhite = new THREE.MeshStandardMaterial({
           color: 0xfff8dc,
@@ -219,18 +265,15 @@ export class MerchantsAndBuildingsManager {
           emissiveIntensity: 0.35,
         });
         const pupilMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+        const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
         for (const side of [-1, 1]) {
-          const eye = new THREE.Mesh(
-            new THREE.SphereGeometry(0.27, 10, 10),
-            eyeWhite
-          );
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), eyeWhite);
           eye.position.set(side * 0.42, 0.55, 0.68);
-          const pupil = new THREE.Mesh(
-            new THREE.SphereGeometry(0.14, 8, 8),
-            pupilMat
-          );
+          const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), pupilMat);
           pupil.position.set(side * 0.46, 0.55, 0.88);
-          bodyGroup.add(eye, pupil);
+          const glint = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), glintMat);
+          glint.position.set(side * 0.49, 0.64, 0.96);
+          bodyGroup.add(eye, pupil, glint);
         }
 
         const tentGeo = new THREE.CylinderGeometry(0.14, 0.04, 2.2, 7);
@@ -269,32 +312,85 @@ export class MerchantsAndBuildingsManager {
         fishRig = createFishRig(catSkin, { scale: 2.35 });
         bodyGroup.add(fishRig.root);
       } else {
-        // Wise Ancient Sea Turtle NPC!
-        const shellMat = new THREE.MeshStandardMaterial({
+        // Wise Ancient Sea Turtle NPC with scalloped golden rim, scute plates, tapered flippers & sage halo!
+        const shellMat = new THREE.MeshPhysicalMaterial({
           color: 0x1b4332,
           emissive: 0x081c15,
+          roughness: 0.4,
+          clearcoat: 0.7,
+        });
+        const scuteMat = new THREE.MeshStandardMaterial({
+          color: 0x2d6a4f,
           roughness: 0.5,
         });
-        const skinMat = new THREE.MeshStandardMaterial({
-          color: 0x52b788,
-          roughness: 0.55,
+        const goldRimMat = new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          emissive: 0xa16207,
+          emissiveIntensity: 0.3,
+          metalness: 0.65,
+          roughness: 0.25,
         });
-        const shell = new THREE.Mesh(
-          new THREE.SphereGeometry(1.75, 16, 12),
-          shellMat
-        );
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0x52b788, roughness: 0.52 });
+
+        const shell = new THREE.Mesh(new THREE.SphereGeometry(1.78, 18, 14), shellMat);
         shell.scale.set(1.0, 0.48, 1.25);
-        const head = new THREE.Mesh(
-          new THREE.SphereGeometry(0.58, 12, 10),
-          skinMat
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(1.72, 0.16, 8, 24), goldRimMat);
+        rim.rotation.x = Math.PI / 2;
+        rim.scale.set(1.0, 1.24, 0.8);
+        rim.position.y = -0.08;
+        bodyGroup.add(shell, rim);
+
+        // 6 Raised Hexagonal Scute Dome Plates
+        const scuteOffsets: [number, number][] = [
+          [0, 0],
+          [0, 0.85],
+          [0, -0.85],
+          [0.72, 0.42],
+          [-0.72, 0.42],
+          [0.72, -0.42],
+        ];
+        for (const [sx, sz] of scuteOffsets) {
+          const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.22, 6), scuteMat);
+          sc.position.set(sx, 0.72 - Math.abs(sz) * 0.12 - Math.abs(sx) * 0.15, sz);
+          bodyGroup.add(sc);
+        }
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), skinMat);
+        head.scale.set(0.95, 0.88, 1.15);
+        head.position.set(0, 0.0, 2.35);
+        const sageHalo = new THREE.Mesh(
+          new THREE.TorusGeometry(0.65, 0.07, 8, 20),
+          new THREE.MeshBasicMaterial({ color: 0xfef08a })
         );
-        head.position.set(0, -0.05, 2.3);
-        const flipGeo = new THREE.BoxGeometry(2.1, 0.16, 0.72);
-        const fl = new THREE.Mesh(flipGeo, skinMat);
-        fl.position.set(1.65, -0.1, 0.8);
-        const fr = new THREE.Mesh(flipGeo, skinMat);
-        fr.position.set(-1.65, -0.1, 0.8);
-        bodyGroup.add(shell, head, fl, fr);
+        sageHalo.rotation.x = Math.PI / 2;
+        sageHalo.position.set(0, 1.15, 2.35);
+
+        for (const s of [-1, 1]) {
+          const eye = new THREE.Mesh(
+            new THREE.SphereGeometry(0.14, 8, 8),
+            new THREE.MeshBasicMaterial({ color: 0xffffff })
+          );
+          eye.position.set(s * 0.38, 0.2, 2.72);
+          const pupil = new THREE.Mesh(
+            new THREE.SphereGeometry(0.08, 6, 6),
+            new THREE.MeshBasicMaterial({ color: 0x090d16 })
+          );
+          pupil.position.set(s * 0.42, 0.2, 2.83);
+
+          // Tapered curved front & rear flippers
+          const fFlip = new THREE.Mesh(new THREE.SphereGeometry(1.05, 10, 8), skinMat);
+          fFlip.scale.set(1.25, 0.16, 0.48);
+          fFlip.rotation.y = s * -0.42;
+          fFlip.position.set(s * 1.85, -0.1, 0.85);
+
+          const rFlip = new THREE.Mesh(new THREE.SphereGeometry(0.68, 8, 8), skinMat);
+          rFlip.scale.set(0.95, 0.14, 0.42);
+          rFlip.rotation.y = s * 0.55;
+          rFlip.position.set(s * 1.35, -0.15, -1.65);
+
+          bodyGroup.add(eye, pupil, fFlip, rFlip);
+        }
+        bodyGroup.add(head, sageHalo);
       }
 
       const npcLight = new THREE.PointLight(info.color, 1.6, 24, 1.4);
@@ -360,44 +456,71 @@ export class MerchantsAndBuildingsManager {
     group.rotation.y = data.rotY;
     const animatedParts: THREE.Object3D[] = [];
 
+    const ruinsTex = getRuinsTexture();
+    const stonePedestalMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      map: ruinsTex.map,
+      bumpMap: ruinsTex.bumpMap,
+      bumpScale: 0.28,
+      roughness: 0.65,
+    });
+
     if (data.type === "shell_house") {
       const shellMat = new THREE.MeshStandardMaterial({
         color: 0xffb3c6,
-        roughness: 0.38,
-        metalness: 0.12,
+        roughness: 0.35,
+        metalness: 0.14,
       });
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 3.25, 0.6, 18), stonePedestalMat);
+      plinth.position.y = 0.25;
       const dome = new THREE.Mesh(
         new THREE.SphereGeometry(2.2, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
         shellMat
       );
       dome.scale.set(1.1, 1.05, 1.25);
+      dome.position.y = 0.45;
       const spire = new THREE.Mesh(
         new THREE.ConeGeometry(0.98, 2.3, 12),
-        new THREE.MeshStandardMaterial({ color: 0xff8fab, roughness: 0.4 })
+        new THREE.MeshStandardMaterial({ color: 0xff8fab, roughness: 0.38 })
       );
-      spire.position.set(0, 1.85, -0.7);
+      spire.position.set(0, 2.3, -0.7);
       spire.rotation.x = -0.42;
+      // 3 Sculpted Spiral Ridges across the shell dome + tiny shell chimney
+      for (let r = 0; r < 3; r++) {
+        const ridge = new THREE.Mesh(
+          new THREE.TorusGeometry(2.28 - r * 0.35, 0.12, 8, 22, Math.PI * 1.1),
+          new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.35 })
+        );
+        ridge.position.set(0, 0.8 + r * 0.62, 0);
+        ridge.rotation.x = Math.PI * 0.48;
+        ridge.rotation.z = r * 0.4;
+        group.add(ridge);
+      }
+      const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.9, 8), shellMat);
+      chimney.position.set(1.15, 2.25, -0.4);
+      const doorFrame = new THREE.Mesh(
+        new THREE.TorusGeometry(0.85, 0.14, 8, 18),
+        new THREE.MeshStandardMaterial({ color: 0xfef08a, metalness: 0.4, roughness: 0.25 })
+      );
+      doorFrame.position.set(0, 1.25, 2.65);
       const door = new THREE.Mesh(
-        new THREE.CircleGeometry(0.7, 16),
+        new THREE.CircleGeometry(0.75, 16),
         new THREE.MeshStandardMaterial({
           color: 0xffe66d,
           emissive: 0xffb703,
           emissiveIntensity: 1.35,
         })
       );
-      door.position.set(0, 0.9, 2.65);
+      door.position.set(0, 1.25, 2.68);
       const light = new THREE.PointLight(0xffd166, 1.5, 18, 1.5);
-      light.position.set(0, 1.6, 3.0);
-      group.add(dome, spire, door, light);
+      light.position.set(0, 1.8, 3.0);
+      group.add(plinth, dome, spire, chimney, doorFrame, door, light);
     } else if (data.type === "bio_lamp") {
       const stemMat = new THREE.MeshStandardMaterial({
         color: 0x1b4965,
         roughness: 0.6,
       });
-      const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14, 0.26, 4.8, 10),
-        stemMat
-      );
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 4.8, 10), stemMat);
       pole.position.y = 2.3;
       const orb = new THREE.Mesh(
         new THREE.SphereGeometry(0.62, 14, 14),
@@ -414,12 +537,10 @@ export class MerchantsAndBuildingsManager {
       light.position.set(0, 4.6, 0.6);
       group.add(pole, orb, light);
     } else if (data.type === "pearl_farm") {
-      const base = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.5, 2.8, 0.5, 18),
-        new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.78 })
-      );
-      base.position.y = 0.2;
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.95, 0.55, 18), stonePedestalMat);
+      base.position.y = 0.25;
       group.add(base);
+      const clamMat = new THREE.MeshStandardMaterial({ color: 0xfbcfe8, roughness: 0.42 });
       const pearlMat = new THREE.MeshStandardMaterial({
         color: 0xfffdf0,
         emissive: 0xffd60a,
@@ -429,11 +550,23 @@ export class MerchantsAndBuildingsManager {
       });
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2;
-        const pearl = new THREE.Mesh(
-          new THREE.SphereGeometry(0.4, 12, 12),
-          pearlMat
-        );
-        pearl.position.set(Math.cos(a) * 1.25, 0.95, Math.sin(a) * 1.25);
+        const cx = Math.cos(a) * 1.32;
+        const cz = Math.sin(a) * 1.32;
+        // Hinged scalloped giant clam shell cradling each growing pearl!
+        const clamGrp = new THREE.Group();
+        clamGrp.position.set(cx, 0.65, cz);
+        clamGrp.rotation.y = -a + Math.PI / 2;
+        const botValve = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), clamMat);
+        botValve.scale.set(1.15, 0.55, 1.0);
+        const topValve = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), clamMat);
+        topValve.scale.set(1.15, 0.55, 1.0);
+        topValve.rotation.x = -0.85;
+        topValve.position.set(0, 0.25, -0.35);
+        clamGrp.add(botValve, topValve);
+        group.add(clamGrp);
+
+        const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 12), pearlMat);
+        pearl.position.set(cx, 0.95, cz);
         group.add(pearl);
         animatedParts.push(pearl);
       }
@@ -441,14 +574,7 @@ export class MerchantsAndBuildingsManager {
       glow.position.y = 1.6;
       group.add(glow);
     } else if (data.type === "reef_beacon") {
-      const pillar = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.6, 1.35, 9.2, 6),
-        new THREE.MeshStandardMaterial({
-          color: 0x334155,
-          roughness: 0.6,
-          metalness: 0.25,
-        })
-      );
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.45, 9.2, 8), stonePedestalMat);
       pillar.position.y = 4.5;
       const crystal = new THREE.Mesh(
         new THREE.OctahedronGeometry(1.15, 0),
@@ -459,6 +585,12 @@ export class MerchantsAndBuildingsManager {
         })
       );
       crystal.position.y = 10.4;
+      const filigreeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.2 });
+      const orbit1 = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.09, 8, 24), filigreeMat);
+      orbit1.position.y = 10.4;
+      orbit1.rotation.x = 0.6;
+      const orbit2 = orbit1.clone();
+      orbit2.rotation.y = Math.PI / 2;
       animatedParts.push(crystal);
       const beam = new THREE.Mesh(
         new THREE.CylinderGeometry(0.4, 1.1, 38, 10, 1, true),
@@ -474,33 +606,37 @@ export class MerchantsAndBuildingsManager {
       beam.position.y = 26;
       const light = new THREE.PointLight(0x00f5d4, 2.8, 36, 1.3);
       light.position.y = 10.4;
-      group.add(pillar, crystal, beam, light);
+      group.add(pillar, crystal, orbit1, orbit2, beam, light);
     } else if (data.type === "speed_arch") {
       const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(3.4, 0.24, 12, 32),
+        new THREE.TorusGeometry(3.4, 0.26, 12, 32),
         new THREE.MeshStandardMaterial({
           color: 0xffd60a,
           emissive: 0xff9f1c,
           emissiveIntensity: 1.35,
           transparent: true,
-          opacity: 0.9,
+          opacity: 0.92,
         })
       );
       ring.position.y = 4.4;
+      const innerRing = new THREE.Mesh(
+        new THREE.TorusGeometry(2.85, 0.14, 8, 32),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+      );
+      innerRing.position.y = 4.4;
       animatedParts.push(ring);
-      const standMat = new THREE.MeshStandardMaterial({
-        color: 0x1e3a5f,
-        roughness: 0.7,
-      });
       for (const side of [-1, 1]) {
-        const post = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.28, 0.5, 2.8, 8),
-          standMat
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.56, 3.0, 8), stonePedestalMat);
+        post.position.set(side * 2.9, 1.4, 0);
+        const chev = new THREE.Mesh(
+          new THREE.ConeGeometry(0.28, 0.75, 4),
+          new THREE.MeshBasicMaterial({ color: 0x22d3ee })
         );
-        post.position.set(side * 2.9, 1.3, 0);
-        group.add(post);
+        chev.rotation.x = Math.PI / 2;
+        chev.position.set(side * 3.4, 4.4, 0);
+        group.add(post, chev);
       }
-      group.add(ring);
+      group.add(ring, innerRing);
     } else {
       const rockBase = new THREE.Mesh(
         new THREE.CylinderGeometry(2.3, 2.7, 0.55, 14),
