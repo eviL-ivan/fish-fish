@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getRuinsTexture } from "./textures";
+import { getRuinsTexture, getWoodPlankTextures } from "./textures";
 import { TournamentId } from "./types";
 import { getTerrainHeight, WATER_SURFACE_Y } from "./worldBuilder";
 
@@ -259,10 +259,27 @@ export class GrandWorldExpansionManager {
     signText: string,
     isIce = false
   ): void {
+    const woodTex = getWoodPlankTextures();
+    const ruinsTex = getRuinsTexture();
     const wallMat = new THREE.MeshStandardMaterial({
       color: wallHex,
-      roughness: isIce ? 0.18 : 0.68,
-      metalness: isIce ? 0.15 : 0.1,
+      map: isIce ? ruinsTex.map : woodTex.map,
+      bumpMap: isIce ? ruinsTex.bumpMap : woodTex.bumpMap,
+      bumpScale: 0.25,
+      roughness: isIce ? 0.22 : 0.68,
+      metalness: isIce ? 0.18 : 0.08,
+    });
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: isIce ? 0xcffafe : 0x64748b,
+      map: ruinsTex.map,
+      bumpMap: ruinsTex.bumpMap,
+      bumpScale: 0.28,
+      roughness: 0.65,
+    });
+    const timberMat = new THREE.MeshStandardMaterial({
+      color: 0x5c3a21,
+      map: woodTex.map,
+      roughness: 0.78,
     });
     const roofMat = new THREE.MeshStandardMaterial({
       color: roofHex,
@@ -271,29 +288,67 @@ export class GrandWorldExpansionManager {
       roughness: 0.45,
     });
     const lampMat = new THREE.MeshBasicMaterial({ color: glowHex });
+    const doorwayMat = new THREE.MeshBasicMaterial({ color: 0x090d16 });
 
-    // Central Grand Tavern Hall with glowing tavern beacon!
+    // Central Grand Tavern Hall with stone foundation, timber beams, glowing entrance & lantern posts!
     const gy = getTerrainHeight(cx, cz);
     const tavern = new THREE.Group();
     tavern.position.set(cx, gy, cz);
+    const foundation = new THREE.Mesh(new THREE.BoxGeometry(20, 1.8, 16), stoneMat);
+    foundation.position.y = 0.6;
     const hall = new THREE.Mesh(
       isIce
         ? new THREE.SphereGeometry(11, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55)
         : new THREE.BoxGeometry(18, 11, 14),
       wallMat
     );
-    hall.position.y = isIce ? 0 : 5.5;
+    hall.position.y = isIce ? 0 : 6.0;
     const roof = new THREE.Mesh(
       new THREE.ConeGeometry(13.5, 6.5, 4),
       roofMat
     );
     roof.rotation.y = Math.PI / 4;
-    roof.position.y = isIce ? 10 : 14;
-    const signPost = new THREE.Mesh(new THREE.BoxGeometry(8, 2.6, 0.5), roofMat);
-    signPost.position.set(0, 8.5, 8.2);
+    roof.position.y = isIce ? 10 : 14.5;
+    const signPost = new THREE.Mesh(new THREE.BoxGeometry(8.5, 2.8, 0.5), roofMat);
+    signPost.position.set(0, 9.2, 8.2);
+    const banner = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 5.2),
+      new THREE.MeshStandardMaterial({
+        color: glowHex,
+        emissive: glowHex,
+        emissiveIntensity: 0.45,
+        side: THREE.DoubleSide,
+      })
+    );
+    banner.position.set(0, 18.2, 1.2);
     const lantern = new THREE.Mesh(new THREE.SphereGeometry(1.4, 10, 8), lampMat);
-    lantern.position.set(0, 18.5, 0);
-    tavern.add(hall, roof, signPost, lantern);
+    lantern.position.set(0, 19.2, 0);
+
+    // Arched glowing front tavern doorway + timber corner posts + twin street lanterns
+    const archFrame = new THREE.Mesh(new THREE.BoxGeometry(4.8, 6.2, 0.9), stoneMat);
+    archFrame.position.set(0, 3.6, 7.2);
+    const doorHole = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.8, 1.05), doorwayMat);
+    doorHole.position.set(0, 3.0, 7.25);
+    const doorWarmGlow = new THREE.Mesh(new THREE.CircleGeometry(1.3, 12), lampMat);
+    doorWarmGlow.position.set(0, 5.5, 7.75);
+    tavern.add(foundation, hall, roof, signPost, banner, lantern, archFrame, doorHole, doorWarmGlow);
+
+    if (!isIce) {
+      for (const px of [-8.8, 8.8]) {
+        for (const pz of [-6.8, 6.8]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(1.1, 11.4, 1.1), timberMat);
+          post.position.set(px, 6.0, pz);
+          tavern.add(post);
+        }
+      }
+    }
+    for (const lx of [-5.2, 5.2]) {
+      const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 7.5, 8), timberMat);
+      lPost.position.set(lx, 3.8, 9.6);
+      const lBulb = new THREE.Mesh(new THREE.SphereGeometry(0.75, 8, 8), lampMat);
+      lBulb.position.set(lx, 7.8, 9.6);
+      tavern.add(lPost, lBulb);
+    }
     this.worldRoot.add(tavern);
 
     // Tall Beacon Shaft so player spots every village across the vast 3.6km ocean!
@@ -310,7 +365,7 @@ export class GrandWorldExpansionManager {
     beacon.position.set(cx, gy + 32, cz);
     this.worldRoot.add(beacon);
 
-    // 6 Surrounding Village Houses & Notice Board!
+    // 6 Surrounding Textured Village Houses with stone plinths & timber trim!
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + 0.4;
       const hx = cx + Math.cos(a) * 34;
@@ -319,18 +374,22 @@ export class GrandWorldExpansionManager {
       const house = new THREE.Group();
       house.position.set(hx, hy, hz);
       house.rotation.y = -a;
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.0, 1.1, 8), stoneMat);
+      plinth.position.y = 0.4;
       const b = new THREE.Mesh(
         isIce
           ? new THREE.SphereGeometry(5.5, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58)
           : new THREE.CylinderGeometry(4.6, 5.2, 7.5, 8),
         wallMat
       );
-      b.position.y = isIce ? 0 : 3.7;
+      b.position.y = isIce ? 0 : 4.1;
       const r = new THREE.Mesh(new THREE.ConeGeometry(6.2, 4.2, 8), roofMat);
-      r.position.y = isIce ? 5.5 : 9.2;
+      r.position.y = isIce ? 5.5 : 9.6;
       const win = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 8), lampMat);
-      win.position.set(0, 4.2, 4.6);
-      house.add(b, r, win);
+      win.position.set(0, 4.6, 4.6);
+      const hDoor = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.8, 0.8), doorwayMat);
+      hDoor.position.set(0, 1.8, 4.8);
+      house.add(plinth, b, r, win, hDoor);
       this.worldRoot.add(house);
     }
 
@@ -714,24 +773,76 @@ export class GrandWorldExpansionManager {
 
   private createCombatEnemyMesh(colorHex: number): THREE.Group {
     const g = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({
+    const bodyMat = new THREE.MeshPhysicalMaterial({
       color: colorHex,
       emissive: colorHex,
-      emissiveIntensity: 0.48,
-      roughness: 0.28,
-      metalness: 0.35,
+      emissiveIntensity: 0.25,
+      roughness: 0.24,
+      metalness: 0.3,
+      clearcoat: 0.85,
     });
-    const body = new THREE.Mesh(new THREE.ConeGeometry(1.4, 4.6, 8), mat);
-    body.rotation.x = Math.PI / 2;
-    const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.2, 5), mat);
-    dorsal.position.set(0, 1.3, -0.2);
+    const bellyMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.4,
+    });
+    const armorMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      emissive: colorHex,
+      emissiveIntensity: 0.35,
+      metalness: 0.85,
+      roughness: 0.22,
+    });
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x090d16 });
+
+    // Sculpted Muscular 3D Armored Raider Shark!
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(1.18, 14, 10), bodyMat);
+    torso.scale.set(0.85, 0.92, 2.35);
+    const snout = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.0, 10), bodyMat);
+    snout.rotation.x = Math.PI / 2;
+    snout.scale.set(0.95, 1.0, 0.65);
+    snout.position.set(0, -0.05, 2.55);
+
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(1.02, 12, 8), bellyMat);
+    belly.scale.set(0.76, 0.48, 2.05);
+    belly.position.set(0, -0.52, 0.15);
+
+    // Armored Collar Ring + Glowing Shoulder Spike
+    const armorBand = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.22, 8, 16), armorMat);
+    armorBand.position.set(0, 0, 0.85);
+    const armorSpike = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.15, 6), armorMat);
+    armorSpike.position.set(0, 1.25, 0.85);
+
+    // Tall Swept Dorsal Fin + Crescent Forked Tail Fluke + Swept Pectoral Fins
+    const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.1, 4), bodyMat);
+    dorsal.scale.set(0.28, 1, 1.2);
+    dorsal.rotation.x = -0.35;
+    dorsal.position.set(0, 1.35, -0.35);
+
+    const tailUpper = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.05, 4), bodyMat);
+    tailUpper.scale.set(0.22, 1, 0.8);
+    tailUpper.rotation.x = -0.55;
+    tailUpper.position.set(0, 0.62, -2.95);
+    const tailLower = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.45, 4), bodyMat);
+    tailLower.scale.set(0.22, 1, 0.8);
+    tailLower.rotation.x = Math.PI + 0.55;
+    tailLower.position.set(0, -0.45, -2.85);
+
+    g.add(torso, snout, belly, armorBand, armorSpike, dorsal, tailUpper, tailLower);
+
     for (const s of [-1, 1]) {
-      const e = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), eyeMat);
-      e.position.set(s * 0.65, 0.35, 1.2);
-      g.add(e);
+      const pec = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.9, 4), bodyMat);
+      pec.scale.set(0.9, 1, 0.24);
+      pec.rotation.z = s * -1.18;
+      pec.rotation.y = s * 0.35;
+      pec.position.set(s * 1.28, -0.38, 0.35);
+
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), eyeMat);
+      e.position.set(s * 0.68, 0.28, 1.72);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 6), pupilMat);
+      pupil.position.set(s * 0.78, 0.28, 1.85);
+      g.add(pec, e, pupil);
     }
-    g.add(body, dorsal);
     return g;
   }
 

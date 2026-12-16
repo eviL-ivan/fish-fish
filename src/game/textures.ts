@@ -338,3 +338,339 @@ export function getWhaleTexture(): THREE.Texture {
   cache.set("whale", tex);
   return tex;
 }
+
+export function getBackdropTexture(url: string): THREE.Texture {
+  const key = `backdrop:${url}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+  if (!sharedLoader) sharedLoader = new THREE.TextureLoader();
+  const tex = sharedLoader.load(url);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getRopeNetTexture(): THREE.Texture {
+  const key = "rope-net";
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const size = 256;
+  const [canvas, ctx] = makeCanvas(size, size);
+  ctx.clearRect(0, 0, size, size);
+
+  const step = 32;
+  ctx.lineCap = "round";
+
+  const drawDiamondLines = (color: string, width: number, offsetX = 0, offsetY = 0) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    for (let d = -size; d <= size * 2; d += step) {
+      ctx.beginPath();
+      ctx.moveTo(d + offsetX, offsetY);
+      ctx.lineTo(d + size + offsetX, size + offsetY);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(d + offsetX, offsetY);
+      ctx.lineTo(d - size + offsetX, size + offsetY);
+      ctx.stroke();
+    }
+  };
+
+  // Soft shadow strand + thick hemp/nylon rope + sunlit top highlight
+  drawDiamondLines("rgba(18, 28, 36, 0.55)", 6, 1.5, 2);
+  drawDiamondLines("#c8b282", 4.2, 0, 0);
+  drawDiamondLines("rgba(255, 248, 224, 0.55)", 1.5, -0.8, -1);
+
+  // Knotted intersections for authentic fishing-net look
+  for (let y = 0; y <= size; y += step / 2) {
+    const rowShift = ((Math.round(y / (step / 2)) % 2) * step) / 2;
+    for (let x = rowShift; x <= size; x += step) {
+      ctx.fillStyle = "#5c4a2e";
+      ctx.beginPath();
+      ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#e7d4a8";
+      ctx.beginPath();
+      ctx.arc(x - 1, y - 1, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 3);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getAquariumGravelTextures(
+  palette: "atac" | "petshop" | "home"
+): { map: THREE.Texture; bumpMap: THREE.Texture } {
+  const keyM = `gravel-${palette}-m`;
+  const keyB = `gravel-${palette}-b`;
+  if (cache.has(keyM) && cache.has(keyB)) {
+    return { map: cache.get(keyM)!, bumpMap: cache.get(keyB)! };
+  }
+
+  const size = 512;
+  const [cMap, ctxM] = makeCanvas(size, size);
+  const [cBump, ctxB] = makeCanvas(size, size);
+
+  const palettes = {
+    atac: {
+      base: "#475569",
+      stones: ["#94a3b8", "#cbd5e1", "#e2e8f0", "#64748b", "#d6d3d1", "#78716c"],
+    },
+    petshop: {
+      base: "#1e3a5f",
+      stones: ["#22d3ee", "#f472b6", "#fde047", "#c084fc", "#f8fafc", "#34d399", "#fb7185"],
+    },
+    home: {
+      base: "#b48a4e",
+      stones: ["#f5d08a", "#e9c46a", "#d4a373", "#faedcd", "#cdb4db", "#93c5fd", "#fca5a5"],
+    },
+  };
+  const cfg = palettes[palette];
+
+  ctxM.fillStyle = cfg.base;
+  ctxM.fillRect(0, 0, size, size);
+  ctxB.fillStyle = "#2b2b2b";
+  ctxB.fillRect(0, 0, size, size);
+
+  // Deterministic PRNG so texture looks rich & crisp on every load
+  let seed = palette === "atac" ? 101 : palette === "petshop" ? 202 : 303;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (let i = 0; i < 660; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const rx = 6 + rand() * 12;
+    const ry = 5 + rand() * 9;
+    const rot = rand() * Math.PI;
+    const col = cfg.stones[Math.floor(rand() * cfg.stones.length)];
+    const isMarble = palette !== "atac" && i % 9 === 0;
+
+    // Wrap across seamless tile edges
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const px = cx + ox;
+        const py = cy + oy;
+        if (px + rx < 0 || px - rx > size || py + ry < 0 || py - ry > size) continue;
+
+        ctxM.save();
+        ctxM.translate(px, py);
+        ctxM.rotate(rot);
+        ctxM.fillStyle = "rgba(8, 12, 24, 0.34)";
+        ctxM.beginPath();
+        ctxM.ellipse(1.5, 2, rx + 1, ry + 1, 0, 0, Math.PI * 2);
+        ctxM.fill();
+
+        const grad = ctxM.createRadialGradient(-rx * 0.28, -ry * 0.28, 1, 0, 0, Math.max(rx, ry));
+        grad.addColorStop(0, isMarble ? "#ffffff" : col);
+        grad.addColorStop(0.55, col);
+        grad.addColorStop(1, "rgba(15, 23, 42, 0.55)");
+        ctxM.fillStyle = grad;
+        ctxM.beginPath();
+        ctxM.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctxM.fill();
+
+        if (isMarble) {
+          ctxM.fillStyle = "rgba(255, 255, 255, 0.8)";
+          ctxM.beginPath();
+          ctxM.ellipse(-rx * 0.32, -ry * 0.32, rx * 0.28, ry * 0.18, -0.4, 0, Math.PI * 2);
+          ctxM.fill();
+        }
+        ctxM.restore();
+
+        ctxB.save();
+        ctxB.translate(px, py);
+        ctxB.rotate(rot);
+        const bGrad = ctxB.createRadialGradient(-rx * 0.2, -ry * 0.2, 1, 0, 0, Math.max(rx, ry));
+        bGrad.addColorStop(0, "#f5f5f5");
+        bGrad.addColorStop(0.75, "#9c9c9c");
+        bGrad.addColorStop(1, "#2a2a2a");
+        ctxB.fillStyle = bGrad;
+        ctxB.beginPath();
+        ctxB.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctxB.fill();
+        ctxB.restore();
+      }
+    }
+  }
+
+  const map = new THREE.CanvasTexture(cMap);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(4, 3);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+
+  const bumpMap = new THREE.CanvasTexture(cBump);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(4, 3);
+
+  cache.set(keyM, map);
+  cache.set(keyB, bumpMap);
+  return { map, bumpMap };
+}
+
+export function getAtacSupermarketBackdropTexture(): THREE.Texture {
+  const key = "atac-supermarket-backdrop";
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const w = 1024;
+  const h = 512;
+  const [canvas, ctx] = makeCanvas(w, h);
+
+  // Bright warm supermarket interior wall-to-ceiling gradient
+  const wallGrad = ctx.createLinearGradient(0, 0, 0, h);
+  wallGrad.addColorStop(0, "#14532d");
+  wallGrad.addColorStop(0.18, "#dcfce7");
+  wallGrad.addColorStop(0.66, "#f0fdf4");
+  wallGrad.addColorStop(0.68, "#cbd5e1");
+  wallGrad.addColorStop(1, "#94a3b8");
+  ctx.fillStyle = wallGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Store ceiling & perspective glowing fluorescent light panels
+  ctx.fillStyle = "#166534";
+  ctx.fillRect(0, 0, w, 74);
+  for (let i = 0; i < 6; i++) {
+    const lx = 70 + i * 165;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+    ctx.fillRect(lx - 10, 14, 118, 28);
+    ctx.fillStyle = "#fef9c3";
+    ctx.fillRect(lx, 18, 98, 18);
+  }
+
+  // Green & Yellow Valance Banner ("АТАК • СВЕЖИЙ УЛОВ")
+  ctx.fillStyle = "#15803d";
+  ctx.fillRect(0, 74, w, 46);
+  ctx.fillStyle = "#facc15";
+  ctx.fillRect(0, 114, w, 8);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "900 26px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("АТАК  •  СВЕЖИЙ УЛОВ  •  АКЦИЯ  •  СУПЕРМАРКЕТ", w / 2, 95);
+
+  // Glossy perspective tile supermarket floor
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 345, w, h - 345);
+  ctx.clip();
+  ctx.fillStyle = "#e2e8f0";
+  ctx.fillRect(0, 345, w, h - 345);
+  ctx.strokeStyle = "rgba(100, 116, 139, 0.45)";
+  ctx.lineWidth = 2;
+  for (let x = -400; x <= w + 400; x += 90) {
+    ctx.beginPath();
+    ctx.moveTo(w / 2 + (x - w / 2) * 0.28, 345);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+  for (let y = 355; y < h; y += 26) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Perspective Grocery Aisles Left, Center-Deep, and Right with stocked shelves
+  const productColors = [
+    "#ef4444",
+    "#f97316",
+    "#eab308",
+    "#22c55e",
+    "#06b6d4",
+    "#3b82f6",
+    "#a855f7",
+    "#ec4899",
+  ];
+  const drawAisleUnit = (ax: number, aw: number, topY: number, botY: number) => {
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(ax, topY, aw, botY - topY);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(ax + 6, topY + 6, aw - 12, botY - topY - 12);
+
+    const tiers = 5;
+    const tierH = (botY - topY - 22) / tiers;
+    for (let t = 0; t < tiers; t++) {
+      const sy = topY + 14 + t * tierH;
+      // Back shadow inside shelf
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(ax + 8, sy, aw - 16, tierH - 6);
+
+      // Products along the shelf
+      let px = ax + 14;
+      let idx = t * 7;
+      while (px < ax + aw - 28) {
+        const pw = 14 + ((idx * 13) % 14);
+        const ph = Math.min(tierH - 12, 16 + ((idx * 11) % 16));
+        ctx.fillStyle = productColors[(idx + t) % productColors.length];
+        ctx.fillRect(px, sy + tierH - 8 - ph, pw, ph);
+        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        ctx.fillRect(px + 2, sy + tierH - 6 - ph, pw - 4, 4);
+        px += pw + 4;
+        idx++;
+      }
+
+      // Shelf edge lip & bright yellow sale price tags
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(ax + 6, sy + tierH - 8, aw - 12, 6);
+      for (let tx = ax + 24; tx < ax + aw - 32; tx += 64) {
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(tx, sy + tierH - 8, 22, 9);
+        ctx.fillStyle = "#dc2626";
+        ctx.fillRect(tx + 2, sy + tierH - 6, 10, 4);
+      }
+    }
+  };
+
+  drawAisleUnit(24, 245, 136, 355);
+  drawAisleUnit(295, 185, 152, 348);
+  drawAisleUnit(545, 185, 152, 348);
+  drawAisleUnit(755, 245, 136, 355);
+
+  // Overhead Hanging Aisle Number / Department Signs
+  for (const hx of [145, 385, 635, 875]) {
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(hx - 24, 120);
+    ctx.lineTo(hx - 24, 138);
+    ctx.moveTo(hx + 24, 120);
+    ctx.lineTo(hx + 24, 138);
+    ctx.stroke();
+
+    ctx.fillStyle = "#16a34a";
+    ctx.fillRect(hx - 44, 138, 88, 26);
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(hx - 44, 138, 88, 26);
+  }
+
+  // Soft depth haze behind center glass view
+  const haze = ctx.createRadialGradient(w / 2, h * 0.52, 40, w / 2, h * 0.52, 420);
+  haze.addColorStop(0, "rgba(236, 253, 245, 0.22)");
+  haze.addColorStop(1, "rgba(20, 83, 45, 0.14)");
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, 120, w, h - 120);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
