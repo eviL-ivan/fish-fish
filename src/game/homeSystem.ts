@@ -434,10 +434,6 @@ export class HomeManager {
       this.builtHouseGroup.add(post, lamp);
     }
 
-    const houseLight = new THREE.PointLight(0xffd166, 2.8, 36, 1.3);
-    houseLight.position.set(0, 6.2, 8.2);
-    this.builtHouseGroup.add(houseLight);
-
     this.scene.add(this.builtHouseGroup);
 
     // Solid collider for the built house (so fish swim around the walls and enter via the door prompt!)
@@ -515,11 +511,7 @@ export class HomeManager {
       })
     );
     chandelier.position.set(0, 7.6, 0);
-    const mainLight = new THREE.PointLight(0xffdf9e, 3.2, 34, 1.1);
-    mainLight.position.set(0, 5.5, 0);
-    const fillLight = new THREE.PointLight(0x7dd3fc, 1.4, 28, 1.2);
-    fillLight.position.set(0, -1, -8);
-    this.interiorRoot.add(chandelier, mainLight, fillLight);
+    this.interiorRoot.add(chandelier);
 
     // Glowing Exit Doorway (+Z wall)
     const exitDoor = new THREE.Group();
@@ -655,9 +647,7 @@ export class HomeManager {
       })
     );
     shade.position.y = 6.1;
-    const lLight = new THREE.PointLight(0xffb703, 2.2, 22, 1.3);
-    lLight.position.y = 6.1;
-    lamp.add(stem, shade, lLight);
+    lamp.add(stem, shade);
     this.registerFurniture("pearl_lamp", lamp);
 
     // 4. Starfish Tea Table ("starfish_table")

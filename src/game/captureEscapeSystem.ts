@@ -758,13 +758,6 @@ export class CaptureEscapeManager {
   private buildAtacMarketArena(): void {
     const g = this.atacGroup;
 
-    // Bright fluorescent supermarket ceiling lights
-    const l1 = new THREE.PointLight(0xecfccb, 4.6, 115, 1.0);
-    l1.position.set(0, 18, 0);
-    const l2 = new THREE.PointLight(0xfef08a, 3.2, 100, 1.1);
-    l2.position.set(0, 5, -20);
-    g.add(l1, l2);
-
     // Textured river-pebble grocery tank floor + scattered 3D smooth river stones
     const atacGravel = getAquariumGravelTextures("atac");
     const floor = new THREE.Mesh(
@@ -1071,12 +1064,6 @@ export class CaptureEscapeManager {
   private buildPetShopArena(): void {
     const g = this.petShopGroup;
 
-    const l1 = new THREE.PointLight(0xf9a8d4, 4.2, 110, 1.0);
-    l1.position.set(0, 16, 2);
-    const l2 = new THREE.PointLight(0x38bdf8, 3.6, 95, 1.1);
-    l2.position.set(-16, 4, -14);
-    g.add(l1, l2);
-
     // Textured Pastel Rainbow Aquarium Gravel floor + oversized glossy marbles!
     const petGravel = getAquariumGravelTextures("petshop");
     const floor = new THREE.Mesh(
@@ -1353,12 +1340,6 @@ export class CaptureEscapeManager {
   // =========================================================================
   private buildHumanHomeArena(): void {
     const g = this.humanHomeGroup;
-
-    const l1 = new THREE.PointLight(0xfde68a, 4.5, 110, 1.0);
-    l1.position.set(0, 16, 4);
-    const l2 = new THREE.PointLight(0x60a5fa, 3.2, 95, 1.1);
-    l2.position.set(22, 6, -18);
-    g.add(l1, l2);
 
     // Warm golden aquarium sand + colorful smooth river gravel floor
     const homeGravel = getAquariumGravelTextures("home");

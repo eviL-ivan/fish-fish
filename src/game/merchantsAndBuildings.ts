@@ -402,9 +402,7 @@ export class MerchantsAndBuildingsManager {
         bodyGroup.add(head, sageHalo);
       }
 
-      const npcLight = new THREE.PointLight(info.color, 1.6, 24, 1.4);
-      npcLight.position.set(0, 4.8, 0.8);
-      root.add(npcLight, bodyGroup);
+      root.add(bodyGroup);
 
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(4.8, 5.3, 36),
@@ -521,9 +519,7 @@ export class MerchantsAndBuildingsManager {
         })
       );
       door.position.set(0, 1.25, 2.68);
-      const light = new THREE.PointLight(0xffd166, 1.5, 18, 1.5);
-      light.position.set(0, 1.8, 3.0);
-      group.add(plinth, dome, spire, chimney, doorFrame, door, light);
+      group.add(plinth, dome, spire, chimney, doorFrame, door);
       this.colliders.push({
         x: data.x,
         y: data.y + 1.6,
@@ -550,9 +546,7 @@ export class MerchantsAndBuildingsManager {
       );
       orb.position.set(0, 4.6, 0.6);
       animatedParts.push(orb);
-      const light = new THREE.PointLight(0x5efce8, 2.6, 32, 1.3);
-      light.position.set(0, 4.6, 0.6);
-      group.add(pole, orb, light);
+      group.add(pole, orb);
       this.colliders.push({
         x: data.x,
         y: data.y + 2.5,
@@ -595,9 +589,6 @@ export class MerchantsAndBuildingsManager {
         group.add(pearl);
         animatedParts.push(pearl);
       }
-      const glow = new THREE.PointLight(0xffe066, 1.2, 16, 1.5);
-      glow.position.y = 1.6;
-      group.add(glow);
       this.colliders.push({
         x: data.x,
         y: data.y + 0.8,
@@ -637,9 +628,7 @@ export class MerchantsAndBuildingsManager {
         })
       );
       beam.position.y = 26;
-      const light = new THREE.PointLight(0x00f5d4, 2.8, 36, 1.3);
-      light.position.y = 10.4;
-      group.add(pillar, crystal, orbit1, orbit2, beam, light);
+      group.add(pillar, crystal, orbit1, orbit2, beam);
       this.colliders.push({
         x: data.x,
         y: data.y + 5.2,

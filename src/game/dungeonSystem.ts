@@ -122,7 +122,6 @@ interface TreasureChest {
   index: number;
   group: THREE.Group;
   lidPivot: THREE.Group;
-  glowLight: THREE.PointLight;
   pos: THREE.Vector3;
   reward: number;
   xp: number;
@@ -272,10 +271,6 @@ export class DungeonManager {
     beacon.position.y = 30;
     this.portalGroup.add(beacon);
 
-    const pLight = new THREE.PointLight(0xa855f7, 3.2, 46, 1.3);
-    pLight.position.set(0, 7.0, 2.5);
-    this.portalGroup.add(pLight);
-
     this.scene.add(this.portalGroup);
   }
 
@@ -376,17 +371,6 @@ export class DungeonManager {
         flame.position.set(side * 12.2, oy + 4.5, z);
         this.dungeonRoot.add(flame);
       }
-
-      // Atmospheric Dungeon PointLights illuminating each chamber!
-      const isVault = z < -136;
-      const light = new THREE.PointLight(
-        isVault ? 0xffd166 : z < -94 ? 0xf43f5e : z < -46 ? 0x38bdf8 : 0x34d399,
-        isVault ? 3.5 : 2.6,
-        42,
-        1.25
-      );
-      light.position.set(0, oy + 7, z);
-      this.dungeonRoot.add(light);
     }
 
     // Golden Vault Floor Carpet & Coin Piles in Chamber IV (z: -140 to -162)
@@ -483,17 +467,13 @@ export class DungeonManager {
       lid.position.set(0, 0, 1.1);
       lidPivot.add(lid);
 
-      const glowLight = new THREE.PointLight(0xffd700, 2.4, 20, 1.4);
-      glowLight.position.set(0, 2.6, 0);
-
-      group.add(base, trim, lidPivot, glowLight);
+      group.add(base, trim, lidPivot);
       this.dungeonRoot.add(group);
 
       this.chests.push({
         index: idx,
         group,
         lidPivot,
-        glowLight,
         pos: spec.pos,
         reward: spec.reward,
         xp: spec.xp,
@@ -522,7 +502,6 @@ export class DungeonManager {
     for (const c of this.chests) {
       c.opened = false;
       c.lidPivot.rotation.x = 0;
-      c.glowLight.intensity = 2.4;
     }
   }
 
@@ -1327,7 +1306,6 @@ export class DungeonManager {
         this.nearChest = true;
         if (d < 4.5) {
           c.opened = true;
-          c.glowLight.intensity = 4.2;
           res.pearlsGained += c.reward;
           res.xpGained += c.xp;
           res.playedChestSound = true;

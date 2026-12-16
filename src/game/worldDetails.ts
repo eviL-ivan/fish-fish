@@ -146,10 +146,6 @@ export class WorldDetailsManager {
       spire.rotation.set((rand() - 0.5) * 0.4, rand() * Math.PI, (rand() - 0.5) * 0.4);
       scene.add(spire);
     }
-
-    const iceLight = new THREE.PointLight(0x7dd3fc, 2.8, 95, 1.2);
-    iceLight.position.set(cx, 12, cz);
-    scene.add(iceLight);
   }
 
   private buildSubmarineBayBiome(scene: THREE.Scene, rand: () => number): void {
@@ -249,11 +245,6 @@ export class WorldDetailsManager {
       this.subPropeller.add(blade);
     }
     sub.add(this.subPropeller);
-
-    // Glowing yellow headlamp spotlight illuminating the bay floor
-    const subLight = new THREE.PointLight(0x38bdf8, 3.2, 65, 1.25);
-    subLight.position.set(17.5, 0, 0);
-    sub.add(subLight);
     scene.add(sub);
 
     this.colliders.push({
@@ -377,10 +368,6 @@ export class WorldDetailsManager {
       })
     );
     scene.add(this.sporePoints);
-
-    const gLight = new THREE.PointLight(0xe879f9, 3.2, 95, 1.2);
-    gLight.position.set(cx, getTerrainHeight(cx, cz) + 18, cz);
-    scene.add(gLight);
   }
 
   private createAnchorMesh(mat: THREE.Material): THREE.Group {

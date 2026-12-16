@@ -19,7 +19,6 @@ export class CompanionsManager {
   private root = new THREE.Group();
   private models = new Map<Exclude<CompanionId, "none">, THREE.Group>();
   private animatedParts = new Map<Exclude<CompanionId, "none">, THREE.Object3D[]>();
-  private jellyLight: THREE.PointLight;
   private pos = new THREE.Vector3();
   private gooseTimer = 18;
   private dragonShotTimer = 1.6;
@@ -29,9 +28,6 @@ export class CompanionsManager {
     this.buildPetTurtle();
     this.buildPetJelly();
     this.buildPetDragon();
-
-    this.jellyLight = new THREE.PointLight(0x38bdf8, 0, 55, 1.1);
-    this.root.add(this.jellyLight);
 
     this.models.forEach((m) => {
       m.visible = false;
@@ -183,7 +179,6 @@ export class CompanionsManager {
     this.models.forEach((m, key) => {
       m.visible = key === id;
     });
-    this.jellyLight.intensity = id === "pet_jelly" ? 3.2 : 0;
   }
 
   public update(

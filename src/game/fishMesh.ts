@@ -679,6 +679,10 @@ function getPectoralGeometry(skinId: FishSkinId): THREE.BufferGeometry {
 
 const textureCache = new Map<string, THREE.CanvasTexture>();
 const finTextureCache = new Map<string, THREE.CanvasTexture>();
+const lightweightBodyMatCache = new Map<string, THREE.MeshStandardMaterial>();
+const lightweightFinMatCache = new Map<string, THREE.MeshStandardMaterial>();
+let lightweightEyeWhiteMat: THREE.MeshBasicMaterial | null = null;
+let lightweightEyePupilMat: THREE.MeshBasicMaterial | null = null;
 
 /** Generates a rich veined, translucent, species-trimmed fin CanvasTexture so no fin ever looks flat! */
 function createFinTexture(skin: FishSkinConfig): THREE.CanvasTexture {
@@ -1350,11 +1354,13 @@ export function createFishRig(
     scale?: number;
     deformableBody?: boolean;
     customStyle?: FishCustomStyle;
+    lightweight?: boolean;
   }
 ): FishRig {
   const scale = options?.scale ?? 1;
   const deformableBody = options?.deformableBody ?? false;
   const customStyle = options?.customStyle;
+  const lightweight = options?.lightweight ?? false;
   const skinId = resolveArchetypeId(skin);
   const isHammerHead = skin.id === "hammerhead" || skin.id === "cyber_hammer";
   const isPredatorShark = skin.shape === "shark" && !isHammerHead;
@@ -1364,7 +1370,6 @@ export function createFishRig(
   root.scale.setScalar(scale);
 
   const texture = createFishTexture(skin, customStyle);
-  const scaleBump = getFishScalesBumpTexture();
   const bodyGeo = deformableBody
     ? getBodyGeometry(skinId).clone()
     : getBodyGeometry(skinId);
@@ -1377,92 +1382,128 @@ export function createFishRig(
     skin.pattern === "royal_puffer";
 
   const isPufferSkin = skinId === "puffer" || skinId === "royal_puffer";
-  // Glossy wet-scale MeshPhysicalMaterial with clearcoat sheen for realistic underwater fish light reflection!
-  const bodyMat = new THREE.MeshPhysicalMaterial({
-    map: texture,
-    bumpMap:
-      skinId === "catfish" || skinId === "hammerhead" || isPufferSkin
-        ? null
-        : skinId === "angler"
-          ? getAnglerBumpTexture()
-          : scaleBump,
-    bumpScale: skinId === "angler" ? 0.085 : 0.038,
-    roughness:
-      skinId === "hammerhead" || skinId === "swordfish"
-        ? 0.16
-        : isPufferSkin
-          ? 0.19
-          : skinId === "angler"
-            ? 0.32
-            : 0.24,
-    metalness:
-      skinId === "swordfish" || skinId === "hammerhead"
-        ? 0.34
-        : isPufferSkin
-          ? 0.14
-          : skinId === "angler"
-            ? 0.18
-            : 0.16,
-    clearcoat: skinId === "angler" ? 0.35 : 0.78,
-    clearcoatRoughness: 0.14,
-    iridescence: skinId === "angler" || skinId === "catfish" ? 0.15 : 0.45,
-    iridescenceIOR: 1.35,
-    iridescenceThicknessRange: [140, 420],
-    emissive: new THREE.Color(
-      skinId === "angler"
-        ? "#100a24"
-        : skinId === "puffer"
-          ? "#5c3410"
-          : skin.emissive
-    ),
-    emissiveIntensity:
-      skinId === "angler"
-        ? 0.32
-        : skinId === "puffer"
-          ? 0.22
-          : isGlowing
-            ? 0.56
-            : 0.15,
-  });
+  let bodyMat: THREE.MeshStandardMaterial;
+  let finMat: THREE.MeshStandardMaterial;
 
-  const finTexture = createFinTexture(skin);
-  const finMat = new THREE.MeshStandardMaterial({
-    map: finTexture,
-    color: new THREE.Color(
-      skinId === "angler"
-        ? "#64748b"
-        : skinId === "puffer"
-          ? "#fff5e4"
-          : "#ffffff"
-    ),
-    roughness: isPufferSkin ? 0.18 : 0.26,
-    metalness: skinId === "swordfish" || skinId === "hammerhead" ? 0.22 : 0.1,
-    transparent: true,
-    opacity:
-      isPufferSkin
-        ? 0.78
-        : skinId === "angler"
-          ? 0.82
-          : skinId === "neon" || skinId === "lionfish" || skinId === "seadragon"
-            ? 0.84
-            : 0.92,
-    side: THREE.DoubleSide,
-    emissive: new THREE.Color(
-      skinId === "angler"
-        ? "#103b4a"
-        : skinId === "puffer"
-          ? "#ffaa5c"
-          : skin.emissive
-    ),
-    emissiveIntensity:
-      skinId === "angler"
-        ? 0.45
-        : isPufferSkin
-          ? 0.38
-          : isGlowing
-            ? 0.65
-            : 0.16,
-  });
+  if (lightweight) {
+    const bKey = `lw-b-${skin.id}-${skin.primary}`;
+    let cachedBody = lightweightBodyMatCache.get(bKey);
+    if (!cachedBody) {
+      cachedBody = new THREE.MeshStandardMaterial({
+        map: texture,
+        roughness: 0.28,
+        metalness: 0.14,
+        emissive: new THREE.Color(skin.emissive),
+        emissiveIntensity: isGlowing ? 0.5 : 0.16,
+      });
+      lightweightBodyMatCache.set(bKey, cachedBody);
+    }
+    bodyMat = cachedBody;
+
+    const fKey = `lw-f-${skin.id}-${skin.finColor}`;
+    let cachedFin = lightweightFinMatCache.get(fKey);
+    if (!cachedFin) {
+      cachedFin = new THREE.MeshStandardMaterial({
+        map: createFinTexture(skin),
+        roughness: 0.3,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        emissive: new THREE.Color(skin.emissive),
+        emissiveIntensity: isGlowing ? 0.55 : 0.16,
+      });
+      lightweightFinMatCache.set(fKey, cachedFin);
+    }
+    finMat = cachedFin;
+  } else {
+    const scaleBump = getFishScalesBumpTexture();
+    // Glossy wet-scale MeshPhysicalMaterial with clearcoat sheen for realistic underwater fish light reflection!
+    bodyMat = new THREE.MeshPhysicalMaterial({
+      map: texture,
+      bumpMap:
+        skinId === "catfish" || skinId === "hammerhead" || isPufferSkin
+          ? null
+          : skinId === "angler"
+            ? getAnglerBumpTexture()
+            : scaleBump,
+      bumpScale: skinId === "angler" ? 0.085 : 0.038,
+      roughness:
+        skinId === "hammerhead" || skinId === "swordfish"
+          ? 0.16
+          : isPufferSkin
+            ? 0.19
+            : skinId === "angler"
+              ? 0.32
+              : 0.24,
+      metalness:
+        skinId === "swordfish" || skinId === "hammerhead"
+          ? 0.34
+          : isPufferSkin
+            ? 0.14
+            : skinId === "angler"
+              ? 0.18
+              : 0.16,
+      clearcoat: skinId === "angler" ? 0.35 : 0.78,
+      clearcoatRoughness: 0.14,
+      iridescence: skinId === "angler" || skinId === "catfish" ? 0.15 : 0.45,
+      iridescenceIOR: 1.35,
+      iridescenceThicknessRange: [140, 420],
+      emissive: new THREE.Color(
+        skinId === "angler"
+          ? "#100a24"
+          : skinId === "puffer"
+            ? "#5c3410"
+            : skin.emissive
+      ),
+      emissiveIntensity:
+        skinId === "angler"
+          ? 0.32
+          : skinId === "puffer"
+            ? 0.22
+            : isGlowing
+              ? 0.56
+              : 0.15,
+    });
+
+    const finTexture = createFinTexture(skin);
+    finMat = new THREE.MeshStandardMaterial({
+      map: finTexture,
+      color: new THREE.Color(
+        skinId === "angler"
+          ? "#64748b"
+          : skinId === "puffer"
+            ? "#fff5e4"
+            : "#ffffff"
+      ),
+      roughness: isPufferSkin ? 0.18 : 0.26,
+      metalness: skinId === "swordfish" || skinId === "hammerhead" ? 0.22 : 0.1,
+      transparent: true,
+      opacity:
+        isPufferSkin
+          ? 0.78
+          : skinId === "angler"
+            ? 0.82
+            : skinId === "neon" || skinId === "lionfish" || skinId === "seadragon"
+              ? 0.84
+              : 0.92,
+      side: THREE.DoubleSide,
+      emissive: new THREE.Color(
+        skinId === "angler"
+          ? "#103b4a"
+          : skinId === "puffer"
+            ? "#ffaa5c"
+            : skin.emissive
+      ),
+      emissiveIntensity:
+        skinId === "angler"
+          ? 0.45
+          : isPufferSkin
+            ? 0.38
+            : isGlowing
+              ? 0.65
+              : 0.16,
+    });
+  }
 
   const isPuffer = skinId === "puffer" || skinId === "royal_puffer";
   let pufferGroup: THREE.Group | undefined;
@@ -1501,13 +1542,15 @@ export function createFishRig(
   const tailPivot = new THREE.Group();
   tailPivot.position.set(0, skinId === "seadragon" ? -0.15 : 0, tailZ);
   const tailMesh = new THREE.Mesh(getTailGeometry(skinId), finMat);
-  // Subtle 3D fin-ray ribs on the tail fin
-  const rayRibGeo = new THREE.CylinderGeometry(0.008, 0.014, 0.62, 5);
-  for (const ang of [-0.36, 0, 0.36]) {
-    const tRay = new THREE.Mesh(rayRibGeo, finMat);
-    tRay.rotation.x = Math.PI / 2 + ang;
-    tRay.position.set(0, -ang * 0.45, -0.32);
-    tailPivot.add(tRay);
+  if (!lightweight) {
+    // Subtle 3D fin-ray ribs on the tail fin
+    const rayRibGeo = new THREE.CylinderGeometry(0.008, 0.014, 0.62, 5);
+    for (const ang of [-0.36, 0, 0.36]) {
+      const tRay = new THREE.Mesh(rayRibGeo, finMat);
+      tRay.rotation.x = Math.PI / 2 + ang;
+      tRay.position.set(0, -ang * 0.45, -0.32);
+      tailPivot.add(tRay);
+    }
   }
   tailPivot.add(tailMesh);
   root.add(tailPivot);
@@ -1531,7 +1574,7 @@ export function createFishRig(
     skinId === "angler" ? -0.32 : -0.05
   );
   // Sculpted 3D dorsal fin-ray ribs
-  if (!isPuffer && skinId !== "lionfish" && skinId !== "seadragon") {
+  if (!lightweight && !isPuffer && skinId !== "lionfish" && skinId !== "seadragon") {
     const dRayGeo = new THREE.CylinderGeometry(0.007, 0.013, 0.46, 5);
     for (let r = 0; r < 3; r++) {
       const dRay = new THREE.Mesh(dRayGeo, finMat);
@@ -1612,7 +1655,7 @@ export function createFishRig(
   const gillCovers: THREE.Mesh[] = [];
 
   // Paired Ventral Pelvic Fins + Subtle Sculpted Gill Covers (Opercula) for anatomical realism!
-  if (!isPuffer && skinId !== "seadragon") {
+  if (!lightweight && !isPuffer && skinId !== "seadragon") {
     const pelvicGeo = new THREE.ConeGeometry(0.11, 0.44, 5);
     pelvicGeo.scale(0.26, 1, 0.72);
     pelvicGeo.translate(0, -0.22, 0);
@@ -1651,7 +1694,7 @@ export function createFishRig(
   }
 
   // Graceful Flowing Veil-Tail Ribbon Streamers for Koi, Betta & Goldfish species!
-  if (isVeilTail) {
+  if (!lightweight && isVeilTail) {
     const ribbonCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
       new THREE.Vector3(0.06, 0.08, -0.55),
@@ -1671,12 +1714,13 @@ export function createFishRig(
 
   // Contoured Lips / Mouths for Reef Fish (animated breathing in animateFishRig!)
   if (
-    skinId === "clownfish" ||
-    skinId === "bluetang" ||
-    skinId === "emperor" ||
-    skinId === "idol" ||
-    skinId === "mandarin" ||
-    skinId === "neon"
+    !lightweight &&
+    (skinId === "clownfish" ||
+      skinId === "bluetang" ||
+      skinId === "emperor" ||
+      skinId === "idol" ||
+      skinId === "mandarin" ||
+      skinId === "neon")
   ) {
     const lipMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(skin.secondary),
@@ -1703,7 +1747,7 @@ export function createFishRig(
   }
 
   // Subtle Sculpted Nostrils near snout
-  if (!isPuffer && skinId !== "angler") {
+  if (!lightweight && !isPuffer && skinId !== "angler") {
     const nostrilMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(skin.primary).multiplyScalar(0.35),
       roughness: 0.6,
@@ -1783,7 +1827,7 @@ export function createFishRig(
   }
 
   // 1. CATFISH: 6 Smooth Tapered Curved Barbels + Broad Sculpted Lip + Nostrils!
-  if (skinId === "catfish") {
+  if (!lightweight && skinId === "catfish") {
     whiskers = [];
     const whiskerMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(skin.accent),
@@ -2171,16 +2215,12 @@ export function createFishRig(
     );
     outerHalo.position.copy(escaPos);
 
-    // Strong close-range lantern PointLight casting dramatic spooky cyan light onto the fanged jaws!
-    const lureLight = new THREE.PointLight(0x00f5d4, 3.2, 20, 1.4);
-    lureLight.position.copy(escaPos);
-
-    anglerLantern.add(anglerBulb, escaShell, innerHalo, outerHalo, lureLight);
+    anglerLantern.add(anglerBulb, escaShell, innerHalo, outerHalo);
     root.add(anglerLantern);
   }
 
   // 3. LIONFISH: 13 Curved Tapered Zebra Dorsal Plumes + 12 Fanned Wing Plumes + Translucent Webbing + Brow Feather Horns!
-  if (skinId === "lionfish") {
+  if (!lightweight && skinId === "lionfish") {
     const spineRedMat = new THREE.MeshStandardMaterial({
       color: 0xb91c1c,
       emissive: 0x5c0a16,
@@ -2774,78 +2814,94 @@ export function createFishRig(
             : 1.0;
 
   // Multi-Layered Expressive Jewel Eyes with Species Irises & Starlight Glints FOR ALL 44 FISH!
-  const irisHexBySkin: Partial<Record<FishSkinId, number>> = {
-    clownfish: 0xf59e0b,
-    catfish: 0xd97706,
-    angler: 0x00f5d4,
-    lionfish: 0xef4444,
-    hammerhead: 0xfacc15,
-    puffer: 0x2dd4bf,
-    royal_puffer: 0xfacc15,
-    swordfish: 0x38bdf8,
-    seadragon: 0x34d399,
-    bluetang: 0x2563eb,
-    mandarin: 0x06b6d4,
-    emperor: 0xfbbf24,
-    idol: 0xf59e0b,
-    neon: 0x22d3ee,
-  };
-  const irisCol = irisHexBySkin[skinId] ?? 0x38bdf8;
-  const speciesIrisMat = new THREE.MeshStandardMaterial({
-    color: irisCol,
-    emissive: irisCol,
-    emissiveIntensity: isPuffer || skinId === "angler" || skinId === "neon" ? 0.65 : 0.35,
-    roughness: 0.08,
-    metalness: 0.28,
-  });
-  const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const socketRimMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(skin.primary).multiplyScalar(0.52),
-    roughness: 0.35,
-  });
-  const socketRimGeo = new THREE.TorusGeometry(0.112, 0.022, 6, 14);
-  const irisGeo = new THREE.SphereGeometry(0.086, 12, 10);
-  const bigGlintGeo = new THREE.SphereGeometry(0.026, 8, 8);
-  const tinyGlintGeo = new THREE.SphereGeometry(0.013, 6, 6);
+  if (lightweight) {
+    if (!lightweightEyeWhiteMat) {
+      lightweightEyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      lightweightEyePupilMat = new THREE.MeshBasicMaterial({ color: 0x090d16 });
+    }
+    for (const side of [-1, 1]) {
+      const white = new THREE.Mesh(sharedEyeWhiteGeo, lightweightEyeWhiteMat);
+      white.position.set(side * eyeX, eyeY, eyeZ);
+      white.scale.setScalar(eyeScale);
+      const pupil = new THREE.Mesh(sharedEyePupilGeo, lightweightEyePupilMat!);
+      pupil.position.set(side * (eyeX + 0.056), eyeY, eyeZ + 0.056);
+      pupil.scale.setScalar(eyeScale * 0.88);
+      bodyParent.add(white, pupil);
+    }
+  } else {
+    const irisHexBySkin: Partial<Record<FishSkinId, number>> = {
+      clownfish: 0xf59e0b,
+      catfish: 0xd97706,
+      angler: 0x00f5d4,
+      lionfish: 0xef4444,
+      hammerhead: 0xfacc15,
+      puffer: 0x2dd4bf,
+      royal_puffer: 0xfacc15,
+      swordfish: 0x38bdf8,
+      seadragon: 0x34d399,
+      bluetang: 0x2563eb,
+      mandarin: 0x06b6d4,
+      emperor: 0xfbbf24,
+      idol: 0xf59e0b,
+      neon: 0x22d3ee,
+    };
+    const irisCol = irisHexBySkin[skinId] ?? 0x38bdf8;
+    const speciesIrisMat = new THREE.MeshStandardMaterial({
+      color: irisCol,
+      emissive: irisCol,
+      emissiveIntensity: isPuffer || skinId === "angler" || skinId === "neon" ? 0.65 : 0.35,
+      roughness: 0.08,
+      metalness: 0.28,
+    });
+    const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const socketRimMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(skin.primary).multiplyScalar(0.52),
+      roughness: 0.35,
+    });
+    const socketRimGeo = new THREE.TorusGeometry(0.112, 0.022, 6, 14);
+    const irisGeo = new THREE.SphereGeometry(0.086, 12, 10);
+    const bigGlintGeo = new THREE.SphereGeometry(0.026, 8, 8);
+    const tinyGlintGeo = new THREE.SphereGeometry(0.013, 6, 6);
 
-  const corneaGeo = new THREE.SphereGeometry(0.114, 12, 10);
-  const corneaMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.22,
-    roughness: 0.02,
-    clearcoat: 1.0,
-    depthWrite: false,
-  });
+    const corneaGeo = new THREE.SphereGeometry(0.114, 12, 10);
+    const corneaMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.22,
+      roughness: 0.02,
+      clearcoat: 1.0,
+      depthWrite: false,
+    });
 
-  for (const side of [-1, 1]) {
-    const eyeGroup = new THREE.Group();
-    eyeGroup.position.set(side * eyeX, eyeY, eyeZ);
-    eyeGroup.scale.setScalar(eyeScale);
+    for (const side of [-1, 1]) {
+      const eyeGroup = new THREE.Group();
+      eyeGroup.position.set(side * eyeX, eyeY, eyeZ);
+      eyeGroup.scale.setScalar(eyeScale);
 
-    // Subtle sculpted orbital eye rim so eyes sit naturally nestled into the head
-    const rim = new THREE.Mesh(socketRimGeo, socketRimMat);
-    rim.rotation.y = side * Math.PI * 0.44;
-    rim.position.set(-side * 0.015, 0, -0.008);
+      // Subtle sculpted orbital eye rim so eyes sit naturally nestled into the head
+      const rim = new THREE.Mesh(socketRimGeo, socketRimMat);
+      rim.rotation.y = side * Math.PI * 0.44;
+      rim.position.set(-side * 0.015, 0, -0.008);
 
-    const white = new THREE.Mesh(sharedEyeWhiteGeo, eyeWhiteMat);
-    const iris = new THREE.Mesh(irisGeo, speciesIrisMat);
-    iris.position.set(side * 0.034, 0.004, 0.038);
+      const white = new THREE.Mesh(sharedEyeWhiteGeo, eyeWhiteMat);
+      const iris = new THREE.Mesh(irisGeo, speciesIrisMat);
+      iris.position.set(side * 0.034, 0.004, 0.038);
 
-    const pupil = new THREE.Mesh(sharedEyePupilGeo, eyePupilMat);
-    pupil.scale.setScalar(isPuffer ? 0.92 : 0.88);
-    pupil.position.set(side * 0.056, 0.006, 0.056);
+      const pupil = new THREE.Mesh(sharedEyePupilGeo, eyePupilMat);
+      pupil.scale.setScalar(isPuffer ? 0.92 : 0.88);
+      pupil.position.set(side * 0.056, 0.006, 0.056);
 
-    const bigGlint = new THREE.Mesh(bigGlintGeo, glintMat);
-    bigGlint.position.set(side * 0.086, 0.042, 0.086);
+      const bigGlint = new THREE.Mesh(bigGlintGeo, glintMat);
+      bigGlint.position.set(side * 0.086, 0.042, 0.086);
 
-    const tinyGlint = new THREE.Mesh(tinyGlintGeo, glintMat);
-    tinyGlint.position.set(side * 0.072, -0.022, 0.096);
+      const tinyGlint = new THREE.Mesh(tinyGlintGeo, glintMat);
+      tinyGlint.position.set(side * 0.072, -0.022, 0.096);
 
-    const cornea = new THREE.Mesh(corneaGeo, corneaMat);
+      const cornea = new THREE.Mesh(corneaGeo, corneaMat);
 
-    eyeGroup.add(rim, white, iris, pupil, bigGlint, tinyGlint, cornea);
-    bodyParent.add(eyeGroup);
+      eyeGroup.add(rim, white, iris, pupil, bigGlint, tinyGlint, cornea);
+      bodyParent.add(eyeGroup);
+    }
   }
 
   // =========================================================================

@@ -49,7 +49,7 @@ export class FishSchoolManager {
       const speciesIndex = i % NPC_SPECIES.length;
       const skin = NPC_SPECIES[speciesIndex];
       const scale = 0.62 + (i % 5) * 0.095;
-      const rig = createFishRig(skin, { scale });
+      const rig = createFishRig(skin, { scale, lightweight: true });
 
       const [cx, cz] = regionAnchors[anchorIdx];
       const x = cx + (Math.random() - 0.5) * 68;
@@ -192,11 +192,28 @@ export class FishSchoolManager {
     if (outPlayerPush) outPlayerPush.set(0, 0, 0);
     const playerRad = Math.min(3.2, 1.05 + playerScale * 0.55);
 
+    const cullDistSq = 210 * 210;
+    const colDistSq = 130 * 130;
+
     for (let i = 0; i < len; i++) {
       const b = boids[i];
       if (b.scaredTimer > 0) b.scaredTimer -= dt;
 
-      const distToPlayer = b.position.distanceTo(playerPos);
+      const distToPlayerSq = b.position.distanceToSquared(playerPos);
+      if (distToPlayerSq > cullDistSq && !b.followingPlayer) {
+        b.rig.root.visible = false;
+        b.requestingJoin = false;
+        b.position.addScaledVector(b.velocity, dt);
+        const hd = Math.hypot(b.position.x, b.position.z);
+        if (hd > WORLD_RADIUS - 32) {
+          b.velocity.x = -b.position.x * 0.02;
+          b.velocity.z = -b.position.z * 0.02;
+        }
+        continue;
+      }
+      b.rig.root.visible = true;
+
+      const distToPlayer = Math.sqrt(distToPlayerSq);
 
       // Curious nearby fish politely ASK to join your flock (never auto-gluing!)
       if (
@@ -373,8 +390,8 @@ export class FishSchoolManager {
         bumpedCount++;
       }
 
-      // Boid <-> Solid World Object Ellipsoid Avoidance & Reflection
-      if (worldColliders) {
+      // Boid <-> Solid World Object Ellipsoid Avoidance & Reflection (nearby only!)
+      if (worldColliders && distToPlayerSq < colDistSq) {
         const bRad = boidRad;
         for (let ci = 0; ci < worldColliders.length; ci++) {
           const c = worldColliders[ci];

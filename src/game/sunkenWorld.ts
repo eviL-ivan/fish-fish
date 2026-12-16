@@ -92,6 +92,7 @@ export class SunkenWorldManager {
   private templeCrystal: THREE.Mesh | null = null;
   private templeRings: THREE.Mesh[] = [];
   private seagrass: SeagrassPatch;
+  private seagrassTick = 0;
   private dummy = new THREE.Object3D();
 
   constructor(scene: THREE.Scene, alreadyFoundRelicIds: Set<string>) {
@@ -320,10 +321,6 @@ export class SunkenWorldManager {
       temple.add(ring);
       this.templeRings.push(ring);
     }
-
-    const light = new THREE.PointLight(0x38bdf8, 2.2, 55, 1.3);
-    light.position.y = 9;
-    temple.add(light);
 
     scene.add(temple);
 
@@ -1231,19 +1228,28 @@ export class SunkenWorldManager {
       }
     }
 
-    const sg = this.seagrass;
-    for (let i = 0; i < sg.positions.length; i++) {
-      this.dummy.position.copy(sg.positions[i]);
-      this.dummy.rotation.set(
-        Math.sin(time * 1.45 + sg.phases[i]) * 0.2,
-        sg.rotYs[i],
-        Math.cos(time * 1.15 + sg.phases[i]) * 0.16
-      );
-      this.dummy.scale.copy(sg.scales[i]);
-      this.dummy.updateMatrix();
-      sg.mesh.setMatrixAt(i, this.dummy.matrix);
+    if (++this.seagrassTick % 3 === 0) {
+      const sg = this.seagrass;
+      const cullSq = 175 * 175;
+      let updatedAny = false;
+      for (let i = 0; i < sg.positions.length; i++) {
+        const p = sg.positions[i];
+        const dx = p.x - playerPos.x;
+        const dz = p.z - playerPos.z;
+        if (dx * dx + dz * dz > cullSq) continue;
+        this.dummy.position.copy(p);
+        this.dummy.rotation.set(
+          Math.sin(time * 1.45 + sg.phases[i]) * 0.2,
+          sg.rotYs[i],
+          Math.cos(time * 1.15 + sg.phases[i]) * 0.16
+        );
+        this.dummy.scale.copy(sg.scales[i]);
+        this.dummy.updateMatrix();
+        sg.mesh.setMatrixAt(i, this.dummy.matrix);
+        updatedAny = true;
+      }
+      if (updatedAny) sg.mesh.instanceMatrix.needsUpdate = true;
     }
-    sg.mesh.instanceMatrix.needsUpdate = true;
 
     for (const w of this.whales) {
       w.angle += dt * w.orbitSpeed;

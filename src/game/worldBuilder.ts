@@ -145,7 +145,7 @@ export interface UnderwaterWorld {
     uNightMix: { value: number };
     uTime: { value: number };
   };
-  update: (time: number, dt: number, nightMix: number) => void;
+  update: (time: number, dt: number, nightMix: number, playerPos?: THREE.Vector3) => void;
 }
 
 function mulberry32(seed: number) {
@@ -673,15 +673,7 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
       });
     }
 
-    // Soft bioluminescent cavern point light down in the abyss
-    const cLight = new THREE.PointLight(
-      abyssCrystalColors[idx % abyssCrystalColors.length],
-      2.6,
-      58,
-      1.3
-    );
-    cLight.position.set(bx, floorY + 12, bz);
-    scene.add(cLight);
+    // Soft bioluminescent cavern glow (no extra PointLight to keep WebGL fragment shader lean!)
   });
 
   // 7. Abundant Multi-Textured Corals across the 10x Reef
@@ -1086,6 +1078,8 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     });
   }
 
+  let kelpTick = 0;
+
   return {
     arches,
     colliders,
@@ -1094,7 +1088,7 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     causticsUniforms,
     surfaceUniforms,
     skyUniforms,
-    update(time: number, dt: number, nightMix: number) {
+    update(time: number, dt: number, nightMix: number, playerPos?: THREE.Vector3) {
       skyUniforms.uNightMix.value = nightMix;
       skyUniforms.uTime.value = time;
 
@@ -1139,11 +1133,22 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
         m.emissiveIntensity = glowTarget;
       }
 
-      for (const k of kelpStalks) {
-        k.mesh.rotation.x =
-          k.baseRotX + Math.sin(time * k.speed + k.phase) * 0.14;
-        k.mesh.rotation.z =
-          k.baseRotZ + Math.cos(time * k.speed * 0.8 + k.phase) * 0.12;
+      if ((kelpTick++ & 1) === 0) {
+        const px = playerPos ? playerPos.x : 0;
+        const pz = playerPos ? playerPos.z : 0;
+        const cullDistSq = 200 * 200;
+        for (let i = 0; i < kelpStalks.length; i++) {
+          const k = kelpStalks[i];
+          if (playerPos) {
+            const dx = k.mesh.position.x - px;
+            const dz = k.mesh.position.z - pz;
+            if (dx * dx + dz * dz > cullDistSq) continue;
+          }
+          k.mesh.rotation.x =
+            k.baseRotX + Math.sin(time * k.speed + k.phase) * 0.14;
+          k.mesh.rotation.z =
+            k.baseRotZ + Math.cos(time * k.speed * 0.8 + k.phase) * 0.12;
+        }
       }
 
       for (const m of mantas) {

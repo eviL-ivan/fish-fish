@@ -90,13 +90,6 @@ export class ExpeditionMapsManager {
     );
     this.atollRoot.add(skyDome);
 
-    // Warm golden tropical sunlight
-    const sun1 = new THREE.PointLight(0xffb703, 4.2, 220, 1.0);
-    sun1.position.set(0, 48, 0);
-    const sun2 = new THREE.PointLight(0xf472b6, 2.5, 190, 1.1);
-    sun2.position.set(-45, 25, -45);
-    this.atollRoot.add(sun1, sun2);
-
     // 14 Giant Floating Lily Pads & Blooming Pink-Gold Lotus Flowers overhead!
     const padMat = new THREE.MeshStandardMaterial({
       color: 0x10b981,
@@ -263,15 +256,6 @@ export class ExpeditionMapsManager {
     }
     skull.add(cranium);
     this.canyonRoot.add(skull);
-
-    // Dramatic Violet & Lava Canyon Lighting
-    const l1 = new THREE.PointLight(0xa855f7, 4.2, 180, 1.0);
-    l1.position.set(0, 16, -20);
-    const l2 = new THREE.PointLight(0xf97316, 3.6, 160, 1.1);
-    l2.position.set(0, -10, 35);
-    const l3 = new THREE.PointLight(0x22d3ee, 3.8, 140, 1.1);
-    l3.position.set(0, 4, -75);
-    this.canyonRoot.add(l1, l2, l3);
 
     // 12 Prismatic Leviathan Crystals (+5 ж. each!) + 2 Giant Vault Crystals (+15 ж. inside skull!)
     const prismMat = new THREE.MeshStandardMaterial({

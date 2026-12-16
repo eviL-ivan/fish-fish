@@ -418,14 +418,12 @@ export class GrandWorldExpansionManager {
       });
     }
 
-    const light = new THREE.PointLight(glowHex, 3.2, 130, 1.1);
-    light.position.set(cx, gy + 18, cz);
     const label = this.createFloatingSignSprite(
       signText,
       `#${glowHex.toString(16).padStart(6, "0")}`
     );
     label.position.set(cx, gy + 24, cz);
-    this.worldRoot.add(light, label);
+    this.worldRoot.add(label);
   }
 
   private buildThreeOuterVillagesAndTaverns(): void {
@@ -535,9 +533,6 @@ export class GrandWorldExpansionManager {
       rz: 14.8,
     });
 
-    const kLight = new THREE.PointLight(0xfde047, 4.2, 160, 1.0);
-    kLight.position.set(0, 34, 0);
-
     // Sculpted Castle Battlements (зубцы), Glowing Golden Palace Gate, Courtyard Carpet & Crystal Fountain!
     for (let b = -12; b <= 12; b += 4.8) {
       const merlonF = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.8, 2.0), marble);
@@ -578,7 +573,7 @@ export class GrandWorldExpansionManager {
 
     const kSign = this.createFloatingSignSprite("ЗОЛОТОЕ КОРОЛЕВСТВО", "#facc15");
     kSign.position.set(0, 42, 0);
-    castle.add(kLight, gateArch, gateGlow, carpet, fBase, fCrystal, kSign);
+    castle.add(gateArch, gateGlow, carpet, fBase, fCrystal, kSign);
 
     // 4 Golden Armored Royal Guard Fish patrolling proudly around the castle!
     for (let i = 0; i < 4; i++) {

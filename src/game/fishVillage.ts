@@ -132,9 +132,7 @@ export class FishVillageManager {
       })
     );
     giantPearl.position.y = 5.4;
-    const fLight = new THREE.PointLight(0xffd166, 2.5, 42, 1.3);
-    fLight.position.y = 6.2;
-    fountain.add(basin, stem, giantPearl, fLight);
+    fountain.add(basin, stem, giantPearl);
     this.scene.add(fountain);
     this.colliders.push({
       x: cx,
@@ -256,9 +254,7 @@ export class FishVillageManager {
     b2.rotation.y = Math.PI;
     this.lighthouseBeacon.add(b1, b2);
 
-    const lhLight = new THREE.PointLight(0xffd166, 3.6, 65, 1.2);
-    lhLight.position.y = 21.5;
-    lhGrp.add(gallery, lanternGlass, lhRoof, this.lighthouseBeacon, lhLight);
+    lhGrp.add(gallery, lanternGlass, lhRoof, this.lighthouseBeacon);
     this.scene.add(lhGrp);
     this.colliders.push({
       x: lhX,
@@ -460,9 +456,7 @@ export class FishVillageManager {
         spire.position.set((c - 1.5) * 1.1, 2.8 + (c % 2) * 0.6, (c % 2 - 0.5) * 1.2);
         grp.add(spire);
       }
-      const gLight = new THREE.PointLight(gd.crystalCol, 2.0, 26, 1.4);
-      gLight.position.y = 4.2;
-      grp.add(base, dome, gLight);
+      grp.add(base, dome);
       this.scene.add(grp);
       this.colliders.push({
         x: gd.x,
@@ -655,9 +649,7 @@ export class FishVillageManager {
       this.ferrisGondolas.push(gondola);
     }
 
-    const fwLight = new THREE.PointLight(0x38bdf8, 3.0, 52, 1.25);
-    fwLight.position.set(0, 15, 4);
-    wheelGroup.add(this.ferrisWheelRotor, fwLight);
+    wheelGroup.add(this.ferrisWheelRotor);
     this.scene.add(wheelGroup);
     this.colliders.push({
       x: fwX,
@@ -721,9 +713,7 @@ export class FishVillageManager {
     );
     flag.rotation.z = -Math.PI / 2;
     flag.position.set(1.2, 14.2, 0);
-    const tentLight = new THREE.PointLight(0xffbe0b, 2.8, 36, 1.3);
-    tentLight.position.y = 6.5;
-    tentGrp.add(centerPole, flag, tentLight);
+    tentGrp.add(centerPole, flag);
     this.scene.add(tentGrp);
     this.colliders.push({
       x: tentX,

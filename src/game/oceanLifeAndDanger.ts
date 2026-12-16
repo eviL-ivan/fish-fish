@@ -109,6 +109,7 @@ export class OceanLifeAndDangerManager {
   private distantFishMesh: THREE.InstancedMesh;
   private distantSchools: DistantSchoolGroup[] = [];
   private distantOffsets: THREE.Vector3[] = [];
+  private distantTick = 0;
   private liveColliders: WorldCollider[] = [];
   private dummy = new THREE.Object3D();
 
@@ -253,11 +254,10 @@ export class OceanLifeAndDangerManager {
       color: 0xf8fafc,
       roughness: 0.42,
     });
-    const glassWinMat = new THREE.MeshPhysicalMaterial({
+    const glassWinMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
-      roughness: 0.1,
-      metalness: 0.4,
-      clearcoat: 1.0,
+      roughness: 0.14,
+      metalness: 0.48,
     });
     const redMat = new THREE.MeshStandardMaterial({
       color: 0xdc2626,
@@ -610,14 +610,13 @@ export class OceanLifeAndDangerManager {
         s.rarity === "легендарный" ? 1.55 : s.rarity === "эпический" ? 1.3 : 1.05;
       group.scale.setScalar(scale);
 
-      const mat = new THREE.MeshPhysicalMaterial({
+      const mat = new THREE.MeshStandardMaterial({
         color: s.color,
         emissive: s.color,
         emissiveIntensity:
           s.rarity === "легендарный" ? 0.85 : s.rarity === "эпический" ? 0.4 : 0.15,
-        roughness: 0.24,
-        metalness: s.rarity === "эпический" ? 0.45 : 0.12,
-        clearcoat: 0.9,
+        roughness: 0.22,
+        metalness: s.rarity === "эпический" ? 0.45 : 0.15,
       });
       const bellyMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 });
 
@@ -1122,9 +1121,11 @@ export class OceanLifeAndDangerManager {
       b.hookGroup.position.copy(b.hookWorldPos);
       b.hookGroup.rotation.y = time * 1.8;
 
-      // Update fishing line from rod tip down to hook
-      const rodTip = new THREE.Vector3(bx, waveY + 4.8, bz);
-      b.lineMesh.geometry.setFromPoints([rodTip, b.hookWorldPos]);
+      // Update fishing line from rod tip down to hook IN PLACE (zero allocations!)
+      const linePos = b.lineMesh.geometry.attributes.position as THREE.BufferAttribute;
+      linePos.setXYZ(0, bx, waveY + 4.8, bz);
+      linePos.setXYZ(1, hx, hy, hz);
+      linePos.needsUpdate = true;
 
       // Check if player fish swims right onto the baited hook!
       if (
@@ -1266,9 +1267,11 @@ export class OceanLifeAndDangerManager {
       }
     }
 
-    // 6. Animate 520+ Clearly Visible Distant Fish Schools!
+    // 6. Animate 520+ Clearly Visible Distant Fish Schools (matrix upload throttled to every 2nd frame!)
+    const updateDistantMatrices = (this.distantTick++ & 1) === 0;
     for (const sch of this.distantSchools) {
       sch.angle += dt * sch.orbitSpeed;
+      if (!updateDistantMatrices) continue;
       const cx = sch.center.x + Math.cos(sch.angle) * sch.orbitRadius;
       const cz = sch.center.z + Math.sin(sch.angle) * sch.orbitRadius;
       const dir = Math.sign(sch.orbitSpeed);
@@ -1295,7 +1298,9 @@ export class OceanLifeAndDangerManager {
         this.distantFishMesh.setMatrixAt(idx, this.dummy.matrix);
       }
     }
-    this.distantFishMesh.instanceMatrix.needsUpdate = true;
+    if (updateDistantMatrices) {
+      this.distantFishMesh.instanceMatrix.needsUpdate = true;
+    }
 
     return { caughtByBoat, crabFound, secretFound, currentPush, pufferBounce };
   }

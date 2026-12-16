@@ -182,6 +182,18 @@ export class UnderwaterEngine {
   private fishBumpFxCooldown = 0;
   private bumpShakeTimer = 0;
   private readonly tempFishPush = new THREE.Vector3();
+  private readonly _camFwd = new THREE.Vector3();
+  private readonly _camDesiredPos = new THREE.Vector3();
+  private readonly _camDesiredLook = new THREE.Vector3();
+  private readonly _colNormal = new THREE.Vector3();
+  private readonly _hitNormal = new THREE.Vector3();
+  private readonly _colOut = { hit: false, maxPenetration: 0, normal: new THREE.Vector3() };
+
+  // Dynamic Resolution Scaling & Pooled Lighting
+  private currentDpr = 1.25;
+  private avgFrameDt = 1 / 60;
+  private drsCheckTimer = 0;
+  private sceneAccentLight: THREE.PointLight;
 
   // 2.0 Story, Signature Ability, Combo & Floating Popups
   private abilityCooldown = 0;
@@ -262,7 +274,8 @@ export class UnderwaterEngine {
       antialias: true,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.currentDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    this.renderer.setPixelRatio(this.currentDpr);
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
@@ -298,7 +311,8 @@ export class UnderwaterEngine {
     this.scene.add(rimLight);
 
     this.playerLight = new THREE.PointLight(0x72efdd, 0.9, 42, 1.3);
-    this.scene.add(this.playerLight);
+    this.sceneAccentLight = new THREE.PointLight(0xffffff, 0, 140, 1.0);
+    this.scene.add(this.playerLight, this.sceneAccentLight);
 
     // Build 10x Ocean World, Ruins/Relics, Boats/Crabs/Currents/Distant Fish, NPCs & Buildings
     this.world = buildUnderwaterWorld(this.scene);
@@ -327,7 +341,7 @@ export class UnderwaterEngine {
     this.companions = new CompanionsManager(this.scene);
     this.grandWorld = new GrandWorldExpansionManager(this.scene);
     this.vfx = new VisualEffectsManager(this.scene);
-    this.schools = new FishSchoolManager(this.scene, 132);
+    this.schools = new FishSchoolManager(this.scene, 72);
     this.collectibles = new CollectiblesManager(this.scene, this.world.arches);
     this.race = new RaceManager(this.scene);
 
@@ -787,6 +801,7 @@ export class UnderwaterEngine {
     const h = Math.max(1, this.container.clientHeight);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(this.currentDpr);
     this.renderer.setSize(w, h);
   };
 
@@ -2343,6 +2358,15 @@ export class UnderwaterEngine {
       this.sunLight.intensity = 1.35;
       this.playerLight.intensity = 1.8;
       this.playerLight.position.copy(this.playerPos);
+      this.sceneAccentLight.position.set(0, ESCAPE_ARENA_Y + 15, 2);
+      this.sceneAccentLight.intensity = 4.6;
+      this.sceneAccentLight.color.setHex(
+        this.captureEscape.scenarioId === "atac_market"
+          ? 0xecfccb
+          : this.captureEscape.scenarioId === "pet_shop"
+            ? 0xf9a8d4
+            : 0xfde68a
+      );
       return;
     }
 
@@ -2357,6 +2381,13 @@ export class UnderwaterEngine {
       this.sunLight.intensity = 1.65;
       this.playerLight.intensity = 1.4;
       this.playerLight.position.copy(this.playerPos);
+      this.sceneAccentLight.position.set(
+        this.playerPos.x,
+        this.playerPos.y + 22,
+        this.playerPos.z
+      );
+      this.sceneAccentLight.intensity = 4.2;
+      this.sceneAccentLight.color.setHex(0xffb703);
       return;
     }
     if (this.expeditions.activeMap === "leviathan_canyon") {
@@ -2369,6 +2400,13 @@ export class UnderwaterEngine {
       this.sunLight.intensity = 0.85;
       this.playerLight.intensity = 2.6;
       this.playerLight.position.copy(this.playerPos);
+      this.sceneAccentLight.position.set(
+        this.playerPos.x,
+        this.playerPos.y + 22,
+        this.playerPos.z
+      );
+      this.sceneAccentLight.intensity = 4.2;
+      this.sceneAccentLight.color.setHex(0xa855f7);
       return;
     }
 
@@ -2383,6 +2421,9 @@ export class UnderwaterEngine {
       this.sunLight.intensity = 0.85;
       this.playerLight.intensity = 1.6;
       this.playerLight.position.copy(this.playerPos);
+      this.sceneAccentLight.position.set(0, HOME_INTERIOR_Y + 9, 0);
+      this.sceneAccentLight.intensity = 3.6;
+      this.sceneAccentLight.color.setHex(0xffdf9e);
       return;
     }
 
@@ -2397,6 +2438,13 @@ export class UnderwaterEngine {
       this.sunLight.intensity = 0.68;
       this.playerLight.intensity = 2.4;
       this.playerLight.position.copy(this.playerPos);
+      this.sceneAccentLight.position.set(
+        this.playerPos.x,
+        this.playerPos.y + 8,
+        this.playerPos.z - 6
+      );
+      this.sceneAccentLight.intensity = 3.4;
+      this.sceneAccentLight.color.setHex(0x38bdf8);
       return;
     }
 
@@ -2452,14 +2500,20 @@ export class UnderwaterEngine {
       65
     );
 
-    // Player bioluminescent lantern grows brighter in deep dark trenches & with Glow stat/Aura upgrade!
+    // Player bioluminescent lantern grows brighter in deep dark trenches, for Angler/Jelly companion & Glow stat!
     const auraBonus =
       (this.progression.upgrades.aura - 1) * 0.55 +
-      (skin.stats.glow - 2) * 0.5;
+      (skin.stats.glow - 2) * 0.5 +
+      (this.playerSkin === "angler" ? 0.9 : 0) +
+      (this.companions.activeCompanion === "pet_jelly" ? 1.4 : 0);
+    this.playerLight.color.setHex(
+      this.companions.activeCompanion === "pet_jelly" ? 0x38bdf8 : 0x72efdd
+    );
     this.playerLight.intensity =
       THREE.MathUtils.lerp(0.75, 2.4, Math.max(this.nightMix, depthDarkness)) +
       Math.max(0, auraBonus);
     this.playerLight.position.copy(this.playerPos);
+    this.sceneAccentLight.intensity = 0;
 
     this.schools.setNightGlow(Math.max(this.nightMix, depthDarkness * 0.9));
   }
@@ -2790,7 +2844,7 @@ export class UnderwaterEngine {
 
       // SOLID 3D COLLISIONS: Prevent swimming through rocks, boulders, arch legs, village houses, ruins, castle, boats, whales & player buildings!
       let maxPen = 0;
-      const hitNormal = new THREE.Vector3();
+      const hitNormal = this._hitNormal.set(0, 0, 0);
       const applyColSet = (cols: WorldCollider[]) => {
         const res = this.resolveSolidCollisions(this.playerPos, cols, dynPlayerRad);
         if (res.hit && res.maxPenetration > maxPen) {
@@ -2891,7 +2945,7 @@ export class UnderwaterEngine {
   ): { hit: boolean; maxPenetration: number; normal: THREE.Vector3 } {
     let hit = false;
     let maxPenetration = 0;
-    const normal = new THREE.Vector3();
+    const normal = this._colNormal.set(0, 0, 0);
 
     for (let pass = 0; pass < 2; pass++) {
       for (let i = 0; i < colliders.length; i++) {
@@ -2928,7 +2982,10 @@ export class UnderwaterEngine {
         }
       }
     }
-    return { hit, maxPenetration, normal };
+    this._colOut.hit = hit;
+    this._colOut.maxPenetration = maxPenetration;
+    this._colOut.normal.copy(normal);
+    return this._colOut;
   }
 
   private updateCamera(dt: number): void {
@@ -2958,12 +3015,12 @@ export class UnderwaterEngine {
       const yOffset = isPortrait ? -0.85 : 0.05;
       const xOffset = isPortrait ? 0 : -0.45; // Subtle shift on desktop so left dossier never touches hero fish!
 
-      const targetPos = new THREE.Vector3(
+      const targetPos = this._camDesiredPos.set(
         xOffset + Math.sin(this.orbitYawOffset) * 0.65,
         14.6 + Math.sin(this.orbitYawOffset * 0.7) * 0.25,
         14.0 + camDist
       );
-      const targetLook = new THREE.Vector3(
+      const targetLook = this._camDesiredLook.set(
         this.playerPos.x + xOffset * 0.6,
         this.playerPos.y + yOffset,
         this.playerPos.z
@@ -2976,19 +3033,20 @@ export class UnderwaterEngine {
     }
 
     const cosP = Math.cos(this.pitch);
-    const forward = new THREE.Vector3(
+    const forward = this._camFwd.set(
       Math.sin(this.yaw) * cosP,
       Math.sin(this.pitch),
       Math.cos(this.yaw) * cosP
     );
 
     if (this.cameraMode === "first") {
-      const eyePos = this.playerPos
-        .clone()
-        .addScaledVector(forward, 0.9)
-        .add(new THREE.Vector3(0, 0.25, 0));
+      const eyePos = this._camDesiredPos
+        .copy(this.playerPos)
+        .addScaledVector(forward, 0.9);
+      eyePos.y += 0.25;
       this.camera.position.copy(eyePos);
-      this.camera.lookAt(eyePos.clone().addScaledVector(forward, 14));
+      this._camDesiredLook.copy(eyePos).addScaledVector(forward, 14);
+      this.camera.lookAt(this._camDesiredLook);
       return;
     }
 
@@ -2996,10 +3054,10 @@ export class UnderwaterEngine {
       Math.max(1, this.progression.getFishScaleMultiplier() * 0.52) *
       (this.vehicles.activeVehicle !== "none" ? 1.32 : 1.0);
     const dist = (isBoost ? 9.5 : 8.2) * scaleCamMult;
-    const desiredCamPos = this.playerPos
-      .clone()
-      .addScaledVector(forward, -dist)
-      .add(new THREE.Vector3(0, 2.5 * Math.sqrt(scaleCamMult), 0));
+    const desiredCamPos = this._camDesiredPos
+      .copy(this.playerPos)
+      .addScaledVector(forward, -dist);
+    desiredCamPos.y += 2.5 * Math.sqrt(scaleCamMult);
 
     if (this.captureEscape.phase === "escaping") {
       desiredCamPos.x = THREE.MathUtils.clamp(desiredCamPos.x, -17.2, 17.2);
@@ -3041,10 +3099,10 @@ export class UnderwaterEngine {
     }
 
     this.camPos.lerp(desiredCamPos, Math.min(1, dt * 6.8));
-    const desiredLook = this.playerPos
-      .clone()
-      .addScaledVector(forward, 7.0)
-      .add(new THREE.Vector3(0, 0.5, 0));
+    const desiredLook = this._camDesiredLook
+      .copy(this.playerPos)
+      .addScaledVector(forward, 7.0);
+    desiredLook.y += 0.5;
     this.camLook.lerp(desiredLook, Math.min(1, dt * 8.5));
 
     this.camera.position.copy(this.camPos);
@@ -3316,6 +3374,21 @@ export class UnderwaterEngine {
     const dt = rawDt;
     this.elapsed += dt;
 
+    // Adaptive Dynamic Resolution Scaling (DRS) to guarantee silky-smooth 60 FPS!
+    this.avgFrameDt = this.avgFrameDt * 0.94 + rawDt * 0.06;
+    this.drsCheckTimer += rawDt;
+    if (this.drsCheckTimer >= 1.6) {
+      this.drsCheckTimer = 0;
+      const maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      if (this.avgFrameDt > 0.025 && this.currentDpr > 0.85) {
+        this.currentDpr = Math.max(0.85, Number((this.currentDpr - 0.2).toFixed(2)));
+        this.renderer.setPixelRatio(this.currentDpr);
+      } else if (this.avgFrameDt < 0.0175 && this.currentDpr < maxDpr) {
+        this.currentDpr = Math.min(maxDpr, Number((this.currentDpr + 0.15).toFixed(2)));
+        this.renderer.setPixelRatio(this.currentDpr);
+      }
+    }
+
     if (this.collisionFxCooldown > 0) {
       this.collisionFxCooldown = Math.max(0, this.collisionFxCooldown - dt);
     }
@@ -3367,8 +3440,16 @@ export class UnderwaterEngine {
     this.updateCamera(dt);
     this.updateEffects(dt);
 
-    // Update ocean reef, sunken ruins, boats/crabs/currents/distant schools, NPCs & structures
-    this.world.update(this.elapsed, dt, this.nightMix);
+    const inMainOcean =
+      !this.dungeon.active &&
+      !this.home.inside &&
+      this.expeditions.activeMap === "main_ocean" &&
+      this.captureEscape.phase === "none";
+
+    // Update ocean reef, sunken ruins, boats/crabs/currents/distant schools, NPCs & structures (skip heavy ocean work when inside interiors/arenas!)
+    if (inMainOcean) {
+      this.world.update(this.elapsed, dt, this.nightMix, this.playerPos);
+    }
     this.vfx.update(
       dt,
       this.elapsed,
@@ -3377,13 +3458,15 @@ export class UnderwaterEngine {
       this.expeditions.activeMap,
       this.dungeon.active || this.home.inside
     );
-    const sunkenEvents = this.sunken.update(
-      this.elapsed,
-      dt,
-      this.playerPos,
-      this.progression.foundLandmarks,
-      this.nightMix
-    );
+    const sunkenEvents = inMainOcean
+      ? this.sunken.update(
+          this.elapsed,
+          dt,
+          this.playerPos,
+          this.progression.foundLandmarks,
+          this.nightMix
+        )
+      : { relicFound: null, landmarkDiscovered: null, geyserBoost: false };
 
     const canBeCaught =
       this.started &&
@@ -3392,12 +3475,20 @@ export class UnderwaterEngine {
       this.hookImmuneTimer <= 0 &&
       this.race.status === "idle";
 
-    const lifeEvents = this.oceanLife.update(
-      this.elapsed,
-      dt,
-      this.playerPos,
-      canBeCaught
-    );
+    const lifeEvents = inMainOcean
+      ? this.oceanLife.update(
+          this.elapsed,
+          dt,
+          this.playerPos,
+          canBeCaught
+        )
+      : {
+          caughtByBoat: null,
+          crabFound: null,
+          secretFound: null,
+          currentPush: null,
+          pufferBounce: null,
+        };
 
     if (lifeEvents.caughtByBoat) {
       this.hookCapture = {
@@ -3452,16 +3543,9 @@ export class UnderwaterEngine {
       this.inCurrentName = null;
     }
 
-    const mbEvents = this.merchantsAndBuildings.update(
-      this.elapsed,
-      dt,
-      this.playerPos
-    );
-    const inMainOcean =
-      !this.dungeon.active &&
-      !this.home.inside &&
-      this.expeditions.activeMap === "main_ocean" &&
-      this.captureEscape.phase === "none";
+    const mbEvents = inMainOcean
+      ? this.merchantsAndBuildings.update(this.elapsed, dt, this.playerPos)
+      : { nearbyNpc: null, customArchBoost: false, farmPearlsHarvested: 0 };
 
     this.fishVillage.update(
       dt,
@@ -3828,16 +3912,18 @@ export class UnderwaterEngine {
     const isBoosting =
       (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")) &&
       this.stamina > 5;
-    const bumpedFish = this.schools.update(
-      dt,
-      this.playerPos,
-      this.playerVel,
-      isBoosting,
-      this.started && !this.showIntroStory,
-      this.progression.getFishScaleMultiplier(),
-      this.world.colliders,
-      this.tempFishPush
-    );
+    const bumpedFish = inMainOcean
+      ? this.schools.update(
+          dt,
+          this.playerPos,
+          this.playerVel,
+          isBoosting,
+          this.started && !this.showIntroStory,
+          this.progression.getFishScaleMultiplier(),
+          this.world.colliders,
+          this.tempFishPush
+        )
+      : 0;
     if (bumpedFish > 0 && inMainOcean && this.started && !this.showIntroStory) {
       this.playerPos.addScaledVector(this.tempFishPush, 0.35);
       this.playerRig.root.position.copy(this.playerPos);
@@ -3944,7 +4030,7 @@ export class UnderwaterEngine {
     this.renderer.render(this.scene, this.camera);
 
     this.hudEmitAcc += dt;
-    if (this.hudEmitAcc >= 0.1) {
+    if (this.hudEmitAcc >= 0.2) {
       this.hudEmitAcc = 0;
       this.emitHud();
     }
