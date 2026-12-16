@@ -4,6 +4,8 @@ import React, { useState } from "react";
 import {
   ARMOR_DEFS,
   ArmorId,
+  COMPANION_DEFS,
+  CompanionId,
   EmpireHudState,
   GROWTH_STAGES,
   GUILD_DEFS,
@@ -19,6 +21,7 @@ import {
 
 export type EmpireTab =
   | "vehicles"
+  | "companions"
   | "armor_growth"
   | "kingdom"
   | "guilds"
@@ -36,11 +39,13 @@ interface GrandWorldModalProps {
   onStartGuildWar: () => void;
   onStartTournament: (id: TournamentId) => void;
   onBuyTavernDrink: (id: TavernDrinkId) => void;
+  onSpinTavernBarrel: () => void;
   onClaimContract: (id: string) => void;
   onClaimKingdom: () => void;
   onCollectTaxes: () => void;
   onStartKingdomSiege: () => void;
   onBuyOrToggleVehicle: (id: Exclude<VehicleId, "none">) => void;
+  onBuyOrEquipCompanion: (id: Exclude<CompanionId, "none">) => void;
   onClose: () => void;
 }
 
@@ -55,11 +60,13 @@ export default function GrandWorldModal({
   onStartGuildWar,
   onStartTournament,
   onBuyTavernDrink,
+  onSpinTavernBarrel,
   onClaimContract,
   onClaimKingdom,
   onCollectTaxes,
   onStartKingdomSiege,
   onBuyOrToggleVehicle,
+  onBuyOrEquipCompanion,
   onClose,
 }: GrandWorldModalProps) {
   const [tab, setTab] = useState<EmpireTab>(initialTab);
@@ -70,6 +77,7 @@ export default function GrandWorldModal({
 
   const tabs: { id: EmpireTab; label: string }[] = [
     { id: "vehicles", label: "Гараж GTA (4)" },
+    { id: "companions", label: "Питомцы (4)" },
     { id: "armor_growth", label: "Броня и Рост" },
     {
       id: "kingdom",
@@ -214,6 +222,72 @@ export default function GrandWorldModal({
                           : owned
                             ? "Сесть за руль!"
                             : `Купить • ${v.cost} ж.`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 1.5. 3D COMPANION PETS */}
+          {tab === "companions" && (
+            <div className="space-y-3">
+              <p className="text-xs text-cyan-100/80">
+                Приручи живого 3D-спутника — он будет плыть и летать рядом с тобой везде (даже в GTA-самолёте!) и помогать своими бонусами!
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {COMPANION_DEFS.map((pet) => {
+                  const owned = empire.ownedCompanions.includes(pet.id);
+                  const active = empire.activeCompanion === pet.id;
+                  const canAfford = currency >= pet.cost;
+                  return (
+                    <div
+                      key={pet.id}
+                      className={`flex flex-col justify-between rounded-2xl border p-4 ${
+                        active
+                          ? "border-emerald-300 bg-emerald-500/15"
+                          : owned
+                            ? "border-cyan-300/35 bg-cyan-500/10"
+                            : "border-white/10 bg-white/[0.04]"
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-2 text-sm font-black text-white">
+                            <span
+                              className="h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: pet.color }}
+                            />
+                            {pet.name}
+                          </span>
+                          <span className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-black text-amber-200">
+                            {pet.perk}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-cyan-50/75">
+                          {pet.desc}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!owned && !canAfford}
+                        onClick={() => onBuyOrEquipCompanion(pet.id)}
+                        className={`mt-4 w-full rounded-xl py-2.5 text-xs font-black transition ${
+                          active
+                            ? "cursor-pointer bg-rose-500/85 text-white hover:brightness-110"
+                            : owned
+                              ? "cursor-pointer bg-emerald-400 text-slate-950 hover:brightness-110"
+                              : canAfford
+                                ? "cursor-pointer bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 hover:brightness-110"
+                                : "cursor-not-allowed bg-white/10 text-white/35"
+                        }`}
+                      >
+                        {active
+                          ? "Отпустить отдыхать"
+                          : owned
+                            ? "Призвать спутника!"
+                            : `Приручить • ${pet.cost} ж.`}
                       </button>
                     </div>
                   );
@@ -532,9 +606,36 @@ export default function GrandWorldModal({
             </div>
           )}
 
-          {/* 6. TAVERN DRINKS & NOTICE BOARD */}
+          {/* 6. TAVERN DRINKS, FORTUNE BARREL & NOTICE BOARD */}
           {tab === "tavern" && (
             <div className="space-y-4">
+              {/* Tavern Fortune Barrel Mini-Game! */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/45 bg-gradient-to-r from-amber-500/15 to-rose-500/12 p-4">
+                <div>
+                  <div className="text-[10px] font-black tracking-widest text-amber-300 uppercase">
+                    Мини-игра Таверны
+                  </div>
+                  <div className="text-sm font-black text-white">
+                    Бочка Удачи «Пьяного Омара»
+                  </div>
+                  <p className="text-xs text-cyan-100/80">
+                    Испытай удачу за 10 ж.: выиграй Джекпот +50 ж., +24 ж., Турбо-Ром 120с или Золотое Яйцо Гуська!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={currency < 10}
+                  onClick={onSpinTavernBarrel}
+                  className={`rounded-xl px-5 py-2.5 text-xs font-black transition ${
+                    currency >= 10
+                      ? "cursor-pointer bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 hover:brightness-110"
+                      : "cursor-not-allowed bg-white/10 text-white/35"
+                  }`}
+                >
+                  Крутануть • 10 ж.
+                </button>
+              </div>
+
               <div>
                 <div className="mb-2 text-[11px] font-black tracking-widest text-amber-300 uppercase">
                   Таверны «Пьяный Омар», «Северный Кальмар» и «Чёрная Жемчужина»

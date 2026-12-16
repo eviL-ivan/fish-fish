@@ -3,6 +3,7 @@ import { UnderwaterAudio } from "./audio";
 import { FishSchoolManager } from "./boids";
 import { CaptureEscapeManager, ESCAPE_ARENA_Y } from "./captureEscapeSystem";
 import { CollectiblesManager } from "./collectibles";
+import { CompanionsManager } from "./companionsSystem";
 import { DUNGEON_PORTAL_POS, DungeonManager } from "./dungeonSystem";
 import {
   ExpeditionMapsManager,
@@ -42,6 +43,8 @@ import {
   BUILDING_DEFS,
   BuildingTypeId,
   CameraMode,
+  COMPANION_DEFS,
+  CompanionId,
   DEFAULT_CUSTOM_STYLE,
   EscapeScenarioId,
   ExpeditionMapId,
@@ -133,6 +136,7 @@ export class UnderwaterEngine {
   private oceanEvents: OceanEventsManager;
   private captureEscape: CaptureEscapeManager;
   private vehicles: VehiclesManager;
+  private companions: CompanionsManager;
   private grandWorld: GrandWorldExpansionManager;
   private vfx: VisualEffectsManager;
   private schools: FishSchoolManager;
@@ -314,6 +318,7 @@ export class UnderwaterEngine {
     this.oceanEvents = new OceanEventsManager(this.scene);
     this.captureEscape = new CaptureEscapeManager(this.scene);
     this.vehicles = new VehiclesManager(this.scene);
+    this.companions = new CompanionsManager(this.scene);
     this.grandWorld = new GrandWorldExpansionManager(this.scene);
     this.vfx = new VisualEffectsManager(this.scene);
     this.schools = new FishSchoolManager(this.scene, 132);
@@ -323,6 +328,7 @@ export class UnderwaterEngine {
     // Restore persistent counters & Fish Studio state before building player fish
     this.creatures.shellsStolenCount = this.progression.shellsStolenCount;
     this.expeditions.krakenDefeatedCount = this.progression.krakenDefeatedCount;
+    this.companions.setCompanion(this.progression.activeCompanion);
     this.loadStudioState();
 
     // Player Fish
@@ -1678,6 +1684,70 @@ export class UnderwaterEngine {
     this.emitHud();
   }
 
+  public buyOrEquipCompanion(id: Exclude<CompanionId, "none">): void {
+    const def = COMPANION_DEFS.find((c) => c.id === id);
+    if (!def) return;
+    if (!this.progression.ownedCompanions.has(id)) {
+      if (!this.progression.spendCurrency(def.cost)) {
+        this.showToast(`Нужно ${def.cost} ж., чтобы приручить «${def.name}»`, 2.6);
+        this.emitHud();
+        return;
+      }
+      this.progression.ownedCompanions.add(id);
+      this.audio.playFinishFanfare(true);
+      this.vfx.triggerAbilityBurst(this.playerPos, def.color, 15);
+      this.addPopup(`ПИТОМЕЦ: ${def.name}!`, def.color, "story");
+    } else {
+      this.audio.playBubble(1.3);
+    }
+    const next: CompanionId =
+      this.progression.activeCompanion === id ? "none" : id;
+    this.progression.activeCompanion = next;
+    this.progression.save();
+    this.companions.setCompanion(next);
+    this.showToast(
+      next === "none"
+        ? "Питомец отдыхает в лагуне"
+        : `С тобой плывёт ${def.name} (${def.perk})!`,
+      3.4
+    );
+    this.emitHud();
+  }
+
+  public spinTavernBarrel(): void {
+    if (!this.progression.spendCurrency(10)) {
+      this.showToast("Нужно 10 ж., чтобы крутануть Бочку Удачи Таверны!", 2.4);
+      this.emitHud();
+      return;
+    }
+    this.audio.resume();
+    const r = Math.random();
+    if (r < 0.2) {
+      this.progression.addReward(50, 40);
+      this.audio.playFinishFanfare(true);
+      this.addPopup("ДЖЕКПОТ ТАВЕРНЫ +50 ж.!", "#fde047", "story");
+      this.showToast("ДЖЕКПОТ Бочки Удачи! Пиратский клад +50 жемчуга!", 4.2);
+    } else if (r < 0.45) {
+      this.progression.addReward(24, 25);
+      this.audio.playPearl();
+      this.addPopup("Бочка Удачи +24 ж.!", "#34d399", "pearl");
+      this.showToast("Удача! Из бочки высыпалось +24 жемчуга!", 3.4);
+    } else if (r < 0.72) {
+      this.turboElixirTimer = Math.max(this.turboElixirTimer, 120);
+      this.stamina = 100;
+      this.progression.addReward(12, 35);
+      this.audio.playRing(1.4);
+      this.showToast("Турбо-Ром Ламинарии! Супер-скорость на 120 сек + 12 ж.!", 3.8);
+    } else {
+      this.progression.geeseEggsFound++;
+      this.progression.addReward(15, 65);
+      this.progression.save();
+      this.audio.playBubble(1.7);
+      this.showToast("ГА-ГА! В бочке сидел Гусёк — подарил Золотое Яйцо (+15 ж., +65 XP)!", 4.0);
+    }
+    this.emitHud();
+  }
+
   public triggerQuickTrapEscape(scenario?: EscapeScenarioId): void {
     if (this.dungeon.active) this.dungeon.exitDungeon();
     if (this.home.inside) this.home.exitHouse();
@@ -2999,6 +3069,8 @@ export class UnderwaterEngine {
         siegesDefended: this.progression.siegesDefended,
         ownedVehicles: Array.from(this.progression.ownedVehicles),
         activeVehicle: this.vehicles.activeVehicle,
+        ownedCompanions: Array.from(this.progression.ownedCompanions),
+        activeCompanion: this.progression.activeCompanion,
         geeseEggsFound: this.progression.geeseEggsFound,
         claimedContracts: Array.from(this.progression.claimedContracts),
         activeActivity: {
@@ -3329,8 +3401,34 @@ export class UnderwaterEngine {
 
     const armorStats = this.progression.getArmorStats();
     const vehicleShield = this.vehicles.activeVehicle === "fish_tank" ? 0.25 : 0;
-    const totalDR = Math.min(0.85, armorStats.damageReduction + vehicleShield);
+    const turtlePetShield = this.companions.activeCompanion === "pet_turtle" ? 0.15 : 0;
+    const totalDR = Math.min(0.88, armorStats.damageReduction + vehicleShield + turtlePetShield);
     const guildDmgBonus = this.progression.guildId === "abyss_sharks" ? 10 : 0;
+
+    // Update 3D Companion Pet following the player!
+    const inAnyCombat =
+      this.dungeon.active ||
+      (this.expeditions.activeMap === "leviathan_canyon" &&
+        !this.expeditions.getBossHudState().defeated) ||
+      this.grandWorld.activityKind !== "none";
+    const petRes = this.companions.update(
+      dt,
+      this.elapsed,
+      this.playerPos,
+      this.yaw,
+      this.progression.getFishScaleMultiplier(),
+      inAnyCombat,
+      this.started && !this.showIntroStory
+    );
+    if (petRes.bonusPearls > 0) {
+      this.progression.addReward(petRes.bonusPearls, 10);
+      this.audio.playBubble(1.8);
+      this.addPopup(`Гусёк Гоша +${petRes.bonusPearls} ж.!`, "#fb923c", "pearl");
+      if (petRes.toast) this.showToast(petRes.toast, 3.0);
+    }
+    if (petRes.autoFireShot) {
+      this.triggerAttack();
+    }
     const gwRes = this.grandWorld.update(
       dt,
       this.elapsed,
@@ -3350,6 +3448,11 @@ export class UnderwaterEngine {
     if (gwRes.gooseEggFound) {
       this.progression.geeseEggsFound++;
       this.progression.save();
+    }
+    if (gwRes.skyRingPassed) {
+      this.ringBoostTimer = 2.6;
+      this.stamina = 100;
+      this.registerCombo("Пилотаж в небе!", 2);
     }
     if (gwRes.activityWonKind === "guild_war") {
       this.progression.guildWins++;
@@ -3587,13 +3690,15 @@ export class UnderwaterEngine {
       getSpeciesAbility(this.playerSkin).id === "deep_vortex"
         ? 22
         : 0;
+    const jellyMagnetBonus =
+      this.companions.activeCompanion === "pet_jelly" ? 12 : 0;
     const colEvents = this.collectibles.update(
       this.elapsed,
       dt,
       this.playerPos,
       this.camera.position,
       freeRingsActive,
-      this.progression.getPearlMagnetRadius() + vortexBonus
+      this.progression.getPearlMagnetRadius() + vortexBonus + jellyMagnetBonus
     );
     if (colEvents.pearlCollected) {
       this.audio.playPearl();

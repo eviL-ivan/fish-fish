@@ -6,6 +6,7 @@ import {
   ArmorId,
   BUILDING_DEFS,
   BuildingTypeId,
+  CompanionId,
   DEFAULT_CUSTOM_STYLE,
   EscapeScenarioId,
   FishCustomStyle,
@@ -77,6 +78,8 @@ export interface SavedProgress {
   kingdomLost: boolean;
   siegesDefended: number;
   ownedVehicles: Exclude<VehicleId, "none">[];
+  ownedCompanions: Exclude<CompanionId, "none">[];
+  activeCompanion: CompanionId;
   geeseEggsFound: number;
   claimedContracts: string[];
 }
@@ -150,6 +153,8 @@ export class ProgressionManager {
   public kingdomLost = false;
   public siegesDefended = 0;
   public ownedVehicles = new Set<Exclude<VehicleId, "none">>();
+  public ownedCompanions = new Set<Exclude<CompanionId, "none">>();
+  public activeCompanion: CompanionId = "none";
   public geeseEggsFound = 0;
   public claimedContracts = new Set<string>();
 
@@ -297,6 +302,12 @@ export class ProgressionManager {
       if (Array.isArray(parsed.ownedVehicles)) {
         this.ownedVehicles = new Set(parsed.ownedVehicles);
       }
+      if (Array.isArray(parsed.ownedCompanions)) {
+        this.ownedCompanions = new Set(parsed.ownedCompanions);
+      }
+      if (parsed.activeCompanion) {
+        this.activeCompanion = parsed.activeCompanion;
+      }
       if (typeof parsed.geeseEggsFound === "number")
         this.geeseEggsFound = parsed.geeseEggsFound;
       if (Array.isArray(parsed.claimedContracts)) {
@@ -358,6 +369,8 @@ export class ProgressionManager {
       kingdomLost: this.kingdomLost,
       siegesDefended: this.siegesDefended,
       ownedVehicles: Array.from(this.ownedVehicles),
+      ownedCompanions: Array.from(this.ownedCompanions),
+      activeCompanion: this.activeCompanion,
       geeseEggsFound: this.geeseEggsFound,
       claimedContracts: Array.from(this.claimedContracts),
     };

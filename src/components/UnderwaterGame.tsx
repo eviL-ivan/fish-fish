@@ -196,6 +196,8 @@ const INITIAL_HUD: HudState = {
     siegesDefended: 0,
     ownedVehicles: [],
     activeVehicle: "none",
+    ownedCompanions: [],
+    activeCompanion: "none",
     geeseEggsFound: 0,
     claimedContracts: [],
     activeActivity: {
@@ -288,6 +290,7 @@ export default function UnderwaterGame() {
   const [studioOpen, setStudioOpen] = useState(false);
   const [atlasOpen, setAtlasOpen] = useState(false);
   const [empireOpen, setEmpireOpen] = useState(false);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [photoMode, setPhotoMode] = useState(false);
   const [touchUiEnabled, setTouchUiEnabled] = useState(false);
   const [splashPhase, setSplashPhase] = useState<"intro" | "fading" | "done">(
@@ -666,10 +669,26 @@ export default function UnderwaterGame() {
                 />
               </div>
 
+              <div className="mt-3.5 flex items-center gap-2 rounded-xl border border-white/15 bg-slate-900/75 px-3 py-1.5">
+                <span className="text-[10px] font-extrabold tracking-wider text-cyan-300 uppercase">
+                  Ник
+                </span>
+                <input
+                  type="text"
+                  maxLength={20}
+                  value={hud.empire.nickname}
+                  onChange={(e) =>
+                    engineRef.current?.setNickname(e.target.value)
+                  }
+                  className="w-full bg-transparent text-xs font-bold text-white outline-none placeholder:text-white/35"
+                  placeholder="Введи ник..."
+                />
+              </div>
+
               <button
                 type="button"
                 onClick={() => engineRef.current?.startGame()}
-                className="mt-4 w-full cursor-pointer rounded-2xl bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 py-3 text-sm font-black tracking-wide text-slate-950 shadow-[0_8px_28px_rgba(45,212,191,0.42)] transition hover:scale-[1.015] hover:brightness-110 active:scale-[0.985]"
+                className="mt-3 w-full cursor-pointer rounded-2xl bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 py-3 text-sm font-black tracking-wide text-slate-950 shadow-[0_8px_28px_rgba(45,212,191,0.42)] transition hover:scale-[1.015] hover:brightness-110 active:scale-[0.985]"
               >
                 Начать путешествие
               </button>
@@ -1145,33 +1164,18 @@ export default function UnderwaterGame() {
               )}
             </div>
 
-            {/* TOP-RIGHT ROW: Clean Typographic Action Bar */}
-            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+            {/* TOP-RIGHT ROW: Clean Single-Row AAA Action Bar (never wraps on desktop!) */}
+            <div className="pointer-events-auto relative flex items-center justify-end gap-1.5">
               <button
                 type="button"
                 onClick={() => handleOpenMenu("quests")}
-                className="relative cursor-pointer rounded-xl border border-white/20 bg-slate-950/65 px-3.5 py-2 text-xs font-extrabold text-white backdrop-blur-md transition hover:bg-white/15"
+                className="relative cursor-pointer rounded-xl border border-white/20 bg-slate-950/65 px-3 py-2 text-xs font-extrabold text-white backdrop-blur-md transition hover:bg-white/15"
               >
                 Меню
                 {canBuyAnyUpgrade && (
                   <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-400" />
                 )}
               </button>
-
-              {!isRacing &&
-                hud.activeMap === "main_ocean" &&
-                !hud.dungeon.active &&
-                !hud.home.inside &&
-                hud.escape.phase === "none" && (
-                  <button
-                    type="button"
-                    onClick={() => engineRef.current?.triggerNextOceanEvent()}
-                    title="Вызвать следующее живое событие океана"
-                    className="hidden cursor-pointer rounded-xl border border-emerald-300/35 bg-slate-950/60 px-3 py-2 text-xs font-extrabold text-emerald-200 backdrop-blur-md transition hover:bg-emerald-500/20 xl:inline-block"
-                  >
-                    Событие
-                  </button>
-                )}
 
               {!isRacing && (
                 <button
@@ -1349,45 +1353,77 @@ export default function UnderwaterGame() {
                   type="button"
                   onClick={() => engineRef.current?.releaseFlockToSolo()}
                   title="Отпустить стаю и плыть соло (X)"
-                  className="hidden cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/80 backdrop-blur-md hover:bg-white/15 md:inline-block"
+                  className="hidden cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/80 backdrop-blur-md hover:bg-white/15 xl:inline-block"
                 >
-                  Стая: {hud.flockCount} <span className="hidden lg:inline">(Соло [X])</span>
+                  Стая: {hud.flockCount}
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => engineRef.current?.toggleTimeMode()}
-                title="Время суток меняется само — нажми чтобы переключить"
-                className="hidden cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/85 backdrop-blur-md hover:bg-white/15 sm:inline-block"
-              >
-                {hud.dayPhaseLabel}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => engineRef.current?.toggleCameraMode()}
-                className="hidden cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/85 backdrop-blur-md hover:bg-white/15 sm:inline-block"
-              >
-                {hud.cameraMode === "third" ? "3-е лицо" : "От 1-го"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPhotoMode(true)}
-                title="Фоторежим — скрыть интерфейс [H]"
-                className="hidden cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/85 backdrop-blur-md hover:bg-white/15 lg:inline-block"
-              >
-                Фото
-              </button>
-
-              <button
-                type="button"
-                onClick={() => engineRef.current?.toggleMute()}
-                className="cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-white/85 backdrop-blur-md hover:bg-white/15"
-              >
-                {hud.muted ? "Без зв." : "Звук"}
-              </button>
+              {/* Compact "Вид" Popover holding Time, Camera, Event, Photo & Sound so top bar NEVER wraps! */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setViewMenuOpen((v) => !v)}
+                  className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-extrabold backdrop-blur-md transition ${
+                    viewMenuOpen
+                      ? "border-cyan-300 bg-cyan-400/25 text-cyan-50"
+                      : "border-white/15 bg-slate-950/65 text-white/90 hover:bg-white/15"
+                  }`}
+                >
+                  Вид
+                </button>
+                {viewMenuOpen && (
+                  <div className="absolute top-11 right-0 z-30 flex w-44 flex-col gap-1 rounded-2xl border border-white/15 bg-slate-950/94 p-2 shadow-2xl backdrop-blur-xl">
+                    {!isRacing &&
+                      hud.activeMap === "main_ocean" &&
+                      !hud.dungeon.active &&
+                      !hud.home.inside &&
+                      hud.escape.phase === "none" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            engineRef.current?.triggerNextOceanEvent();
+                            setViewMenuOpen(false);
+                          }}
+                          className="cursor-pointer rounded-xl px-3 py-2 text-left text-xs font-bold text-emerald-200 hover:bg-white/10"
+                        >
+                          Событие океана
+                        </button>
+                      )}
+                    <button
+                      type="button"
+                      onClick={() => engineRef.current?.toggleTimeMode()}
+                      className="cursor-pointer rounded-xl px-3 py-2 text-left text-xs font-bold text-white hover:bg-white/10"
+                    >
+                      Время: {hud.dayPhaseLabel}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => engineRef.current?.toggleCameraMode()}
+                      className="cursor-pointer rounded-xl px-3 py-2 text-left text-xs font-bold text-white hover:bg-white/10"
+                    >
+                      Камера: {hud.cameraMode === "third" ? "3-е лицо" : "1-е лицо"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setViewMenuOpen(false);
+                        setPhotoMode(true);
+                      }}
+                      className="cursor-pointer rounded-xl px-3 py-2 text-left text-xs font-bold text-cyan-200 hover:bg-white/10"
+                    >
+                      Фоторежим [H]
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => engineRef.current?.toggleMute()}
+                      className="cursor-pointer rounded-xl px-3 py-2 text-left text-xs font-bold text-white hover:bg-white/10"
+                    >
+                      Звук: {hud.muted ? "Выкл" : "Вкл"}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -2171,6 +2207,7 @@ export default function UnderwaterGame() {
           onStartGuildWar={() => engineRef.current?.startGuildWar()}
           onStartTournament={(id) => engineRef.current?.startTournament(id)}
           onBuyTavernDrink={(id) => engineRef.current?.buyTavernDrink(id)}
+          onSpinTavernBarrel={() => engineRef.current?.spinTavernBarrel()}
           onClaimContract={(id) => engineRef.current?.claimNoticeContract(id)}
           onClaimKingdom={() => engineRef.current?.claimKingdom()}
           onCollectTaxes={() => engineRef.current?.collectKingdomTaxes()}
@@ -2179,6 +2216,9 @@ export default function UnderwaterGame() {
           }
           onBuyOrToggleVehicle={(id) =>
             engineRef.current?.buyOrToggleVehicle(id)
+          }
+          onBuyOrEquipCompanion={(id) =>
+            engineRef.current?.buyOrEquipCompanion(id)
           }
           onClose={() => setEmpireOpen(false)}
         />

@@ -31,6 +31,19 @@ interface NavalMine {
   cooldown: number;
 }
 
+interface SkyRing {
+  mesh: THREE.Mesh;
+  pos: THREE.Vector3;
+  cooldown: number;
+}
+
+interface GuardFish {
+  group: THREE.Group;
+  angle: number;
+  radius: number;
+  yOffset: number;
+}
+
 interface ActiveTargetEntity {
   mesh: THREE.Group;
   pos: THREE.Vector3;
@@ -53,6 +66,7 @@ export interface GrandWorldUpdateResult {
   toast: string | null;
   popupText: string | null;
   gooseEggFound: boolean;
+  skyRingPassed: boolean;
   damageTaken: number;
   playedSound: "pearl" | "ring" | "fanfare" | "hit" | "goose" | null;
   activityWonKind:
@@ -82,6 +96,8 @@ export class GrandWorldExpansionManager {
   private geese: GooseEntity[] = [];
   private gooseEggs: GooseEgg[] = [];
   private mines: NavalMine[] = [];
+  private skyRings: SkyRing[] = [];
+  private royalGuards: GuardFish[] = [];
   private targets: ActiveTargetEntity[] = [];
   private bolts: PlayerBolt[] = [];
 
@@ -113,9 +129,112 @@ export class GrandWorldExpansionManager {
     this.scene = scene;
     this.buildThreeOuterVillagesAndTaverns();
     this.buildRoyalKingdomCastle();
+    this.buildTropicalPalmIslandsAndSkyRings();
     this.buildTwelveGeese();
     this.buildDeepOceanDangers();
     scene.add(this.worldRoot, this.activityRoot);
+  }
+
+  private createFloatingSignSprite(text: string, accentHex: string): THREE.Sprite {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 96;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "rgba(8, 18, 36, 0.82)";
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.roundRect(10, 10, 492, 76, 26);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 32px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, 256, 48);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(24, 4.6, 1);
+    return sp;
+  }
+
+  private buildTropicalPalmIslandsAndSkyRings(): void {
+    const sandMat = new THREE.MeshStandardMaterial({ color: 0xf6d59f, roughness: 0.88 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.82 });
+    const frondMat = new THREE.MeshStandardMaterial({
+      color: 0x16a34a,
+      emissive: 0x14532d,
+      emissiveIntensity: 0.2,
+      roughness: 0.55,
+      side: THREE.DoubleSide,
+    });
+
+    // 2 Scenic Tropical Palm Islands poking right out of the ocean surface!
+    const islandCoords: [number, number][] = [
+      [-235, 255],
+      [395, -185],
+    ];
+    islandCoords.forEach(([ix, iz]) => {
+      const grp = new THREE.Group();
+      grp.position.set(ix, WATER_SURFACE_Y - 1.5, iz);
+
+      const mound = new THREE.Mesh(
+        new THREE.CylinderGeometry(18, 34, 9, 18),
+        sandMat
+      );
+      mound.position.y = 1.5;
+      grp.add(mound);
+
+      // 4 Curved 3D Palm Trees per island
+      for (let t = 0; t < 4; t++) {
+        const a = (t / 4) * Math.PI * 2 + 0.5;
+        const px = Math.cos(a) * 9.5;
+        const pz = Math.sin(a) * 9.5;
+        const tree = new THREE.Group();
+        tree.position.set(px, 5.8, pz);
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.82, 13, 8), trunkMat);
+        trunk.position.y = 6.2;
+        trunk.rotation.z = Math.cos(a) * 0.22;
+        tree.add(trunk);
+
+        for (let f = 0; f < 6; f++) {
+          const fa = (f / 6) * Math.PI * 2;
+          const frond = new THREE.Mesh(new THREE.ConeGeometry(1.4, 6.2, 4), frondMat);
+          frond.scale.set(1, 1, 0.2);
+          frond.position.set(Math.cos(a) * 1.4 + Math.cos(fa) * 2.2, 12.6, Math.sin(fa) * 2.2);
+          frond.rotation.z = -Math.cos(fa) * 1.1;
+          frond.rotation.x = Math.sin(fa) * 1.1;
+          tree.add(frond);
+        }
+        grp.add(tree);
+      }
+      this.worldRoot.add(grp);
+    });
+
+    // 8 Glowing Aerial Sky-Rings high above the ocean waves for GTA Fish-Plane flight!
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 1.5,
+      metalness: 0.7,
+      roughness: 0.15,
+    });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const rad = 165 + (i % 2) * 85;
+      const sx = Math.cos(a) * rad;
+      const sz = Math.sin(a) * rad;
+      const sy = WATER_SURFACE_Y + 34 + (i % 3) * 22;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(8.5, 0.75, 10, 28), ringMat);
+      ring.position.set(sx, sy, sz);
+      ring.rotation.y = -a;
+      this.worldRoot.add(ring);
+      this.skyRings.push({ mesh: ring, pos: new THREE.Vector3(sx, sy, sz), cooldown: 0 });
+    }
   }
 
   private buildSettlementCluster(
@@ -124,6 +243,7 @@ export class GrandWorldExpansionManager {
     wallHex: number,
     roofHex: number,
     glowHex: number,
+    signText: string,
     isIce = false
   ): void {
     const wallMat = new THREE.MeshStandardMaterial({
@@ -203,16 +323,45 @@ export class GrandWorldExpansionManager {
 
     const light = new THREE.PointLight(glowHex, 3.2, 130, 1.1);
     light.position.set(cx, gy + 18, cz);
-    this.worldRoot.add(light);
+    const label = this.createFloatingSignSprite(
+      signText,
+      `#${glowHex.toString(16).padStart(6, "0")}`
+    );
+    label.position.set(cx, gy + 24, cz);
+    this.worldRoot.add(light, label);
   }
 
   private buildThreeOuterVillagesAndTaverns(): void {
     // 1. Порт-Коралл и Таверна «Пьяный Омар»
-    this.buildSettlementCluster(-760, 180, 0xfb7185, 0xf59e0b, 0xfef08a, false);
+    this.buildSettlementCluster(
+      -760,
+      180,
+      0xfb7185,
+      0xf59e0b,
+      0xfef08a,
+      "ТАВЕРНА «ПЬЯНЫЙ ОМАР»",
+      false
+    );
     // 2. Ледяной Городок и Таверна «Северный Кальмар»
-    this.buildSettlementCluster(740, -680, 0xbae6fd, 0x0284c7, 0x38bdf8, true);
+    this.buildSettlementCluster(
+      740,
+      -680,
+      0xbae6fd,
+      0x0284c7,
+      0x38bdf8,
+      "ТАВЕРНА «СЕВЕРНЫЙ КАЛЬМАР»",
+      true
+    );
     // 3. Цитадель Бездны и Таверна «Чёрная Жемчужина»
-    this.buildSettlementCluster(-690, -740, 0x312e81, 0x7e22ce, 0xe879f9, false);
+    this.buildSettlementCluster(
+      -690,
+      -740,
+      0x312e81,
+      0x7e22ce,
+      0xe879f9,
+      "ТАВЕРНА «ЧЁРНАЯ ЖЕМЧУЖИНА»",
+      false
+    );
   }
 
   private buildRoyalKingdomCastle(): void {
@@ -271,7 +420,62 @@ export class GrandWorldExpansionManager {
 
     const kLight = new THREE.PointLight(0xfde047, 4.2, 160, 1.0);
     kLight.position.set(0, 34, 0);
-    castle.add(kLight);
+
+    // Sculpted Castle Battlements (зубцы), Glowing Golden Palace Gate, Courtyard Carpet & Crystal Fountain!
+    for (let b = -12; b <= 12; b += 4.8) {
+      const merlonF = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.8, 2.0), marble);
+      merlonF.position.set(b, 23.2, 13.5);
+      const merlonB = merlonF.clone();
+      merlonB.position.z = -13.5;
+      castle.add(merlonF, merlonB);
+    }
+
+    const gateArch = new THREE.Mesh(
+      new THREE.TorusGeometry(5.2, 0.9, 10, 20, Math.PI),
+      gold
+    );
+    gateArch.position.set(0, 5.2, 14.3);
+    const gateGlow = new THREE.Mesh(
+      new THREE.CircleGeometry(4.8, 18, 0, Math.PI),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+    );
+    gateGlow.position.set(0, 5.2, 14.2);
+    const carpet = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 0.35, 22),
+      new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.7 })
+    );
+    carpet.position.set(0, 0.25, 24);
+
+    // Courtyard Crystal Fountain
+    const fBase = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.0, 1.8, 14), marble);
+    fBase.position.set(0, 0.9, 36);
+    const fCrystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(2.1, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x06b6d4,
+        emissiveIntensity: 1.5,
+      })
+    );
+    fCrystal.position.set(0, 4.6, 36);
+
+    const kSign = this.createFloatingSignSprite("ЗОЛОТОЕ КОРОЛЕВСТВО", "#facc15");
+    kSign.position.set(0, 42, 0);
+    castle.add(kLight, gateArch, gateGlow, carpet, fBase, fCrystal, kSign);
+
+    // 4 Golden Armored Royal Guard Fish patrolling proudly around the castle!
+    for (let i = 0; i < 4; i++) {
+      const gf = this.createCombatEnemyMesh(0xfacc15);
+      gf.scale.setScalar(0.85);
+      this.worldRoot.add(gf);
+      this.royalGuards.push({
+        group: gf,
+        angle: (i / 4) * Math.PI * 2,
+        radius: 29 + (i % 2) * 6,
+        yOffset: 10 + (i % 2) * 6,
+      });
+    }
+
     this.worldRoot.add(castle);
   }
 
@@ -669,6 +873,7 @@ export class GrandWorldExpansionManager {
       toast: null,
       popupText: null,
       gooseEggFound: false,
+      skyRingPassed: false,
       damageTaken: 0,
       playedSound: null,
       activityWonKind: null,
@@ -706,6 +911,29 @@ export class GrandWorldExpansionManager {
           res.toast =
             "ТРЕВОГА! Захватчики напали на твоё Королевство! Открой «Империя» и защити трон!";
         }
+      }
+    }
+
+    // 1.5 Animate Royal Guard Fish & GTA Aerial Sky-Rings above the clouds!
+    for (const rg of this.royalGuards) {
+      rg.angle += dt * 0.42;
+      const rx = KINGDOM_POS.x + Math.cos(rg.angle) * rg.radius;
+      const rz = KINGDOM_POS.z + Math.sin(rg.angle) * rg.radius;
+      rg.group.position.set(rx, KINGDOM_POS.y + rg.yOffset + Math.sin(time * 2 + rg.angle) * 1.4, rz);
+      rg.group.rotation.y = Math.atan2(-Math.sin(rg.angle), Math.cos(rg.angle));
+    }
+
+    for (const sr of this.skyRings) {
+      if (sr.cooldown > 0) sr.cooldown -= dt;
+      sr.mesh.rotation.z = time * 0.85;
+      if (sr.cooldown <= 0 && sr.pos.distanceTo(playerPos) < 9.5) {
+        sr.cooldown = 5.0;
+        res.skyRingPassed = true;
+        res.pearlsGained += 5;
+        res.xpGained += 15;
+        res.playedSound = "ring";
+        res.popupText = "НЕБЕСНОЕ КОЛЬЦО +5 ж.!";
+        res.toast = "Высший пилотаж! Пролёт через Небесное Кольцо (+5 ж., +15 XP)!";
       }
     }
 

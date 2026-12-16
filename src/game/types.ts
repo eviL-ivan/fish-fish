@@ -1477,6 +1477,57 @@ export const NOTICE_CONTRACTS: NoticeContractDef[] = [
   { id: "bounty_siege", title: "Защитник Трона", desc: "Отбей 1 осаду своего Королевства", reward: 55, target: 1 },
 ];
 
+export type CompanionId =
+  | "none"
+  | "pet_goose"
+  | "pet_turtle"
+  | "pet_jelly"
+  | "pet_dragon";
+
+export interface CompanionDef {
+  id: Exclude<CompanionId, "none">;
+  name: string;
+  cost: number;
+  color: string;
+  perk: string;
+  desc: string;
+}
+
+export const COMPANION_DEFS: CompanionDef[] = [
+  {
+    id: "pet_goose",
+    name: "Боевой Гусёк «Гоша»",
+    cost: 25,
+    color: "#fb923c",
+    perk: "+3 ж. каждые 20 сек",
+    desc: "Весёлый мини-гусёк плавает и летает рядом, гогочет и дарит золотые яйца!",
+  },
+  {
+    id: "pet_turtle",
+    name: "Мини-Черепашка «Торти»",
+    cost: 40,
+    color: "#34d399",
+    perk: "+15% к защите брони",
+    desc: "Уютная светящаяся черепашка оберегает тебя от мин, кракена и осад!",
+  },
+  {
+    id: "pet_jelly",
+    name: "Медузка «Искра»",
+    cost: 55,
+    color: "#38bdf8",
+    perk: "Супер-магнит + свет бездны",
+    desc: "Неоновая медузка освещает Марианскую Бездну и притягивает жемчуг издали!",
+  },
+  {
+    id: "pet_dragon",
+    name: "Дракончик «Леви»",
+    cost: 90,
+    color: "#c084fc",
+    perk: "Авто-огонь по врагам",
+    desc: "Мини-Левиафан сам стреляет плазмой по врагам в битвах гильдий и осадах!",
+  },
+];
+
 export interface EmpireHudState {
   nickname: string;
   depthZoneLabel: string;
@@ -1494,6 +1545,8 @@ export interface EmpireHudState {
   siegesDefended: number;
   ownedVehicles: Exclude<VehicleId, "none">[];
   activeVehicle: VehicleId;
+  ownedCompanions: Exclude<CompanionId, "none">[];
+  activeCompanion: CompanionId;
   geeseEggsFound: number;
   claimedContracts: string[];
   // Active live 3D activity (Guild Battle / Tournament / Kingdom Siege!)
