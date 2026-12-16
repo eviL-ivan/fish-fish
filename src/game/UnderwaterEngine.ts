@@ -178,6 +178,10 @@ export class UnderwaterEngine {
   private pointerMoved = false;
   private inCurrentName: string | null = null;
   private ringsPassed = 0;
+  private collisionFxCooldown = 0;
+  private fishBumpFxCooldown = 0;
+  private bumpShakeTimer = 0;
+  private readonly tempFishPush = new THREE.Vector3();
 
   // 2.0 Story, Signature Ability, Combo & Floating Popups
   private abilityCooldown = 0;
@@ -2754,6 +2758,13 @@ export class UnderwaterEngine {
 
     this.playerPos.addScaledVector(this.playerVel, dt);
 
+    const dynPlayerRad = Math.min(
+      3.4,
+      1.15 +
+        this.progression.getFishScaleMultiplier() * 0.42 +
+        (this.vehicles.activeVehicle !== "none" ? 0.65 : 0)
+    );
+
     if (this.captureEscape.phase === "escaping") {
       this.captureEscape.clampPlayerInTank(this.playerPos);
     } else if (this.home.inside) {
@@ -2763,7 +2774,11 @@ export class UnderwaterEngine {
     } else if (this.dungeon.active) {
       // Strictly keep player inside stone dungeon corridors, pillars & locked riddle barriers!
       this.dungeon.clampPlayerInDungeon(this.playerPos);
-      this.resolveSolidCollisions(this.playerPos, this.dungeon.dungeonColliders);
+      this.resolveSolidCollisions(
+        this.playerPos,
+        this.dungeon.dungeonColliders,
+        Math.min(1.65, dynPlayerRad)
+      );
     } else {
       // Keep inside massive 10x ocean bounds & above seabed
       const horizDist = Math.hypot(this.playerPos.x, this.playerPos.z);
@@ -2773,12 +2788,41 @@ export class UnderwaterEngine {
         this.playerPos.z = (this.playerPos.z / horizDist) * clamped;
       }
 
-      // SOLID 3D COLLISIONS: Prevent swimming through rocks, boulders, arch legs, village houses, icebergs, submarine & built personal home!
-      this.resolveSolidCollisions(this.playerPos, this.world.colliders);
-      this.resolveSolidCollisions(this.playerPos, this.fishVillage.colliders);
-      this.resolveSolidCollisions(this.playerPos, this.worldDetails.colliders);
+      // SOLID 3D COLLISIONS: Prevent swimming through rocks, boulders, arch legs, village houses, ruins, castle, boats, whales & player buildings!
+      let maxPen = 0;
+      const hitNormal = new THREE.Vector3();
+      const applyColSet = (cols: WorldCollider[]) => {
+        const res = this.resolveSolidCollisions(this.playerPos, cols, dynPlayerRad);
+        if (res.hit && res.maxPenetration > maxPen) {
+          maxPen = res.maxPenetration;
+          hitNormal.copy(res.normal);
+        }
+      };
+
+      applyColSet(this.world.colliders);
+      applyColSet(this.fishVillage.colliders);
+      applyColSet(this.worldDetails.colliders);
+      applyColSet(this.sunken.colliders);
+      applyColSet(this.grandWorld.colliders);
+      applyColSet(this.merchantsAndBuildings.colliders);
+      applyColSet(this.creatures.getCreatureColliders());
+      applyColSet(this.oceanLife.getWildColliders());
       if (this.home.built) {
-        this.resolveSolidCollisions(this.playerPos, this.home.exteriorColliders);
+        applyColSet(this.home.exteriorColliders);
+      }
+
+      if (maxPen > 0) {
+        const vn = this.playerVel.dot(hitNormal);
+        if (vn < 0) {
+          this.playerVel.addScaledVector(hitNormal, -vn * 1.15);
+        }
+        if (maxPen > 0.08 && this.collisionFxCooldown <= 0) {
+          this.collisionFxCooldown = 0.32;
+          this.bumpShakeTimer = 0.14;
+          this.speed *= 0.68;
+          this.audio.playBubble(0.75);
+          this.vfx.triggerAbilityBurst(this.playerPos, "#bae6fd", 6);
+        }
       }
 
       const groundY =
@@ -2842,9 +2886,13 @@ export class UnderwaterEngine {
 
   private resolveSolidCollisions(
     pos: THREE.Vector3,
-    colliders: WorldCollider[]
-  ): void {
-    const playerRad = 1.45;
+    colliders: WorldCollider[],
+    playerRad = 1.45
+  ): { hit: boolean; maxPenetration: number; normal: THREE.Vector3 } {
+    let hit = false;
+    let maxPenetration = 0;
+    const normal = new THREE.Vector3();
+
     for (let pass = 0; pass < 2; pass++) {
       for (let i = 0; i < colliders.length; i++) {
         const c = colliders[i];
@@ -2866,11 +2914,21 @@ export class UnderwaterEngine {
           pos.x = c.x + dx * push;
           pos.y = c.y + dy * push;
           pos.z = c.z + dz * push;
+          hit = true;
+          const pen = 1.0 - dist;
+          if (pen > maxPenetration) {
+            maxPenetration = pen;
+            normal.set(nx / rx, ny / ry, nz / rz).normalize();
+          }
         } else if (distSq <= 1e-6) {
           pos.y = c.y + ry;
+          hit = true;
+          maxPenetration = Math.max(maxPenetration, 0.5);
+          normal.set(0, 1, 0);
         }
       }
     }
+    return { hit, maxPenetration, normal };
   }
 
   private updateCamera(dt: number): void {
@@ -2990,6 +3048,12 @@ export class UnderwaterEngine {
     this.camLook.lerp(desiredLook, Math.min(1, dt * 8.5));
 
     this.camera.position.copy(this.camPos);
+    if (this.bumpShakeTimer > 0) {
+      this.bumpShakeTimer = Math.max(0, this.bumpShakeTimer - dt);
+      const amp = (this.bumpShakeTimer / 0.14) * 0.16;
+      this.camera.position.x += Math.sin(this.elapsed * 55) * amp;
+      this.camera.position.y += Math.cos(this.elapsed * 48) * amp * 0.7;
+    }
     this.camera.lookAt(this.camLook);
   }
 
@@ -3252,6 +3316,12 @@ export class UnderwaterEngine {
     const dt = rawDt;
     this.elapsed += dt;
 
+    if (this.collisionFxCooldown > 0) {
+      this.collisionFxCooldown = Math.max(0, this.collisionFxCooldown - dt);
+    }
+    if (this.fishBumpFxCooldown > 0) {
+      this.fishBumpFxCooldown = Math.max(0, this.fishBumpFxCooldown - dt);
+    }
     // Tick ability cooldown, combo timer & floating reward popups
     if (this.abilityCooldown > 0) {
       this.abilityCooldown = Math.max(0, this.abilityCooldown - dt);
@@ -3758,13 +3828,26 @@ export class UnderwaterEngine {
     const isBoosting =
       (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")) &&
       this.stamina > 5;
-    this.schools.update(
+    const bumpedFish = this.schools.update(
       dt,
       this.playerPos,
       this.playerVel,
       isBoosting,
-      this.started && !this.showIntroStory
+      this.started && !this.showIntroStory,
+      this.progression.getFishScaleMultiplier(),
+      this.world.colliders,
+      this.tempFishPush
     );
+    if (bumpedFish > 0 && inMainOcean && this.started && !this.showIntroStory) {
+      this.playerPos.addScaledVector(this.tempFishPush, 0.35);
+      this.playerRig.root.position.copy(this.playerPos);
+      if (this.fishBumpFxCooldown <= 0) {
+        this.fishBumpFxCooldown = 0.25;
+        this.bumpShakeTimer = Math.max(this.bumpShakeTimer, 0.08);
+        this.audio.playBubble(1.25);
+        this.vfx.triggerAbilityBurst(this.playerPos, "#e0f2fe", 4);
+      }
+    }
 
     const curFlock = this.schools.getFlockCount();
     if (curFlock > this.progression.maxFlockEver) {

@@ -13,9 +13,13 @@ export interface FishRig {
   bodyMesh: THREE.Mesh;
   bodyBasePositions?: Float32Array;
   tailPivot: THREE.Group;
+  tailBaseZ?: number;
   dorsalFin: THREE.Mesh;
+  ventralFin?: THREE.Mesh;
+  pelvicFins?: THREE.Mesh[];
   leftPectoral: THREE.Mesh;
   rightPectoral: THREE.Mesh;
+  mouthMesh?: THREE.Object3D;
   whiskers?: THREE.Mesh[];
   anglerLantern?: THREE.Group;
   anglerBulb?: THREE.Mesh;
@@ -1317,7 +1321,7 @@ function resolveArchetypeId(skin: FishSkinConfig): FishSkinId {
   if (CORE_ARCHETYPES.has(skin.id)) return skin.id;
   switch (skin.shape) {
     case "shark":
-      return skin.id === "cyber_hammer" ? "hammerhead" : "swordfish";
+      return "hammerhead";
     case "swordfish":
       return "swordfish";
     case "puffer":
@@ -1352,6 +1356,9 @@ export function createFishRig(
   const deformableBody = options?.deformableBody ?? false;
   const customStyle = options?.customStyle;
   const skinId = resolveArchetypeId(skin);
+  const isHammerHead = skin.id === "hammerhead" || skin.id === "cyber_hammer";
+  const isPredatorShark = skin.shape === "shark" && !isHammerHead;
+  const isVeilTail = skin.shape === "veil";
 
   const root = new THREE.Group();
   root.scale.setScalar(scale);
@@ -1396,8 +1403,11 @@ export function createFishRig(
           : skinId === "angler"
             ? 0.18
             : 0.16,
-    clearcoat: skinId === "angler" ? 0.35 : 0.72,
-    clearcoatRoughness: 0.16,
+    clearcoat: skinId === "angler" ? 0.35 : 0.78,
+    clearcoatRoughness: 0.14,
+    iridescence: skinId === "angler" || skinId === "catfish" ? 0.15 : 0.45,
+    iridescenceIOR: 1.35,
+    iridescenceThicknessRange: [140, 420],
     emissive: new THREE.Color(
       skinId === "angler"
         ? "#100a24"
@@ -1491,6 +1501,14 @@ export function createFishRig(
   const tailPivot = new THREE.Group();
   tailPivot.position.set(0, skinId === "seadragon" ? -0.15 : 0, tailZ);
   const tailMesh = new THREE.Mesh(getTailGeometry(skinId), finMat);
+  // Subtle 3D fin-ray ribs on the tail fin
+  const rayRibGeo = new THREE.CylinderGeometry(0.008, 0.014, 0.62, 5);
+  for (const ang of [-0.36, 0, 0.36]) {
+    const tRay = new THREE.Mesh(rayRibGeo, finMat);
+    tRay.rotation.x = Math.PI / 2 + ang;
+    tRay.position.set(0, -ang * 0.45, -0.32);
+    tailPivot.add(tRay);
+  }
   tailPivot.add(tailMesh);
   root.add(tailPivot);
 
@@ -1512,6 +1530,16 @@ export function createFishRig(
     skinId === "angler" ? 0.38 : dorsalY,
     skinId === "angler" ? -0.32 : -0.05
   );
+  // Sculpted 3D dorsal fin-ray ribs
+  if (!isPuffer && skinId !== "lionfish" && skinId !== "seadragon") {
+    const dRayGeo = new THREE.CylinderGeometry(0.007, 0.013, 0.46, 5);
+    for (let r = 0; r < 3; r++) {
+      const dRay = new THREE.Mesh(dRayGeo, finMat);
+      dRay.rotation.x = -0.38 - r * 0.14;
+      dRay.position.set(0, 0.22, 0.18 - r * 0.22);
+      dorsalFin.add(dRay);
+    }
+  }
   root.add(dorsalFin);
 
   const ventralY =
@@ -1578,6 +1606,8 @@ export function createFishRig(
   let anglerLantern: THREE.Group | undefined;
   let anglerBulb: THREE.Mesh | undefined;
   let anglerJaw: THREE.Group | undefined;
+  let mouthMesh: THREE.Object3D | undefined;
+  const pelvicFins: THREE.Mesh[] = [];
   const flutterParts: THREE.Object3D[] = [];
   const gillCovers: THREE.Mesh[] = [];
 
@@ -1595,6 +1625,7 @@ export function createFishRig(
       );
       pelv.rotation.set(0.68, 0, side * 0.35);
       root.add(pelv);
+      pelvicFins.push(pelv);
     }
 
     // Sculpted subtle operculum gill-cover arc on each cheek (skipped on sharks which have 5 gill slits)
@@ -1619,7 +1650,26 @@ export function createFishRig(
     }
   }
 
-  // Contoured Lips / Mouths for Reef Fish (Clownfish, Blue Tang, Emperor, Idol, Mandarin, Neon)
+  // Graceful Flowing Veil-Tail Ribbon Streamers for Koi, Betta & Goldfish species!
+  if (isVeilTail) {
+    const ribbonCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0.06, 0.08, -0.55),
+      new THREE.Vector3(-0.05, 0.02, -1.15),
+    ]);
+    const ribbonGeo = createTaperedCurveGeometry(ribbonCurve, 12, 5, 0.085, 0.01);
+    for (const [ry, rz] of [
+      [0.24, -0.35],
+      [-0.22, -0.35],
+    ]) {
+      const ribbon = new THREE.Mesh(ribbonGeo, finMat);
+      ribbon.position.set(0, ry, rz);
+      tailPivot.add(ribbon);
+      flutterParts.push(ribbon);
+    }
+  }
+
+  // Contoured Lips / Mouths for Reef Fish (animated breathing in animateFishRig!)
   if (
     skinId === "clownfish" ||
     skinId === "bluetang" ||
@@ -1649,6 +1699,30 @@ export function createFishRig(
     lip.scale.set(1.0, 0.72, 1.0);
     lip.position.set(0, mouthY, mouthZ);
     root.add(lip);
+    mouthMesh = lip;
+  }
+
+  // Subtle Sculpted Nostrils near snout
+  if (!isPuffer && skinId !== "angler") {
+    const nostrilMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(skin.primary).multiplyScalar(0.35),
+      roughness: 0.6,
+    });
+    const nostrilZ =
+      skinId === "hammerhead"
+        ? 1.68
+        : skinId === "swordfish"
+          ? 1.52
+          : skinId === "seadragon"
+            ? 1.72
+            : 1.08;
+    const nostrilX = isHammerHead ? 0.56 : 0.1;
+    const nostrilY = skinId === "hammerhead" ? 0.1 : 0.18;
+    for (const side of [-1, 1]) {
+      const nos = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), nostrilMat);
+      nos.position.set(side * nostrilX, nostrilY, nostrilZ);
+      root.add(nos);
+    }
   }
 
   // Iconic Species Signatures for Reef Fish (Blue Tang Scalpel, Emperor Cheek Spine, Moorish Idol Whip!)
@@ -2204,34 +2278,43 @@ export function createFishRig(
     }
   }
 
-  // 4. HAMMERHEAD SHARK: Smooth Aerodynamic Sculpted Cephalofoil + Toothed Shark Jaw + 3D Gill Ridges!
+  // 4. SHARKS (Hammerhead cephalofoil vs Sleek Pointed Predator Snout + Toothed Shark Jaw + 5 Gill Slits!)
   if (skinId === "hammerhead") {
     const hammerMat = new THREE.MeshStandardMaterial({
-      color: 0x4b657a,
+      color: new THREE.Color(skin.primary),
       roughness: 0.2,
       metalness: 0.3,
     });
     const bellyJawMat = new THREE.MeshStandardMaterial({
-      color: 0xdbeaf4,
+      color: new THREE.Color(skin.secondary),
       roughness: 0.32,
     });
-    // Smooth sculpted aerodynamic cephalofoil (subdivided rounded ellipsoid hammer bar!)
-    const foilGeo = new THREE.SphereGeometry(1, 28, 16);
-    const fPos = foilGeo.attributes.position;
-    for (let i = 0; i < fPos.count; i++) {
-      const fx = fPos.getX(i);
-      const fy = fPos.getY(i);
-      const fz = fPos.getZ(i);
-      // Sweep outer hammer wings backward, flatten vertically into sleek hydrodynamic hydrofoil!
-      const sx = fx * 0.92;
-      const sy = fy * 0.14 * (1 - Math.abs(fx) * 0.22);
-      const sz = fz * 0.26 - Math.abs(fx) * 0.24;
-      fPos.setXYZ(i, sx, sy, sz);
+    if (isHammerHead) {
+      // Smooth sculpted aerodynamic cephalofoil (subdivided rounded ellipsoid hammer bar!)
+      const foilGeo = new THREE.SphereGeometry(1, 28, 16);
+      const fPos = foilGeo.attributes.position;
+      for (let i = 0; i < fPos.count; i++) {
+        const fx = fPos.getX(i);
+        const fy = fPos.getY(i);
+        const fz = fPos.getZ(i);
+        const sx = fx * 0.92;
+        const sy = fy * 0.14 * (1 - Math.abs(fx) * 0.22);
+        const sz = fz * 0.26 - Math.abs(fx) * 0.24;
+        fPos.setXYZ(i, sx, sy, sz);
+      }
+      foilGeo.computeVertexNormals();
+      const hammerFoil = new THREE.Mesh(foilGeo, hammerMat);
+      hammerFoil.position.set(0, 0.05, 1.62);
+      root.add(hammerFoil);
+    } else if (isPredatorShark) {
+      // Sleek muscular pointed predatory shark snout
+      const snoutGeo = new THREE.ConeGeometry(0.32, 0.85, 14);
+      snoutGeo.rotateX(Math.PI / 2);
+      snoutGeo.scale(1.05, 0.72, 1.0);
+      const snout = new THREE.Mesh(snoutGeo, hammerMat);
+      snout.position.set(0, 0.04, 1.85);
+      root.add(snout);
     }
-    foilGeo.computeVertexNormals();
-    const hammerFoil = new THREE.Mesh(foilGeo, hammerMat);
-    hammerFoil.position.set(0, 0.05, 1.62);
-    root.add(hammerFoil);
 
     // Underslung Curved Shark Mouth + 10 Crisp White Triangular Predator Teeth!
     const mouthDark = new THREE.Mesh(
@@ -2241,6 +2324,7 @@ export function createFishRig(
     mouthDark.position.set(0, -0.18, 1.32);
     mouthDark.rotation.set(Math.PI / 2 + 0.12, 0, 0);
     root.add(mouthDark);
+    mouthMesh = mouthDark;
 
     const sharkToothGeo = new THREE.ConeGeometry(0.026, 0.095, 4);
     const sharkToothMat = new THREE.MeshStandardMaterial({
@@ -2632,10 +2716,11 @@ export function createFishRig(
     metalness: 0.25,
   });
 
-  // For Hammerhead, eyes sit on the outer tips of the hammer!
-  const eyeX =
-    skinId === "hammerhead"
-      ? 0.84
+  // For Hammerhead, eyes sit on the outer tips of the hammer; predator sharks have eyes on head sides!
+  const eyeX = isHammerHead
+    ? 0.84
+    : isPredatorShark
+      ? 0.27
       : isPuffer
         ? 0.42
         : skinId === "angler"
@@ -2647,9 +2732,10 @@ export function createFishRig(
               : skin.shape === "disc" || skinId === "idol" || skinId === "emperor" || skinId === "bluetang"
                 ? 0.148
                 : 0.215;
-  const eyeY =
-    skinId === "hammerhead"
-      ? 0.06
+  const eyeY = isHammerHead
+    ? 0.06
+    : isPredatorShark
+      ? 0.14
       : skinId === "seadragon"
         ? 0.28
         : isPuffer
@@ -2659,9 +2745,10 @@ export function createFishRig(
             : skinId === "mandarin"
               ? 0.22
               : 0.15;
-  const eyeZ =
-    skinId === "hammerhead"
-      ? 1.4
+  const eyeZ = isHammerHead
+    ? 1.4
+    : isPredatorShark
+      ? 1.48
       : skinId === "seadragon"
         ? 1.54
         : skinId === "swordfish"
@@ -2721,6 +2808,16 @@ export function createFishRig(
   const bigGlintGeo = new THREE.SphereGeometry(0.026, 8, 8);
   const tinyGlintGeo = new THREE.SphereGeometry(0.013, 6, 6);
 
+  const corneaGeo = new THREE.SphereGeometry(0.114, 12, 10);
+  const corneaMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.22,
+    roughness: 0.02,
+    clearcoat: 1.0,
+    depthWrite: false,
+  });
+
   for (const side of [-1, 1]) {
     const eyeGroup = new THREE.Group();
     eyeGroup.position.set(side * eyeX, eyeY, eyeZ);
@@ -2745,7 +2842,9 @@ export function createFishRig(
     const tinyGlint = new THREE.Mesh(tinyGlintGeo, glintMat);
     tinyGlint.position.set(side * 0.072, -0.022, 0.096);
 
-    eyeGroup.add(rim, white, iris, pupil, bigGlint, tinyGlint);
+    const cornea = new THREE.Mesh(corneaGeo, corneaMat);
+
+    eyeGroup.add(rim, white, iris, pupil, bigGlint, tinyGlint, cornea);
     bodyParent.add(eyeGroup);
   }
 
@@ -3262,9 +3361,13 @@ export function createFishRig(
     bodyMesh,
     bodyBasePositions,
     tailPivot,
+    tailBaseZ: tailZ,
     dorsalFin,
+    ventralFin,
+    pelvicFins: pelvicFins.length > 0 ? pelvicFins : undefined,
     leftPectoral,
     rightPectoral,
+    mouthMesh,
     whiskers,
     anglerLantern,
     anglerBulb,
@@ -3519,11 +3622,23 @@ export function animateFishRig(
     rig.evolutionGroup.position.y = Math.sin(rig.swimPhase * 0.4) * 0.08;
   }
 
-  // Live gentle gill-cover breathing expansion!
+  // Live gentle gill-cover & mouth breathing synchronization + pelvic/ventral fin balance!
   if (rig.gillCovers) {
     const gillPulse = 1 + Math.sin(rig.swimPhase * 0.48) * 0.14;
     for (const g of rig.gillCovers) {
       g.scale.set(gillPulse, 1, gillPulse);
+    }
+  }
+  if (rig.mouthMesh) {
+    rig.mouthMesh.scale.y = 0.78 + Math.sin(rig.swimPhase * 0.48 - 0.6) * 0.26;
+  }
+  if (rig.ventralFin) {
+    rig.ventralFin.rotation.z = Math.sin(rig.swimPhase - 0.9) * 0.16;
+  }
+  if (rig.pelvicFins) {
+    for (let i = 0; i < rig.pelvicFins.length; i++) {
+      rig.pelvicFins[i].rotation.x =
+        0.68 + Math.sin(rig.swimPhase * 0.75 + i * 0.5) * 0.18;
     }
   }
 
@@ -3545,6 +3660,16 @@ export function animateFishRig(
       pos.setXYZ(i, bx + flex, by, bz);
     }
     pos.needsUpdate = true;
+
+    // Seamless spine-to-tail joint lock so tail NEVER separates on sharp turns or boosts!
+    const tbz = rig.tailBaseZ ?? -1.16;
+    const tailRear = THREE.MathUtils.clamp((0.8 - tbz) / 2.2, 0, 1);
+    rig.tailPivot.position.x =
+      Math.sin(rig.swimPhase - tbz * 2.15) *
+        bendStrength *
+        tailRear *
+        tailRear -
+      turnAmount * 0.19 * tailRear * tailRear;
   }
 }
 

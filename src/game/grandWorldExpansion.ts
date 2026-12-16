@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { getRuinsTexture, getWoodPlankTextures } from "./textures";
 import { TournamentId } from "./types";
-import { getTerrainHeight, WATER_SURFACE_Y } from "./worldBuilder";
+import { getTerrainHeight, WATER_SURFACE_Y, WorldCollider } from "./worldBuilder";
 
 export const KINGDOM_POS = new THREE.Vector3(680, 0, 620);
 
@@ -99,6 +99,7 @@ export interface GrandWorldUpdateResult {
  * - Live 3D Combat & Competitions: Guild Wars, 3 Ocean Tournaments & Kingdom Siege Defense / Reconquest!
  */
 export class GrandWorldExpansionManager {
+  public readonly colliders: WorldCollider[] = [];
   private scene: THREE.Scene;
   private worldRoot = new THREE.Group();
   private activityRoot = new THREE.Group();
@@ -226,6 +227,14 @@ export class GrandWorldExpansionManager {
         grp.add(tree);
       }
       this.worldRoot.add(grp);
+      this.colliders.push({
+        x: ix,
+        y: WATER_SURFACE_Y,
+        z: iz,
+        rx: 25,
+        ry: 6,
+        rz: 25,
+      });
     });
 
     // 8 Glowing Aerial Sky-Rings high above the ocean waves for GTA Fish-Plane flight!
@@ -350,6 +359,14 @@ export class GrandWorldExpansionManager {
       tavern.add(lPost, lBulb);
     }
     this.worldRoot.add(tavern);
+    this.colliders.push({
+      x: cx,
+      y: gy + (isIce ? 5.5 : 8.0),
+      z: cz,
+      rx: isIce ? 10.5 : 9.6,
+      ry: isIce ? 6.5 : 8.5,
+      rz: isIce ? 10.5 : 7.8,
+    });
 
     // Tall Beacon Shaft so player spots every village across the vast 3.6km ocean!
     const beacon = new THREE.Mesh(
@@ -391,6 +408,14 @@ export class GrandWorldExpansionManager {
       hDoor.position.set(0, 1.8, 4.8);
       house.add(plinth, b, r, win, hDoor);
       this.worldRoot.add(house);
+      this.colliders.push({
+        x: hx,
+        y: hy + (isIce ? 3.2 : 5.2),
+        z: hz,
+        rx: 5.5,
+        ry: 6.2,
+        rz: 5.5,
+      });
     }
 
     const light = new THREE.PointLight(glowHex, 3.2, 130, 1.1);
@@ -491,8 +516,24 @@ export class GrandWorldExpansionManager {
         const banner = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 7.5), banMat);
         banner.position.set(sx, 26, sz + (sz > 0 ? 4.5 : -4.5));
         castle.add(tower, cap, banner);
+        this.colliders.push({
+          x: cx + sx,
+          y: gy + 17,
+          z: cz + sz,
+          rx: 5.2,
+          ry: 17,
+          rz: 5.2,
+        });
       }
     }
+    this.colliders.push({
+      x: cx,
+      y: gy + 12,
+      z: cz,
+      rx: 14.8,
+      ry: 13,
+      rz: 14.8,
+    });
 
     const kLight = new THREE.PointLight(0xfde047, 4.2, 160, 1.0);
     kLight.position.set(0, 34, 0);

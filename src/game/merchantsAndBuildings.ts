@@ -9,7 +9,7 @@ import {
   RegionInfo,
   WorldNpcInfo,
 } from "./types";
-import { getTerrainHeight } from "./worldBuilder";
+import { getTerrainHeight, WorldCollider } from "./worldBuilder";
 
 interface NpcEntity {
   info: WorldNpcInfo;
@@ -41,6 +41,7 @@ export function detectRegion(x: number, z: number): RegionInfo {
 }
 
 export class MerchantsAndBuildingsManager {
+  public readonly colliders: WorldCollider[] = [];
   private scene: THREE.Scene;
   private npcs: NpcEntity[] = [];
   private structures: BuiltStructureEntity[] = [];
@@ -227,6 +228,14 @@ export class MerchantsAndBuildingsManager {
         scroll.position.set(1.45, 1.5, 0.55);
         stall.add(scroll);
         root.add(stall);
+        this.colliders.push({
+          x: info.x,
+          y: ground + 2.5,
+          z: info.z - 2.8,
+          rx: 2.6,
+          ry: 3.0,
+          rz: 1.5,
+        });
 
         // Stylized 3D Squid with merchant top-hat, flared mantle fins & gleaming eyes
         const skinMat = new THREE.MeshStandardMaterial({
@@ -515,6 +524,14 @@ export class MerchantsAndBuildingsManager {
       const light = new THREE.PointLight(0xffd166, 1.5, 18, 1.5);
       light.position.set(0, 1.8, 3.0);
       group.add(plinth, dome, spire, chimney, doorFrame, door, light);
+      this.colliders.push({
+        x: data.x,
+        y: data.y + 1.6,
+        z: data.z,
+        rx: 2.9,
+        ry: 2.4,
+        rz: 3.1,
+      });
     } else if (data.type === "bio_lamp") {
       const stemMat = new THREE.MeshStandardMaterial({
         color: 0x1b4965,
@@ -536,6 +553,14 @@ export class MerchantsAndBuildingsManager {
       const light = new THREE.PointLight(0x5efce8, 2.6, 32, 1.3);
       light.position.set(0, 4.6, 0.6);
       group.add(pole, orb, light);
+      this.colliders.push({
+        x: data.x,
+        y: data.y + 2.5,
+        z: data.z,
+        rx: 0.75,
+        ry: 2.8,
+        rz: 0.75,
+      });
     } else if (data.type === "pearl_farm") {
       const base = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.95, 0.55, 18), stonePedestalMat);
       base.position.y = 0.25;
@@ -573,6 +598,14 @@ export class MerchantsAndBuildingsManager {
       const glow = new THREE.PointLight(0xffe066, 1.2, 16, 1.5);
       glow.position.y = 1.6;
       group.add(glow);
+      this.colliders.push({
+        x: data.x,
+        y: data.y + 0.8,
+        z: data.z,
+        rx: 2.9,
+        ry: 1.3,
+        rz: 2.9,
+      });
     } else if (data.type === "reef_beacon") {
       const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.45, 9.2, 8), stonePedestalMat);
       pillar.position.y = 4.5;
@@ -607,6 +640,14 @@ export class MerchantsAndBuildingsManager {
       const light = new THREE.PointLight(0x00f5d4, 2.8, 36, 1.3);
       light.position.y = 10.4;
       group.add(pillar, crystal, orbit1, orbit2, beam, light);
+      this.colliders.push({
+        x: data.x,
+        y: data.y + 5.2,
+        z: data.z,
+        rx: 1.6,
+        ry: 5.5,
+        rz: 1.6,
+      });
     } else if (data.type === "speed_arch") {
       const ring = new THREE.Mesh(
         new THREE.TorusGeometry(3.4, 0.26, 12, 32),
@@ -635,6 +676,17 @@ export class MerchantsAndBuildingsManager {
         chev.rotation.x = Math.PI / 2;
         chev.position.set(side * 3.4, 4.4, 0);
         group.add(post, chev);
+        // Solid stone pillar colliders rotated by data.rotY (so ring center stays 100% passable!)
+        const px = data.x + Math.cos(data.rotY) * (side * 2.9);
+        const pz = data.z - Math.sin(data.rotY) * (side * 2.9);
+        this.colliders.push({
+          x: px,
+          y: data.y + 2.0,
+          z: pz,
+          rx: 0.8,
+          ry: 2.2,
+          rz: 0.8,
+        });
       }
       group.add(ring, innerRing);
     } else {

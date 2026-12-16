@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getTerrainHeight, WATER_SURFACE_Y } from "./worldBuilder";
+import { getTerrainHeight, WATER_SURFACE_Y, WorldCollider } from "./worldBuilder";
 
 interface SeaTurtleEntity {
   group: THREE.Group;
@@ -125,6 +125,7 @@ export class OceanCreaturesManager {
   private octopuses: OctopusEntity[] = [];
   private hermitCrabs: HermitCrabEntity[] = [];
   private whales: HumpbackWhaleEntity[] = [];
+  private liveColliders: WorldCollider[] = [];
 
   public nearHermitCrab: HermitCrabEntity | null = null;
   public shellsStolenCount = 0;
@@ -806,6 +807,10 @@ export class OceanCreaturesManager {
     return { crabName: crab.name, shellColor: crab.shellColor };
   }
 
+  public getCreatureColliders(): WorldCollider[] {
+    return this.liveColliders;
+  }
+
   public update(
     dt: number,
     time: number,
@@ -814,6 +819,7 @@ export class OceanCreaturesManager {
   ): void {
     if (inInteriorOrDungeon) {
       this.nearHermitCrab = null;
+      this.liveColliders.length = 0;
       return;
     }
 
@@ -948,6 +954,49 @@ export class OceanCreaturesManager {
       w.tailPivot.rotation.x = stroke * 0.28;
       w.leftFin.rotation.z = 0.14 + stroke * 0.16;
       w.rightFin.rotation.z = -0.14 - stroke * 0.16;
+    }
+
+    // Sync live dynamic 3D colliders for Whales, Turtles, Dolphins & Octopuses!
+    this.liveColliders.length = 0;
+    for (const w of this.whales) {
+      this.liveColliders.push({
+        x: w.group.position.x,
+        y: w.group.position.y,
+        z: w.group.position.z,
+        rx: 6.5,
+        ry: 4.0,
+        rz: 12.0,
+      });
+    }
+    for (const t of this.turtles) {
+      this.liveColliders.push({
+        x: t.group.position.x,
+        y: t.group.position.y,
+        z: t.group.position.z,
+        rx: 2.0,
+        ry: 1.2,
+        rz: 2.4,
+      });
+    }
+    for (const d of this.dolphins) {
+      this.liveColliders.push({
+        x: d.group.position.x,
+        y: d.group.position.y,
+        z: d.group.position.z,
+        rx: 1.4,
+        ry: 1.2,
+        rz: 3.0,
+      });
+    }
+    for (const o of this.octopuses) {
+      this.liveColliders.push({
+        x: o.group.position.x,
+        y: o.group.position.y,
+        z: o.group.position.z,
+        rx: 2.0,
+        ry: 2.0,
+        rz: 2.0,
+      });
     }
 
     this.nearHermitCrab = bestCrab;

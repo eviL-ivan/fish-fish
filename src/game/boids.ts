@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { animateFishRig, createFishRig, FishRig, NPC_SPECIES } from "./fishMesh";
-import { getTerrainHeight, WATER_SURFACE_Y, WORLD_RADIUS } from "./worldBuilder";
+import { getTerrainHeight, WATER_SURFACE_Y, WORLD_RADIUS, WorldCollider } from "./worldBuilder";
 
 interface BoidFish {
   rig: FishRig;
   speciesIndex: number;
+  scale: number;
   position: THREE.Vector3;
   velocity: THREE.Vector3;
   maxSpeed: number;
@@ -68,6 +69,7 @@ export class FishSchoolManager {
       this.boids.push({
         rig,
         speciesIndex,
+        scale,
         position: rig.root.position,
         velocity: new THREE.Vector3(
           Math.cos(heading) * speed,
@@ -177,12 +179,18 @@ export class FishSchoolManager {
     playerPos: THREE.Vector3,
     playerVel: THREE.Vector3,
     isPlayerBoosting: boolean,
-    isStarted: boolean
-  ): void {
+    isStarted: boolean,
+    playerScale = 1,
+    worldColliders?: WorldCollider[],
+    outPlayerPush?: THREE.Vector3
+  ): number {
     const boids = this.boids;
     const len = boids.length;
     let followers = 0;
     let pending = 0;
+    let bumpedCount = 0;
+    if (outPlayerPush) outPlayerPush.set(0, 0, 0);
+    const playerRad = Math.min(3.2, 1.05 + playerScale * 0.55);
 
     for (let i = 0; i < len; i++) {
       const b = boids[i];
@@ -238,6 +246,14 @@ export class FishSchoolManager {
         if (dSq > 196 || dSq < 0.0001) continue;
 
         const d = Math.sqrt(dSq);
+        if (d < 1.45) {
+          // Hard fish-to-fish positional separation so school fish never merge inside each other!
+          const overlap = (1.45 - d) * 0.38;
+          const invD = 1 / d;
+          b.position.x += dx * invD * overlap;
+          b.position.y += dy * invD * overlap;
+          b.position.z += dz * invD * overlap;
+        }
         if (d < 3.6) {
           const inv = (3.6 - d) / (d * 3.6);
           _sep.x += dx * inv;
@@ -334,6 +350,57 @@ export class FishSchoolManager {
 
       b.position.addScaledVector(b.velocity, dt);
 
+      // Elastic Player <-> Boid Fish-to-Fish Collision!
+      const curDistToPlayer = b.position.distanceTo(playerPos);
+      const boidRad = 0.85 * b.scale;
+      const minSep = playerRad + boidRad;
+      if (isStarted && curDistToPlayer < minSep && curDistToPlayer > 0.001) {
+        _diff.subVectors(b.position, playerPos).divideScalar(curDistToPlayer);
+        b.position.copy(playerPos).addScaledVector(_diff, minSep + 0.06);
+
+        const impactSpeed = Math.max(6.5, playerVel.length() * 0.72);
+        if (b.followingPlayer) {
+          b.velocity.addScaledVector(_diff, 6.0);
+        } else {
+          b.velocity.addScaledVector(_diff, impactSpeed);
+          b.scaredTimer = Math.max(b.scaredTimer, 1.4);
+        }
+
+        if (outPlayerPush) {
+          const weight = THREE.MathUtils.clamp((boidRad / minSep) * 0.45, 0.05, 0.25);
+          outPlayerPush.addScaledVector(_diff, -weight * (minSep - curDistToPlayer + 0.35));
+        }
+        bumpedCount++;
+      }
+
+      // Boid <-> Solid World Object Ellipsoid Avoidance & Reflection
+      if (worldColliders) {
+        const bRad = boidRad;
+        for (let ci = 0; ci < worldColliders.length; ci++) {
+          const c = worldColliders[ci];
+          const dx = b.position.x - c.x;
+          const dy = b.position.y - c.y;
+          const dz = b.position.z - c.z;
+          const rx = c.rx + bRad;
+          const ry = c.ry + bRad;
+          const rz = c.rz + bRad;
+          if (Math.abs(dx) > rx || Math.abs(dy) > ry || Math.abs(dz) > rz) continue;
+          const nx = dx / rx;
+          const ny = dy / ry;
+          const nz = dz / rz;
+          const cDistSq = nx * nx + ny * ny + nz * nz;
+          if (cDistSq < 1.0 && cDistSq > 1e-6) {
+            const cDist = Math.sqrt(cDistSq);
+            const push = 1.02 / cDist;
+            b.position.set(c.x + dx * push, c.y + dy * push, c.z + dz * push);
+            // Reflect velocity gently away from obstacle surface normal
+            _diff.set(nx / rx, ny / ry, nz / rz).normalize();
+            const vn = b.velocity.dot(_diff);
+            if (vn < 0) b.velocity.addScaledVector(_diff, -1.6 * vn);
+          }
+        }
+      }
+
       if (speed > 0.2) {
         _lookTarget.copy(b.position).add(b.velocity);
         _lookMatrix.lookAt(_lookTarget, b.position, _up);
@@ -346,5 +413,6 @@ export class FishSchoolManager {
 
     this.flockCount = followers;
     this.pendingJoinCount = pending;
+    return bumpedCount;
   }
 }

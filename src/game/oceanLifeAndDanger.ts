@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { animateFishRig, createFishRig, FishRig } from "./fishMesh";
 import { getWoodPlankTextures } from "./textures";
 import { PLAYER_SKINS, RareCrabInfo, SecretSpotInfo } from "./types";
-import { getTerrainHeight, WATER_SURFACE_Y } from "./worldBuilder";
+import { getTerrainHeight, WATER_SURFACE_Y, WorldCollider } from "./worldBuilder";
 
 interface FishingBoatEntity {
   name: string;
@@ -109,6 +109,7 @@ export class OceanLifeAndDangerManager {
   private distantFishMesh: THREE.InstancedMesh;
   private distantSchools: DistantSchoolGroup[] = [];
   private distantOffsets: THREE.Vector3[] = [];
+  private liveColliders: WorldCollider[] = [];
   private dummy = new THREE.Object3D();
 
   constructor(
@@ -1066,6 +1067,10 @@ export class OceanLifeAndDangerManager {
     }));
   }
 
+  public getWildColliders(): WorldCollider[] {
+    return this.liveColliders;
+  }
+
   public update(
     time: number,
     dt: number,
@@ -1079,7 +1084,8 @@ export class OceanLifeAndDangerManager {
     let currentPush: { name: string; force: THREE.Vector3 } | null = null;
     let pufferBounce: THREE.Vector3 | null = null;
 
-    // 1. Update Fishing Boats & Dangling Baited Hooks
+    // 1. Update Fishing Boats & Dangling Baited Hooks (plus live hull colliders!)
+    this.liveColliders.length = 0;
     for (const b of this.boats) {
       if (b.cooldown > 0) b.cooldown -= dt;
       b.angle += dt * b.orbitSpeed;
@@ -1093,6 +1099,17 @@ export class OceanLifeAndDangerManager {
       const tz = Math.cos(b.angle) * dir;
       b.group.rotation.y = Math.atan2(tx, tz);
       b.group.rotation.z = Math.sin(time * 1.4 + b.phase) * 0.05;
+
+      const sinY = Math.abs(Math.sin(b.group.rotation.y));
+      const cosY = Math.abs(Math.cos(b.group.rotation.y));
+      this.liveColliders.push({
+        x: bx,
+        y: waveY,
+        z: bz,
+        rx: 3.2 * cosY + 6.2 * sinY,
+        ry: 1.8,
+        rz: 6.2 * cosY + 3.2 * sinY,
+      });
 
       // Dangling hook gently bobbing below the fishing rod
       const hx = bx + Math.cos(b.group.rotation.y) * 4.5 + Math.sin(time + b.phase) * 1.1;
@@ -1208,6 +1225,14 @@ export class OceanLifeAndDangerManager {
         Math.cos(a.angle) * dir
       );
       animateFishRig(a.rig, dt, 0.52);
+      this.liveColliders.push({
+        x: ax,
+        y: ay,
+        z: az,
+        rx: 2.2,
+        ry: 2.0,
+        rz: 2.8,
+      });
     }
 
     // 5b. Wild Interactive Inflating Pufferfish (Дикие Фугу)!

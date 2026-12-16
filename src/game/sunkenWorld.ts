@@ -6,7 +6,7 @@ import {
   getWoodPlankTextures,
 } from "./textures";
 import { RelicInfo } from "./types";
-import { getTerrainHeight, WATER_SURFACE_Y } from "./worldBuilder";
+import { getTerrainHeight, WATER_SURFACE_Y, WorldCollider } from "./worldBuilder";
 
 interface RelicEntity {
   info: RelicInfo;
@@ -83,6 +83,7 @@ function mulberry32(seed: number) {
 }
 
 export class SunkenWorldManager {
+  public readonly colliders: WorldCollider[] = [];
   private relics: RelicEntity[] = [];
   private landmarks: LandmarkZone[] = [];
   private geysers: GeyserEntity[] = [];
@@ -217,6 +218,22 @@ export class SunkenWorldManager {
 
     scene.add(ship);
 
+    // Solid colliders along rotated galleon hull, stern cabin & mast (fish cannot swim through solid wood hull!)
+    const shipYaw = -0.75;
+    for (const localZ of [-6.0, 0, 7.0]) {
+      const wx = x + Math.sin(shipYaw) * localZ * 1.45;
+      const wz = z + Math.cos(shipYaw) * localZ * 1.45;
+      this.colliders.push({ x: wx, y: y + 2.4, z: wz, rx: 5.5, ry: 3.4, rz: 5.5 });
+    }
+    this.colliders.push({
+      x: x + Math.sin(shipYaw) * 1.5 * 1.45,
+      y: y + 12.0,
+      z: z + Math.cos(shipYaw) * 1.5 * 1.45,
+      rx: 1.0,
+      ry: 11.5,
+      rz: 1.0,
+    });
+
     this.landmarks.push({
       id,
       name,
@@ -310,6 +327,23 @@ export class SunkenWorldManager {
 
     scene.add(temple);
 
+    // Solid colliders for Temple altar dais & 10 outer columns (archways & gaps remain open!)
+    this.colliders.push({ x, y: y + 1.2, z, rx: 14.5, ry: 2.2, rz: 14.5 });
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const hf = i % 3 === 1 ? 0.58 : 1.0;
+      const px = x + Math.cos(a) * 9.8 * 1.45;
+      const pz = z + Math.sin(a) * 9.8 * 1.45;
+      this.colliders.push({
+        x: px,
+        y: y + 1.8 + (11.5 * hf * 1.45) / 2,
+        z: pz,
+        rx: 1.55,
+        ry: (11.5 * hf * 1.45) / 2,
+        rz: 1.55,
+      });
+    }
+
     this.landmarks.push({
       id: "temple",
       name: "Цитадель Посейдона",
@@ -373,6 +407,21 @@ export class SunkenWorldManager {
 
     scene.add(grp);
 
+    // Solid colliders for Colosseum arena floor medallion & perimeter columns
+    this.colliders.push({ x, y: y + 0.2, z, rx: 14.5, ry: 1.2, rz: 14.5 });
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 12) * Math.PI * 1.65 - 0.4;
+      const hFac = i % 4 === 2 ? 0.6 : 1.0;
+      this.colliders.push({
+        x: x + Math.cos(a) * radius,
+        y: y - 0.5 + 6 * hFac,
+        z: z + Math.sin(a) * radius,
+        rx: 1.35,
+        ry: 6.2 * hFac,
+        rz: 1.35,
+      });
+    }
+
     this.landmarks.push({
       id: "colosseum",
       name: "Руины Затонувшего Амфитеатра",
@@ -421,6 +470,15 @@ export class SunkenWorldManager {
     grp.add(deck);
 
     scene.add(grp);
+
+    // Solid colliders for the 5 Aqueduct stone piers (leaving the 4 archways wide open to swim through!)
+    const aqYaw = 0.65;
+    for (let i = -2; i <= 2; i++) {
+      const px = i * 11;
+      const wx = x + Math.cos(aqYaw) * px;
+      const wz = z - Math.sin(aqYaw) * px;
+      this.colliders.push({ x: wx, y: y + 6, z: wz, rx: 2.1, ry: 7.2, rz: 2.1 });
+    }
   }
 
   private buildGeysers(scene: THREE.Scene): void {
