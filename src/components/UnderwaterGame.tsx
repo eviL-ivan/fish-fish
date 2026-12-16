@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
@@ -291,6 +292,7 @@ export default function UnderwaterGame() {
   const [atlasOpen, setAtlasOpen] = useState(false);
   const [empireOpen, setEmpireOpen] = useState(false);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const [emotesOpen, setEmotesOpen] = useState(false);
   const [photoMode, setPhotoMode] = useState(false);
   const [touchUiEnabled, setTouchUiEnabled] = useState(false);
   const [splashPhase, setSplashPhase] = useState<"intro" | "fading" | "done">(
@@ -455,6 +457,14 @@ export default function UnderwaterGame() {
               : "opacity-100"
           }`}
         >
+          {/* Generated Pixar Key Art Cover Backdrop + Volumetric Scrim */}
+          <img
+            src="/art/coral-drift-cover.jpg"
+            alt=""
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/60 via-slate-950/40 to-slate-950/85" />
+
           {/* Sweeping underwater volumetric light shafts */}
           <div className="animate-shimmer-beam pointer-events-none absolute -top-24 left-1/4 h-[140vh] w-36 bg-gradient-to-b from-cyan-200/30 via-teal-300/10 to-transparent blur-2xl" />
           <div className="animate-shimmer-beam pointer-events-none absolute -top-24 right-1/4 h-[140vh] w-28 bg-gradient-to-b from-sky-200/25 via-cyan-300/10 to-transparent blur-2xl" />
@@ -541,7 +551,7 @@ export default function UnderwaterGame() {
             <div className="flex items-center justify-between gap-2 sm:items-start">
               <div className="min-w-0">
                 <div className="hidden text-[10px] font-extrabold tracking-[0.28em] text-cyan-200/80 uppercase sm:block">
-                  Хроники океана • 7 регионов • Открытый 3D-мир
+                  Хроники океана • 44 рыбы • 15 локаций • GTA и Империя
                 </div>
                 <h1 className="truncate bg-gradient-to-r from-white via-cyan-100 to-teal-300 bg-clip-text text-xl font-black tracking-tight text-transparent sm:mt-0.5 sm:text-4xl lg:text-5xl">
                   КОРАЛЛОВЫЙ ДРИФТ
@@ -2107,15 +2117,49 @@ export default function UnderwaterGame() {
               </div>
             )}
 
-          {/* BOTTOM CENTER: DESKTOP SPEED / BOOST METER + SIGNATURE ABILITY */}
+          {/* BOTTOM CENTER: DESKTOP SPEED / BOOST METER + SIGNATURE ABILITY + CUTE EMOTES */}
           {!hud.paused && !hud.activeNpc && !hud.hookCapture.active && (
             <div className="pointer-events-none absolute right-44 bottom-3 left-4 z-10 hidden flex-col items-center gap-2 lg:flex">
+              {emotesOpen && (
+                <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl border border-pink-300/40 bg-slate-950/88 p-1.5 shadow-2xl backdrop-blur-xl">
+                  {(
+                    [
+                      { id: "heart", label: "Сердечки", col: "text-rose-200" },
+                      { id: "flip", label: "Сальто", col: "text-amber-200" },
+                      { id: "music", label: "Музыка", col: "text-cyan-200" },
+                      { id: "feed", label: "Покормить", col: "text-emerald-200" },
+                    ] as const
+                  ).map((em) => (
+                    <button
+                      key={em.id}
+                      type="button"
+                      onClick={() => engineRef.current?.triggerFishEmote(em.id)}
+                      className={`cursor-pointer rounded-xl bg-white/8 px-3 py-1.5 text-[11px] font-black transition hover:bg-white/20 ${em.col}`}
+                    >
+                      {em.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <div className="flex items-center gap-2.5">
                 <SpeciesAbilityButton
                   ability={hud.ability}
                   onTrigger={() => engineRef.current?.triggerSpeciesAbility()}
                 />
-                <div className="flex w-72 items-center gap-3 rounded-2xl border border-white/15 bg-slate-950/60 px-4 py-2.5 backdrop-blur-md">
+                <button
+                  type="button"
+                  onClick={() => setEmotesOpen((e) => !e)}
+                  title="Милые эмоции и трюки [Q]"
+                  className={`pointer-events-auto cursor-pointer rounded-2xl border px-3.5 py-2.5 text-xs font-black shadow-lg backdrop-blur-md transition ${
+                    emotesOpen
+                      ? "border-pink-300 bg-pink-500/30 text-pink-50"
+                      : "border-pink-300/45 bg-slate-950/70 text-pink-200 hover:bg-pink-500/20"
+                  }`}
+                >
+                  Эмоции [Q]
+                </button>
+                <div className="flex w-64 items-center gap-3 rounded-2xl border border-white/15 bg-slate-950/60 px-4 py-2.5 backdrop-blur-md">
                   <span className="text-[10px] font-extrabold tracking-widest text-cyan-300 uppercase">
                     Рывок
                   </span>
@@ -2140,11 +2184,11 @@ export default function UnderwaterGame() {
                 <span>•</span>
                 <span>E — способность</span>
                 <span>•</span>
+                <span>Q — эмоции</span>
+                <span>•</span>
                 <span>F — сонар</span>
                 <span>•</span>
                 <span>M — карта</span>
-                <span>•</span>
-                <span>H — фото</span>
               </div>
             </div>
           )}
@@ -2153,7 +2197,12 @@ export default function UnderwaterGame() {
       {/* CAPTURE TRAP INTRO MODAL ("ТЕБЯ ПОЙМАЛИ!" — 3 OUTCOMES!) */}
       {hud.started && hud.escape.phase === "intro" && (
         <div className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-slate-950/78 p-4 backdrop-blur-md">
-          <div className="w-full max-w-lg rounded-3xl border-2 border-rose-400/70 bg-slate-950/96 p-6 shadow-[0_24px_90px_rgba(244,63,94,0.45)]">
+          <div className="w-full max-w-lg rounded-3xl border-2 border-rose-400/70 bg-slate-950/96 p-5 shadow-[0_24px_90px_rgba(244,63,94,0.45)] sm:p-6">
+            <img
+              src="/art/escape-poster.jpg"
+              alt="Побег из аквариума"
+              className="mb-4 h-36 w-full rounded-2xl border border-rose-300/35 object-cover shadow-lg sm:h-44"
+            />
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-black tracking-[0.22em] text-rose-400 uppercase">
                 ТЕБЯ ПОЙМАЛИ В ЛОВУШКУ!

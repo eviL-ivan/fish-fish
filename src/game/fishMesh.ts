@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { getFishScalesBumpTexture } from "./textures";
 import {
   ArmorId,
   FishCustomStyle,
@@ -41,7 +42,6 @@ const ventralGeoCache = new Map<string, THREE.BufferGeometry>();
 const pectoralGeoCache = new Map<string, THREE.BufferGeometry>();
 let sharedEyeWhiteGeo: THREE.SphereGeometry | null = null;
 let sharedEyePupilGeo: THREE.SphereGeometry | null = null;
-let sharedScaleBump: THREE.CanvasTexture | null = null;
 let sharedAnglerBump: THREE.CanvasTexture | null = null;
 
 function getAnglerBumpTexture(): THREE.CanvasTexture {
@@ -138,37 +138,6 @@ function createTaperedCurveGeometry(
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
-}
-
-function getScaleBumpTexture(): THREE.CanvasTexture {
-  if (sharedScaleBump) return sharedScaleBump;
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 128;
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#808080";
-  ctx.fillRect(0, 0, 256, 128);
-
-  for (let row = 0; row < 12; row++) {
-    for (let col = 0; col < 18; col++) {
-      const cx = col * 15 + (row % 2) * 7.5;
-      const cy = row * 11;
-      const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, 8.5);
-      grad.addColorStop(0, "#d0d0d0");
-      grad.addColorStop(0.75, "#909090");
-      grad.addColorStop(1, "#454545");
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 8, -Math.PI * 0.45, Math.PI * 0.45);
-      ctx.fill();
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  sharedScaleBump = tex;
-  return tex;
 }
 
 function getBodyGeometry(skinId: FishSkinId): THREE.BufferGeometry {
@@ -1388,7 +1357,7 @@ export function createFishRig(
   root.scale.setScalar(scale);
 
   const texture = createFishTexture(skin, customStyle);
-  const scaleBump = getScaleBumpTexture();
+  const scaleBump = getFishScalesBumpTexture();
   const bodyGeo = deformableBody
     ? getBodyGeometry(skinId).clone()
     : getBodyGeometry(skinId);

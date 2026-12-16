@@ -17,6 +17,16 @@ interface ShockRing {
   maxScale: number;
 }
 
+export type FishEmoteVfxKind = "heart" | "music" | "sparkle";
+
+interface EmoteSpriteParticle {
+  sprite: THREE.Sprite;
+  mat: THREE.SpriteMaterial;
+  vel: THREE.Vector3;
+  life: number;
+  maxLife: number;
+}
+
 let sharedBokehSprite: THREE.CanvasTexture | null = null;
 
 /** Generates a soft glowing circular bokeh sprite so PointsMaterial NEVER renders hard white squares! */
@@ -64,6 +74,8 @@ export class VisualEffectsManager {
   // 3. Splash Droplets & Expanding Rings
   private splashDrops: SplashDrop[] = [];
   private shockRings: ShockRing[] = [];
+  private emoteSprites: EmoteSpriteParticle[] = [];
+  private emoteTexCache = new Map<FishEmoteVfxKind, THREE.CanvasTexture>();
   private dropGeo = new THREE.SphereGeometry(0.16, 6, 6);
   private ringGeo = new THREE.RingGeometry(0.82, 1.0, 32);
 
@@ -207,6 +219,100 @@ export class VisualEffectsManager {
     }
   }
 
+  private getEmoteTexture(kind: FishEmoteVfxKind): THREE.CanvasTexture {
+    const existing = this.emoteTexCache.get(kind);
+    if (existing) return existing;
+    const c = document.createElement("canvas");
+    c.width = 96;
+    c.height = 96;
+    const ctx = c.getContext("2d")!;
+    ctx.clearRect(0, 0, 96, 96);
+
+    if (kind === "heart") {
+      const grad = ctx.createRadialGradient(42, 36, 4, 48, 48, 40);
+      grad.addColorStop(0, "#fda4af");
+      grad.addColorStop(0.55, "#f43f5e");
+      grad.addColorStop(1, "#be123c");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(48, 78);
+      ctx.bezierCurveTo(18, 58, 12, 34, 28, 22);
+      ctx.bezierCurveTo(38, 14, 48, 24, 48, 32);
+      ctx.bezierCurveTo(48, 24, 58, 14, 68, 22);
+      ctx.bezierCurveTo(84, 34, 78, 58, 48, 78);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.beginPath();
+      ctx.ellipse(34, 32, 6, 4, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === "music") {
+      ctx.fillStyle = "#fde047";
+      ctx.shadowColor = "#38bdf8";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.ellipse(34, 66, 13, 10, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(42, 22, 8, 44);
+      ctx.beginPath();
+      ctx.moveTo(42, 22);
+      ctx.quadraticCurveTo(70, 26, 70, 44);
+      ctx.lineTo(62, 44);
+      ctx.quadraticCurveTo(60, 32, 42, 32);
+      ctx.fill();
+    } else {
+      const grad = ctx.createRadialGradient(48, 48, 2, 48, 48, 40);
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(0.5, "#67e8f9");
+      grad.addColorStop(1, "rgba(244,114,182,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const r = i % 2 === 0 ? 40 : 12;
+        const x = 48 + Math.cos(a) * r;
+        const y = 48 + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.emoteTexCache.set(kind, tex);
+    return tex;
+  }
+
+  public triggerEmoteBurst(pos: THREE.Vector3, kind: FishEmoteVfxKind): void {
+    const tex = this.getEmoteTexture(kind);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.random() * 0.4;
+      const mat = new THREE.SpriteMaterial({
+        map: tex,
+        transparent: true,
+        opacity: 1,
+        depthWrite: false,
+      });
+      const sp = new THREE.Sprite(mat);
+      sp.position.set(
+        pos.x + Math.cos(a) * 1.4,
+        pos.y + 0.6 + (i % 3) * 0.4,
+        pos.z + Math.sin(a) * 1.4
+      );
+      const sz = 1.05 + (i % 3) * 0.25;
+      sp.scale.set(sz, sz, 1);
+      this.scene.add(sp);
+      this.emoteSprites.push({
+        sprite: sp,
+        mat,
+        vel: new THREE.Vector3(Math.cos(a) * 1.6, 2.8 + Math.random() * 1.4, Math.sin(a) * 1.6),
+        life: 0,
+        maxLife: 1.6,
+      });
+    }
+  }
+
   public update(
     dt: number,
     time: number,
@@ -317,6 +423,21 @@ export class VisualEffectsManager {
         this.scene.remove(r.mesh);
         r.mat.dispose();
         this.shockRings.splice(i, 1);
+      }
+    }
+
+    // 5. Update rising cute Fish Emote sprites
+    for (let i = this.emoteSprites.length - 1; i >= 0; i--) {
+      const e = this.emoteSprites[i];
+      e.life += dt;
+      e.sprite.position.addScaledVector(e.vel, dt);
+      e.sprite.position.x += Math.sin(time * 4 + i) * dt * 0.6;
+      const t = Math.min(1, e.life / e.maxLife);
+      e.mat.opacity = 1 - t * t;
+      if (e.life >= e.maxLife) {
+        this.scene.remove(e.sprite);
+        e.mat.dispose();
+        this.emoteSprites.splice(i, 1);
       }
     }
   }

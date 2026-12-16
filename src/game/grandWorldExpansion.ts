@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { getRuinsTexture } from "./textures";
 import { TournamentId } from "./types";
 import { getTerrainHeight, WATER_SURFACE_Y } from "./worldBuilder";
 
@@ -44,6 +45,15 @@ interface GuardFish {
   yOffset: number;
 }
 
+interface JellyTrampoline {
+  group: THREE.Group;
+  cap: THREE.Mesh;
+  pos: THREE.Vector3;
+  phase: number;
+  bounceAnim: number;
+  cooldown: number;
+}
+
 interface ActiveTargetEntity {
   mesh: THREE.Group;
   pos: THREE.Vector3;
@@ -67,6 +77,7 @@ export interface GrandWorldUpdateResult {
   popupText: string | null;
   gooseEggFound: boolean;
   skyRingPassed: boolean;
+  jellyBounce: boolean;
   damageTaken: number;
   playedSound: "pearl" | "ring" | "fanfare" | "hit" | "goose" | null;
   activityWonKind:
@@ -98,6 +109,7 @@ export class GrandWorldExpansionManager {
   private mines: NavalMine[] = [];
   private skyRings: SkyRing[] = [];
   private royalGuards: GuardFish[] = [];
+  private trampolines: JellyTrampoline[] = [];
   private targets: ActiveTargetEntity[] = [];
   private bolts: PlayerBolt[] = [];
 
@@ -130,6 +142,7 @@ export class GrandWorldExpansionManager {
     this.buildThreeOuterVillagesAndTaverns();
     this.buildRoyalKingdomCastle();
     this.buildTropicalPalmIslandsAndSkyRings();
+    this.buildJellyTrampolines();
     this.buildTwelveGeese();
     this.buildDeepOceanDangers();
     scene.add(this.worldRoot, this.activityRoot);
@@ -370,10 +383,14 @@ export class GrandWorldExpansionManager {
     const gy = getTerrainHeight(cx, cz);
     KINGDOM_POS.y = gy + 10;
 
+    const ruinsTex = getRuinsTexture();
     const marble = new THREE.MeshStandardMaterial({
-      color: 0xf8fafc,
-      roughness: 0.35,
-      metalness: 0.25,
+      color: 0xffffff,
+      map: ruinsTex.map,
+      bumpMap: ruinsTex.bumpMap,
+      bumpScale: 0.35,
+      roughness: 0.38,
+      metalness: 0.22,
     });
     const gold = new THREE.MeshStandardMaterial({
       color: 0xfacc15,
@@ -477,6 +494,69 @@ export class GrandWorldExpansionManager {
     }
 
     this.worldRoot.add(castle);
+  }
+
+  private buildJellyTrampolines(): void {
+    const spots: [number, number][] = [
+      [-88, 38],
+      [-48, 72],
+      [25, 108],
+      [76, 134],
+      [660, 650],
+    ];
+    const capColors = [0xf472b6, 0x22d3ee, 0xc084fc, 0xfb7185, 0x34d399];
+    const rimMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9 });
+    const tentMat = new THREE.MeshBasicMaterial({
+      color: 0xfbcfe8,
+      transparent: true,
+      opacity: 0.72,
+    });
+
+    spots.forEach(([x, z], idx) => {
+      const gy = getTerrainHeight(x, z);
+      const pos = new THREE.Vector3(x, gy + 4.5, z);
+      const col = capColors[idx % capColors.length];
+      const capMat = new THREE.MeshPhysicalMaterial({
+        color: col,
+        emissive: col,
+        emissiveIntensity: 0.68,
+        transparent: true,
+        opacity: 0.84,
+        roughness: 0.14,
+        clearcoat: 0.8,
+      });
+
+      const grp = new THREE.Group();
+      grp.position.copy(pos);
+
+      const cap = new THREE.Mesh(
+        new THREE.SphereGeometry(4.2, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
+        capMat
+      );
+      cap.scale.set(1, 0.58, 1);
+
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(4.05, 0.26, 8, 28), rimMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = -0.15;
+
+      grp.add(cap, rim);
+      for (let t = 0; t < 6; t++) {
+        const a = (t / 6) * Math.PI * 2;
+        const tent = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.06, 4.2, 6), tentMat);
+        tent.position.set(Math.cos(a) * 2.2, -2.1, Math.sin(a) * 2.2);
+        grp.add(tent);
+      }
+
+      this.worldRoot.add(grp);
+      this.trampolines.push({
+        group: grp,
+        cap,
+        pos,
+        phase: idx * 1.3,
+        bounceAnim: 0,
+        cooldown: 0,
+      });
+    });
   }
 
   /** 12 Hilarious Animated 3D Swimming Geese (Гуськи!) paddling & honking across the ocean surface! */
@@ -874,6 +954,7 @@ export class GrandWorldExpansionManager {
       popupText: null,
       gooseEggFound: false,
       skyRingPassed: false,
+      jellyBounce: false,
       damageTaken: 0,
       playedSound: null,
       activityWonKind: null,
@@ -934,6 +1015,26 @@ export class GrandWorldExpansionManager {
         res.playedSound = "ring";
         res.popupText = "НЕБЕСНОЕ КОЛЬЦО +5 ж.!";
         res.toast = "Высший пилотаж! Пролёт через Небесное Кольцо (+5 ж., +15 XP)!";
+      }
+    }
+
+    // 1.75 Animate 5 Bouncy 3D Jellyfish Trampolines!
+    for (const tr of this.trampolines) {
+      if (tr.cooldown > 0) tr.cooldown -= dt;
+      if (tr.bounceAnim > 0) tr.bounceAnim = Math.max(0, tr.bounceAnim - dt * 2.6);
+      const breath = 1 + Math.sin(time * 2.4 + tr.phase) * 0.05;
+      const spring = 1 + Math.sin(tr.bounceAnim * Math.PI * 2) * 0.28 * tr.bounceAnim;
+      tr.cap.scale.set(breath * spring, (0.58 * breath) / spring, breath * spring);
+      tr.group.position.y = tr.pos.y + Math.sin(time * 1.5 + tr.phase) * 0.45;
+
+      if (tr.cooldown <= 0 && tr.pos.distanceTo(playerPos) < 5.2) {
+        tr.cooldown = 1.6;
+        tr.bounceAnim = 1.0;
+        res.jellyBounce = true;
+        res.pearlsGained += 2;
+        res.xpGained += 10;
+        res.playedSound = "ring";
+        res.popupText = "БОЙНГ! Медуза-батут +2 ж.!";
       }
     }
 

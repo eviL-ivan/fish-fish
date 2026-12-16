@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import React, { useState } from "react";
@@ -101,9 +102,15 @@ export default function GrandWorldModal({
   return (
     <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-slate-950/72 p-3 backdrop-blur-md sm:p-5">
       <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-amber-300/35 bg-slate-950/95 shadow-[0_24px_90px_rgba(0,0,0,0.85)]">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 p-4 sm:p-5">
-          <div>
+        {/* Illustrated Tavern & Kingdom Header Banner */}
+        <div className="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden border-b border-white/10 p-4 sm:p-5">
+          <img
+            src="/art/tavern-banner.jpg"
+            alt=""
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/65 to-slate-950/85" />
+          <div className="relative z-10">
             <div className="text-[10px] font-black tracking-[0.22em] text-amber-300 uppercase">
               Империя Океана • Ник: {empire.nickname} • Рост {currentGrowth.scaleMult}×
             </div>
@@ -113,7 +120,7 @@ export default function GrandWorldModal({
                 : "Штаб Приключений и GTA-Гараж"}
             </h2>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="relative z-10 flex items-center gap-2">
             <span className="rounded-xl border border-amber-300/35 bg-amber-400/15 px-3 py-1.5 text-xs font-black text-amber-200">
               Жемчуг: {currency}
             </span>

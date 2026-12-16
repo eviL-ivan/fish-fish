@@ -169,6 +169,8 @@ export class UnderwaterEngine {
   private turboElixirTimer = 0;
   private treasureMapTimer = 0;
   private geyserUpwardVel = 0;
+  private flipRollTimer = 0;
+  private emoteCycleIdx = 0;
   private airVelY = 0;
   private aboveWater = false;
   private hoboBreachWashCount = 0;
@@ -853,6 +855,15 @@ export class UnderwaterEngine {
       this.toggleTimeMode();
     } else if (code === "KeyV") {
       this.toggleCameraMode();
+    } else if (code === "KeyQ") {
+      const kinds: ("heart" | "flip" | "music" | "feed")[] = [
+        "heart",
+        "flip",
+        "music",
+        "feed",
+      ];
+      this.triggerFishEmote(kinds[this.emoteCycleIdx % kinds.length]);
+      this.emoteCycleIdx++;
     }
   };
 
@@ -1681,6 +1692,65 @@ export class UnderwaterEngine {
     this.vehicles.setVehicle("none");
     this.audio.playBubble(0.95);
     this.showToast("Ты вышел из транспорта", 2.0);
+    this.emitHud();
+  }
+
+  public triggerFishEmote(kind: "heart" | "flip" | "music" | "feed"): void {
+    if (!this.started || this.showIntroStory) return;
+    this.audio.resume();
+    if (kind === "heart") {
+      this.vfx.triggerEmoteBurst(this.playerPos, "heart");
+      this.schools.inviteNearbyFish(this.playerPos, 35);
+      this.audio.playPearl();
+      this.showToast(
+        "Ты послал сердечки — ближайшие рыбки улыбаются и подплывают ближе!",
+        2.8
+      );
+    } else if (kind === "flip") {
+      this.flipRollTimer = 0.75;
+      this.vfx.triggerEmoteBurst(this.playerPos, "sparkle");
+      this.vfx.triggerAbilityBurst(this.playerPos, "#f472b6", 7);
+      this.registerCombo("Сальто-кувырок!", 1);
+      this.audio.playRing(1.45);
+    } else if (kind === "music") {
+      this.vfx.triggerEmoteBurst(this.playerPos, "music");
+      this.audio.playPearl();
+      this.audio.playRing(1.25);
+      this.stamina = Math.min(100, this.stamina + 20);
+      this.showToast(
+        "Весёлые музыкальные пузырьки! Стая и питомцы танцуют!",
+        2.8
+      );
+    } else {
+      const cosP = Math.cos(this.pitch);
+      const fwd = new THREE.Vector3(
+        Math.sin(this.yaw) * cosP,
+        Math.sin(this.pitch),
+        Math.cos(this.yaw) * cosP
+      );
+      let spawned = 0;
+      for (const f of this.foodFlakes) {
+        if (f.life <= 0 && spawned < 6) {
+          f.mesh.position
+            .copy(this.playerPos)
+            .addScaledVector(fwd, 3.2)
+            .add(
+              new THREE.Vector3(
+                (Math.random() - 0.5) * 2.5,
+                Math.random() * 1.6,
+                (Math.random() - 0.5) * 2.5
+              )
+            );
+          f.mesh.visible = true;
+          f.velY = -0.35 - Math.random() * 0.25;
+          f.life = 4.2;
+          spawned++;
+        }
+      }
+      this.audio.playBubble(1.4);
+      this.stamina = Math.min(100, this.stamina + 25);
+      this.showToast("Ты угостил друзей и питомца золотым кормом!", 2.8);
+    }
     this.emitHud();
   }
 
@@ -2732,9 +2802,21 @@ export class UnderwaterEngine {
       Math.min(1, dt * 6.5)
     );
 
+    if (this.flipRollTimer > 0) {
+      this.flipRollTimer = Math.max(0, this.flipRollTimer - dt);
+    }
+    const flipRollOffset =
+      this.flipRollTimer > 0
+        ? ((0.75 - this.flipRollTimer) / 0.75) * Math.PI * 2
+        : 0;
+
     this.playerRig.root.position.copy(this.playerPos);
     this.playerRig.root.rotation.order = "YXZ";
-    this.playerRig.root.rotation.set(-this.pitch, this.yaw, this.roll);
+    this.playerRig.root.rotation.set(
+      -this.pitch,
+      this.yaw,
+      this.roll + flipRollOffset
+    );
 
     const speedRatio = THREE.MathUtils.clamp(
       Math.abs(this.speed) / 22,
@@ -3453,6 +3535,12 @@ export class UnderwaterEngine {
       this.ringBoostTimer = 2.6;
       this.stamina = 100;
       this.registerCombo("Пилотаж в небе!", 2);
+    }
+    if (gwRes.jellyBounce) {
+      this.geyserUpwardVel = 34;
+      this.stamina = 100;
+      this.registerCombo("Батут-прыжок!", 1);
+      this.vfx.triggerAbilityBurst(this.playerPos, "#f472b6", 12);
     }
     if (gwRes.activityWonKind === "guild_war") {
       this.progression.guildWins++;

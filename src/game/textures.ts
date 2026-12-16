@@ -1,6 +1,30 @@
 import * as THREE from "three";
 
-const cache = new Map<string, THREE.CanvasTexture>();
+const cache = new Map<string, THREE.Texture>();
+let sharedLoader: THREE.TextureLoader | null = null;
+
+function loadPaintedTexture(
+  url: string,
+  repeatX: number,
+  repeatY: number,
+  isColor = true
+): THREE.Texture {
+  const key = `img:${url}:${repeatX}:${repeatY}:${isColor}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+  if (!sharedLoader) sharedLoader = new THREE.TextureLoader();
+  const tex = sharedLoader.load(url);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getFishScalesBumpTexture(): THREE.Texture {
+  return loadPaintedTexture("/textures/fish-scales.jpg", 3, 2, false);
+}
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement("canvas");
@@ -11,169 +35,29 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
 }
 
 export function getSandTextures(): {
-  map: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
+  map: THREE.Texture;
+  bumpMap: THREE.Texture;
 } {
-  if (cache.has("sand-map") && cache.has("sand-bump")) {
-    return {
-      map: cache.get("sand-map")!,
-      bumpMap: cache.get("sand-bump")!,
-    };
-  }
-
-  const size = 512;
-  const [cMap, ctxM] = makeCanvas(size, size);
-  const [cBump, ctxB] = makeCanvas(size, size);
-
-  // Warm sunlit ocean sand base
-  ctxM.fillStyle = "#d9c29c";
-  ctxM.fillRect(0, 0, size, size);
-
-  ctxB.fillStyle = "#808080";
-  ctxB.fillRect(0, 0, size, size);
-
-  // Sculpted underwater sand ripples (periodic so they tile seamlessly)
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x += 2) {
-      const nx = (x / size) * Math.PI * 2;
-      const ny = (y / size) * Math.PI * 2;
-      const wave =
-        Math.sin(ny * 10 + Math.sin(nx * 2) * 1.6) * 0.5 +
-        Math.sin(ny * 20 - nx * 2) * 0.18;
-
-      const shade = Math.floor(128 + wave * 65);
-      ctxB.fillStyle = `rgb(${shade},${shade},${shade})`;
-      ctxB.fillRect(x, y, 2, 1);
-
-      const r = Math.min(255, Math.max(0, Math.floor(216 + wave * 18)));
-      const g = Math.min(255, Math.max(0, Math.floor(193 + wave * 17)));
-      const b = Math.min(255, Math.max(0, Math.floor(153 + wave * 15)));
-      ctxM.fillStyle = `rgb(${r},${g},${b})`;
-      ctxM.fillRect(x, y, 2, 1);
-    }
-  }
-
-  // Fine sand grains & tiny coral shell flecks
-  for (let i = 0; i < 6500; i++) {
-    const x = Math.random() * size;
-    const y = Math.random() * size;
-    const r = Math.random() * 1.8 + 0.4;
-    const bright = Math.random() > 0.5;
-    ctxM.fillStyle = bright
-      ? "rgba(255, 246, 224, 0.35)"
-      : "rgba(145, 118, 86, 0.25)";
-    ctxM.fillRect(x, y, r, r);
-
-    ctxB.fillStyle = bright ? "rgba(210,210,210,0.35)" : "rgba(65,65,65,0.35)";
-    ctxB.fillRect(x, y, r, r);
-  }
-
-  // Occasional colorful shell/pebble speckles
-  const shellColors = ["#f4dcd6", "#c6d8d3", "#e8c4a2", "#9bb5b0"];
-  for (let i = 0; i < 240; i++) {
-    ctxM.fillStyle = shellColors[i % shellColors.length];
-    ctxM.beginPath();
-    ctxM.ellipse(
-      Math.random() * size,
-      Math.random() * size,
-      1.5 + Math.random() * 2.5,
-      1 + Math.random() * 1.5,
-      Math.random() * Math.PI,
-      0,
-      Math.PI * 2
-    );
-    ctxM.fill();
-  }
-
-  const map = new THREE.CanvasTexture(cMap);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(14, 14);
-  map.colorSpace = THREE.SRGBColorSpace;
-
-  const bumpMap = new THREE.CanvasTexture(cBump);
-  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(14, 14);
-
-  cache.set("sand-map", map);
-  cache.set("sand-bump", bumpMap);
-  return { map, bumpMap };
+  return {
+    map: loadPaintedTexture("/textures/seabed-sand.jpg", 14, 14, true),
+    bumpMap: loadPaintedTexture("/textures/seabed-sand.jpg", 14, 14, false),
+  };
 }
 
 export function getRockTextures(): {
-  map: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
+  map: THREE.Texture;
+  bumpMap: THREE.Texture;
 } {
-  if (cache.has("rock-map") && cache.has("rock-bump")) {
-    return {
-      map: cache.get("rock-map")!,
-      bumpMap: cache.get("rock-bump")!,
-    };
-  }
-
-  const size = 256;
-  const [cMap, ctxM] = makeCanvas(size, size);
-  const [cBump, ctxB] = makeCanvas(size, size);
-
-  ctxM.fillStyle = "#3f5866";
-  ctxM.fillRect(0, 0, size, size);
-  ctxB.fillStyle = "#7a7a7a";
-  ctxB.fillRect(0, 0, size, size);
-
-  // Layered underwater limestone strata + sea moss
-  for (let i = 0; i < 42; i++) {
-    const y = Math.random() * size;
-    const h = 6 + Math.random() * 24;
-    const colors = [
-      "rgba(70, 96, 108, 0.5)",
-      "rgba(42, 66, 78, 0.55)",
-      "rgba(56, 110, 98, 0.35)",
-      "rgba(96, 118, 122, 0.35)",
-    ];
-    ctxM.fillStyle = colors[i % colors.length];
-    ctxM.fillRect(0, y, size, h);
-
-    const bVal = 90 + Math.floor(Math.random() * 90);
-    ctxB.fillStyle = `rgba(${bVal},${bVal},${bVal},0.45)`;
-    ctxB.fillRect(0, y, size, h);
-  }
-
-  // Porous reef pits and barnacle dots
-  for (let i = 0; i < 1200; i++) {
-    const x = Math.random() * size;
-    const y = Math.random() * size;
-    const rad = 1 + Math.random() * 4.5;
-    const isDark = Math.random() > 0.42;
-    ctxM.fillStyle = isDark
-      ? "rgba(22, 36, 46, 0.32)"
-      : "rgba(118, 165, 148, 0.28)";
-    ctxM.beginPath();
-    ctxM.arc(x, y, rad, 0, Math.PI * 2);
-    ctxM.fill();
-
-    ctxB.fillStyle = isDark ? "rgba(30,30,30,0.45)" : "rgba(225,225,225,0.4)";
-    ctxB.beginPath();
-    ctxB.arc(x, y, rad, 0, Math.PI * 2);
-    ctxB.fill();
-  }
-
-  const map = new THREE.CanvasTexture(cMap);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(2, 2);
-  map.colorSpace = THREE.SRGBColorSpace;
-
-  const bumpMap = new THREE.CanvasTexture(cBump);
-  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(2, 2);
-
-  cache.set("rock-map", map);
-  cache.set("rock-bump", bumpMap);
-  return { map, bumpMap };
+  return {
+    map: loadPaintedTexture("/textures/reef-rock.jpg", 2, 2, true),
+    bumpMap: loadPaintedTexture("/textures/reef-rock.jpg", 2, 2, false),
+  };
 }
 
 export function getBrainCoralTextures(
   baseHex: string,
   ridgeHex: string
-): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
+): { map: THREE.Texture; bumpMap: THREE.Texture } {
   const key = `brain-${baseHex}-${ridgeHex}`;
   if (cache.has(key + "-m") && cache.has(key + "-b")) {
     return {
@@ -234,74 +118,16 @@ export function getBrainCoralTextures(
 }
 
 export function getRuinsTexture(): {
-  map: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
+  map: THREE.Texture;
+  bumpMap: THREE.Texture;
 } {
-  if (cache.has("ruins-m") && cache.has("ruins-b")) {
-    return {
-      map: cache.get("ruins-m")!,
-      bumpMap: cache.get("ruins-b")!,
-    };
-  }
-
-  const size = 256;
-  const [cMap, ctxM] = makeCanvas(size, size);
-  const [cBump, ctxB] = makeCanvas(size, size);
-
-  ctxM.fillStyle = "#799194";
-  ctxM.fillRect(0, 0, size, size);
-  ctxB.fillStyle = "#b5b5b5";
-  ctxB.fillRect(0, 0, size, size);
-
-  // Carved stone blocks
-  const rows = 8;
-  const rowH = size / rows;
-  ctxM.strokeStyle = "#3c5259";
-  ctxM.lineWidth = 3;
-  ctxB.strokeStyle = "#262626";
-  ctxB.lineWidth = 4;
-
-  for (let r = 0; r < rows; r++) {
-    const y = r * rowH;
-    const offset = (r % 2) * 32;
-    for (let x = -32; x < size + 32; x += 64) {
-      const tint = 112 + Math.floor(Math.random() * 28);
-      ctxM.fillStyle = `rgb(${tint}, ${tint + 18}, ${tint + 20})`;
-      ctxM.fillRect(x + offset + 2, y + 2, 60, rowH - 4);
-      ctxM.strokeRect(x + offset, y, 64, rowH);
-      ctxB.strokeRect(x + offset, y, 64, rowH);
-    }
-  }
-
-  // Turquoise sea moss patches & glowing ancient runes hint
-  for (let i = 0; i < 60; i++) {
-    ctxM.fillStyle = "rgba(45, 155, 132, 0.25)";
-    ctxM.beginPath();
-    ctxM.arc(
-      Math.random() * size,
-      Math.random() * size,
-      6 + Math.random() * 14,
-      0,
-      Math.PI * 2
-    );
-    ctxM.fill();
-  }
-
-  const map = new THREE.CanvasTexture(cMap);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(3, 2);
-  map.colorSpace = THREE.SRGBColorSpace;
-
-  const bumpMap = new THREE.CanvasTexture(cBump);
-  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(3, 2);
-
-  cache.set("ruins-m", map);
-  cache.set("ruins-b", bumpMap);
-  return { map, bumpMap };
+  return {
+    map: loadPaintedTexture("/textures/atlantis-ruins.jpg", 2, 2, true),
+    bumpMap: loadPaintedTexture("/textures/atlantis-ruins.jpg", 2, 2, false),
+  };
 }
 
-export function getKelpTexture(): THREE.CanvasTexture {
+export function getKelpTexture(): THREE.Texture {
   if (cache.has("kelp")) return cache.get("kelp")!;
   const [canvas, ctx] = makeCanvas(64, 256);
 
@@ -335,7 +161,7 @@ export function getKelpTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function getMantaTexture(): THREE.CanvasTexture {
+export function getMantaTexture(): THREE.Texture {
   if (cache.has("manta")) return cache.get("manta")!;
   const [canvas, ctx] = makeCanvas(256, 256);
 
@@ -376,8 +202,8 @@ export function getMantaTexture(): THREE.CanvasTexture {
 }
 
 export function getWoodPlankTextures(): {
-  map: THREE.CanvasTexture;
-  bumpMap: THREE.CanvasTexture;
+  map: THREE.Texture;
+  bumpMap: THREE.Texture;
 } {
   if (cache.has("wood-m") && cache.has("wood-b")) {
     return { map: cache.get("wood-m")!, bumpMap: cache.get("wood-b")! };
@@ -446,7 +272,7 @@ export function getWoodPlankTextures(): {
   return { map, bumpMap };
 }
 
-export function getSeagrassTexture(): THREE.CanvasTexture {
+export function getSeagrassTexture(): THREE.Texture {
   if (cache.has("seagrass")) return cache.get("seagrass")!;
   const [canvas, ctx] = makeCanvas(64, 128);
   ctx.clearRect(0, 0, 64, 128);
@@ -471,7 +297,7 @@ export function getSeagrassTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function getWhaleTexture(): THREE.CanvasTexture {
+export function getWhaleTexture(): THREE.Texture {
   if (cache.has("whale")) return cache.get("whale")!;
   const [canvas, ctx] = makeCanvas(256, 128);
   const grad = ctx.createLinearGradient(0, 0, 0, 128);
