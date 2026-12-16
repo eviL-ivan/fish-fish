@@ -9,6 +9,7 @@ import {
 } from "./CompassAndStoryHud";
 import FishStudioModal from "./FishStudioModal";
 import GameMenuModal, { MenuTab } from "./GameMenuModal";
+import GrandWorldModal from "./GrandWorldModal";
 import MiniMap from "./MiniMap";
 import MobileControls, { VirtualInputState } from "./MobileControls";
 import NpcDialogModal from "./NpcDialogModal";
@@ -178,6 +179,36 @@ const INITIAL_HUD: HudState = {
     escapesCompleted: [],
     trapNearbyName: null,
   },
+  empire: {
+    nickname: "Капитан Рыбка",
+    depthZoneLabel: "Солнечная зона",
+    armorId: "none",
+    ownedArmors: ["none"],
+    growthStage: 0,
+    guildId: "none",
+    guildRating: 0,
+    guildWins: 0,
+    tournamentWins: 0,
+    kingdomOwned: false,
+    kingdomUnderSiege: false,
+    kingdomLost: false,
+    kingdomTreasury: 0,
+    siegesDefended: 0,
+    ownedVehicles: [],
+    activeVehicle: "none",
+    geeseEggsFound: 0,
+    claimedContracts: [],
+    activeActivity: {
+      kind: "none",
+      title: "",
+      subtitle: "",
+      progress: 0,
+      target: 1,
+      timeLeft: 0,
+      playerHp: 100,
+      playerMaxHp: 100,
+    },
+  },
   unlockedAchievements: [],
   minimap: {
     playerX: 0,
@@ -256,6 +287,7 @@ export default function UnderwaterGame() {
   const [homeDecorOpen, setHomeDecorOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [atlasOpen, setAtlasOpen] = useState(false);
+  const [empireOpen, setEmpireOpen] = useState(false);
   const [photoMode, setPhotoMode] = useState(false);
   const [touchUiEnabled, setTouchUiEnabled] = useState(false);
   const [splashPhase, setSplashPhase] = useState<"intro" | "fading" | "done">(
@@ -296,6 +328,8 @@ export default function UnderwaterGame() {
         setBuilderOpen((prev) => !prev);
       } else if (e.code === "KeyM") {
         setAtlasOpen((prev) => !prev);
+      } else if (e.code === "KeyI") {
+        setEmpireOpen((prev) => !prev);
       } else if (e.code === "KeyH") {
         setPhotoMode((prev) => !prev);
       }
@@ -866,18 +900,21 @@ export default function UnderwaterGame() {
                 >
                   УР.{hud.fishLevel}
                 </button>
-                <span className="text-amber-200">Жемчуг {hud.currency}</span>
-                <span className="text-white/20">|</span>
                 <button
                   type="button"
-                  onClick={() => handleOpenMenu("atlas")}
-                  className="cursor-pointer text-cyan-100 hover:text-white"
+                  onClick={() => setEmpireOpen(true)}
+                  title="Изменить Ник, Броню, Рост и Королевство"
+                  className="hidden cursor-pointer text-white hover:text-amber-200 sm:inline"
                 >
-                  Реликвии {hud.relicsFound}/{hud.totalRelics}
+                  {hud.empire.nickname}
                 </button>
+                <span className="hidden text-white/20 sm:inline">|</span>
+                <span className="text-amber-200">Жемчуг {hud.currency}</span>
                 <span className="hidden text-white/20 md:inline">|</span>
                 <span className="hidden text-sky-200 md:inline">
-                  {hud.aboveWater ? "В воздухе!" : `${hud.depth} м`}
+                  {hud.aboveWater
+                    ? hud.empire.depthZoneLabel
+                    : `${hud.depth} м • ${hud.empire.depthZoneLabel}`}
                 </span>
               </div>
 
@@ -901,6 +938,7 @@ export default function UnderwaterGame() {
                 hud.activeMap === "main_ocean" &&
                 !hud.dungeon.active &&
                 !hud.home.inside &&
+                hud.escape.phase === "none" &&
                 hud.oceanEvent.id !== "calm" && (
                   <div className="pointer-events-auto w-full max-w-[270px] rounded-2xl border border-cyan-300/45 bg-slate-950/75 px-3.5 py-2 shadow-lg backdrop-blur-md">
                     <div className="flex items-center justify-between gap-2">
@@ -1141,6 +1179,38 @@ export default function UnderwaterGame() {
                   onClick={() => {
                     setBuilderOpen(false);
                     setStudioOpen(false);
+                    setAtlasOpen(false);
+                    setEmpireOpen((v) => !v);
+                  }}
+                  className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-black backdrop-blur-md transition ${
+                    hud.empire.kingdomUnderSiege
+                      ? "animate-pulse border-rose-300 bg-rose-500/80 text-white"
+                      : empireOpen
+                        ? "border-amber-300 bg-amber-400/30 text-amber-50"
+                        : "border-amber-300/45 bg-slate-950/65 text-amber-200 hover:bg-amber-400/20"
+                  }`}
+                >
+                  {hud.empire.kingdomUnderSiege ? "ОСАДА!" : "Империя"}
+                </button>
+              )}
+
+              {hud.empire.activeVehicle !== "none" && (
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.exitVehicle()}
+                  className="cursor-pointer rounded-xl border border-rose-300/50 bg-rose-500/25 px-3 py-2 text-xs font-black text-rose-100 backdrop-blur-md hover:bg-rose-500/40"
+                >
+                  Выйти из авто
+                </button>
+              )}
+
+              {!isRacing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBuilderOpen(false);
+                    setStudioOpen(false);
+                    setEmpireOpen(false);
                     setAtlasOpen((a) => !a);
                   }}
                   className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-extrabold backdrop-blur-md transition ${
@@ -1327,6 +1397,47 @@ export default function UnderwaterGame() {
               hud.escape.phase === "escaping" ? "top-14" : "top-28"
             }`}
           >
+            {/* LIVE 3.0 GUILD WAR / KINGDOM SIEGE / TOURNAMENT HUD BAR */}
+            {hud.empire.activeActivity.kind !== "none" && !hud.paused && (
+              <div className="pointer-events-auto w-full rounded-2xl border border-amber-300/60 bg-slate-950/88 px-4 py-2.5 shadow-[0_0_32px_rgba(251,191,36,0.35)] backdrop-blur-xl">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-black tracking-[0.16em] text-amber-300 uppercase">
+                    {hud.empire.activeActivity.title}
+                  </span>
+                  <span className="font-mono text-[11px] font-black text-white">
+                    {hud.empire.activeActivity.progress}/
+                    {hud.empire.activeActivity.target} •{" "}
+                    {hud.empire.activeActivity.timeLeft}с
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/15">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 transition-all duration-150"
+                    style={{
+                      width: `${Math.round(
+                        (hud.empire.activeActivity.progress /
+                          Math.max(1, hud.empire.activeActivity.target)) *
+                          100
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] font-bold text-cyan-100/85">
+                  <span>
+                    HP: {hud.empire.activeActivity.playerHp}/
+                    {hud.empire.activeActivity.playerMaxHp}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.triggerAttack()}
+                    className="cursor-pointer rounded-lg bg-amber-400 px-2.5 py-0.5 text-[10px] font-black text-slate-950 hover:brightness-110"
+                  >
+                    Огонь [F / клик]
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* 3D CAPTURE ESCAPE MISSION HUD BAR (АТАК / Зоомагазин / Квартира людей!) */}
             {hud.escape.phase === "escaping" && !hud.paused && (
               <div className="pointer-events-auto w-full rounded-2xl border border-rose-400/60 bg-slate-950/88 px-4 py-2.5 shadow-[0_0_32px_rgba(244,63,94,0.38)] backdrop-blur-xl">
@@ -1921,7 +2032,9 @@ export default function UnderwaterGame() {
                 inDungeon={
                   hud.dungeon.active ||
                   (hud.boss.active && !hud.boss.defeated) ||
-                  hud.escape.phase === "escaping"
+                  hud.escape.phase === "escaping" ||
+                  hud.empire.activeActivity.kind !== "none" ||
+                  hud.empire.activeVehicle !== "none"
                 }
                 onAttack={() => engineRef.current?.triggerAttack()}
               />
@@ -2044,6 +2157,31 @@ export default function UnderwaterGame() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* EMPIRE, GTA GARAGE, ARMOR, GROWTH, GUILDS, TOURNAMENTS, TAVERN & KINGDOM MODAL */}
+      {hud.started && empireOpen && (
+        <GrandWorldModal
+          currency={hud.currency}
+          empire={hud.empire}
+          onSetNickname={(nick) => engineRef.current?.setNickname(nick)}
+          onBuyOrEquipArmor={(id) => engineRef.current?.buyOrEquipArmor(id)}
+          onEvolveGrowth={() => engineRef.current?.evolveGrowthStage()}
+          onJoinGuild={(id) => engineRef.current?.joinGuild(id)}
+          onStartGuildWar={() => engineRef.current?.startGuildWar()}
+          onStartTournament={(id) => engineRef.current?.startTournament(id)}
+          onBuyTavernDrink={(id) => engineRef.current?.buyTavernDrink(id)}
+          onClaimContract={(id) => engineRef.current?.claimNoticeContract(id)}
+          onClaimKingdom={() => engineRef.current?.claimKingdom()}
+          onCollectTaxes={() => engineRef.current?.collectKingdomTaxes()}
+          onStartKingdomSiege={() =>
+            engineRef.current?.launchKingdomSiegeOrReconquest()
+          }
+          onBuyOrToggleVehicle={(id) =>
+            engineRef.current?.buyOrToggleVehicle(id)
+          }
+          onClose={() => setEmpireOpen(false)}
+        />
       )}
 
       {/* WORLD ATLAS & EXPEDITION MAPS MODAL */}

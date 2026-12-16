@@ -2,12 +2,16 @@ import {
   ACHIEVEMENT_DEFS,
   AchievementDef,
   AchievementId,
+  ARMOR_DEFS,
+  ArmorId,
   BUILDING_DEFS,
   BuildingTypeId,
   DEFAULT_CUSTOM_STYLE,
   EscapeScenarioId,
   FishCustomStyle,
   FishSkinConfig,
+  GROWTH_STAGES,
+  GuildId,
   HomeFurnitureId,
   HomeResources,
   PlacedBuilding,
@@ -15,6 +19,7 @@ import {
   UPGRADE_DEFS,
   UpgradeId,
   UpgradeLevels,
+  VehicleId,
 } from "./types";
 
 const STORAGE_KEY = "coral_drift_save_v5";
@@ -59,6 +64,21 @@ export interface SavedProgress {
   krakenDefeatedCount: number;
   galleonTreasuresEver: number;
   escapedScenarios: EscapeScenarioId[];
+  // 3.0 Empire, Nickname, Armor, Growth, Guilds, Kingdom & GTA Vehicles
+  nickname: string;
+  armorId: ArmorId;
+  ownedArmors: ArmorId[];
+  growthStage: number;
+  guildId: GuildId;
+  guildRating: number;
+  guildWins: number;
+  tournamentWins: number;
+  kingdomOwned: boolean;
+  kingdomLost: boolean;
+  siegesDefended: number;
+  ownedVehicles: Exclude<VehicleId, "none">[];
+  geeseEggsFound: number;
+  claimedContracts: string[];
 }
 
 export const DEFAULT_UPGRADES: UpgradeLevels = {
@@ -117,6 +137,21 @@ export class ProgressionManager {
   public krakenDefeatedCount = 0;
   public galleonTreasuresEver = 0;
   public escapedScenarios = new Set<EscapeScenarioId>();
+  // 3.0 Empire & GTA Vehicles
+  public nickname = "Капитан Рыбка";
+  public armorId: ArmorId = "none";
+  public ownedArmors = new Set<ArmorId>(["none"]);
+  public growthStage = 0;
+  public guildId: GuildId = "none";
+  public guildRating = 0;
+  public guildWins = 0;
+  public tournamentWins = 0;
+  public kingdomOwned = false;
+  public kingdomLost = false;
+  public siegesDefended = 0;
+  public ownedVehicles = new Set<Exclude<VehicleId, "none">>();
+  public geeseEggsFound = 0;
+  public claimedContracts = new Set<string>();
 
   constructor() {
     this.load();
@@ -234,6 +269,39 @@ export class ProgressionManager {
       if (Array.isArray(parsed.escapedScenarios)) {
         this.escapedScenarios = new Set(parsed.escapedScenarios);
       }
+      if (typeof parsed.nickname === "string" && parsed.nickname.trim()) {
+        this.nickname = parsed.nickname.trim().slice(0, 20);
+      }
+      if (parsed.armorId) this.armorId = parsed.armorId;
+      if (Array.isArray(parsed.ownedArmors)) {
+        this.ownedArmors = new Set(["none", ...parsed.ownedArmors]);
+      }
+      if (typeof parsed.growthStage === "number") {
+        this.growthStage = Math.max(
+          0,
+          Math.min(GROWTH_STAGES.length - 1, parsed.growthStage)
+        );
+      }
+      if (parsed.guildId) this.guildId = parsed.guildId;
+      if (typeof parsed.guildRating === "number")
+        this.guildRating = parsed.guildRating;
+      if (typeof parsed.guildWins === "number") this.guildWins = parsed.guildWins;
+      if (typeof parsed.tournamentWins === "number")
+        this.tournamentWins = parsed.tournamentWins;
+      if (typeof parsed.kingdomOwned === "boolean")
+        this.kingdomOwned = parsed.kingdomOwned;
+      if (typeof parsed.kingdomLost === "boolean")
+        this.kingdomLost = parsed.kingdomLost;
+      if (typeof parsed.siegesDefended === "number")
+        this.siegesDefended = parsed.siegesDefended;
+      if (Array.isArray(parsed.ownedVehicles)) {
+        this.ownedVehicles = new Set(parsed.ownedVehicles);
+      }
+      if (typeof parsed.geeseEggsFound === "number")
+        this.geeseEggsFound = parsed.geeseEggsFound;
+      if (Array.isArray(parsed.claimedContracts)) {
+        this.claimedContracts = new Set(parsed.claimedContracts);
+      }
     } catch {
       // Ignore malformed storage
     }
@@ -278,6 +346,20 @@ export class ProgressionManager {
       krakenDefeatedCount: this.krakenDefeatedCount,
       galleonTreasuresEver: this.galleonTreasuresEver,
       escapedScenarios: Array.from(this.escapedScenarios),
+      nickname: this.nickname,
+      armorId: this.armorId,
+      ownedArmors: Array.from(this.ownedArmors),
+      growthStage: this.growthStage,
+      guildId: this.guildId,
+      guildRating: this.guildRating,
+      guildWins: this.guildWins,
+      tournamentWins: this.tournamentWins,
+      kingdomOwned: this.kingdomOwned,
+      kingdomLost: this.kingdomLost,
+      siegesDefended: this.siegesDefended,
+      ownedVehicles: Array.from(this.ownedVehicles),
+      geeseEggsFound: this.geeseEggsFound,
+      claimedContracts: Array.from(this.claimedContracts),
     };
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -371,7 +453,18 @@ export class ProgressionManager {
   }
 
   public getFishScaleMultiplier(): number {
-    return 1 + (this.upgrades.aura - 1) * 0.1;
+    const auraScale = 1 + (this.upgrades.aura - 1) * 0.08;
+    const growth = GROWTH_STAGES[this.growthStage]?.scaleMult ?? 1.0;
+    return auraScale * growth;
+  }
+
+  public getArmorStats(): { bonusHp: number; damageReduction: number } {
+    const def = ARMOR_DEFS.find((a) => a.id === this.armorId) ?? ARMOR_DEFS[0];
+    return { bonusHp: def.bonusHp, damageReduction: def.damageReduction };
+  }
+
+  public getGrowthDamageBonus(): number {
+    return GROWTH_STAGES[this.growthStage]?.damageBonus ?? 0;
   }
 
   public getPearlMagnetRadius(): number {

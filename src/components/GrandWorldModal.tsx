@@ -1,0 +1,626 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  ARMOR_DEFS,
+  ArmorId,
+  EmpireHudState,
+  GROWTH_STAGES,
+  GUILD_DEFS,
+  GuildId,
+  NOTICE_CONTRACTS,
+  TAVERN_DRINKS,
+  TavernDrinkId,
+  TOURNAMENT_DEFS,
+  TournamentId,
+  VEHICLE_DEFS,
+  VehicleId,
+} from "@/game/types";
+
+export type EmpireTab =
+  | "vehicles"
+  | "armor_growth"
+  | "kingdom"
+  | "guilds"
+  | "tournaments"
+  | "tavern";
+
+interface GrandWorldModalProps {
+  currency: number;
+  empire: EmpireHudState;
+  initialTab?: EmpireTab;
+  onSetNickname: (nick: string) => void;
+  onBuyOrEquipArmor: (id: ArmorId) => void;
+  onEvolveGrowth: () => void;
+  onJoinGuild: (id: Exclude<GuildId, "none">) => void;
+  onStartGuildWar: () => void;
+  onStartTournament: (id: TournamentId) => void;
+  onBuyTavernDrink: (id: TavernDrinkId) => void;
+  onClaimContract: (id: string) => void;
+  onClaimKingdom: () => void;
+  onCollectTaxes: () => void;
+  onStartKingdomSiege: () => void;
+  onBuyOrToggleVehicle: (id: Exclude<VehicleId, "none">) => void;
+  onClose: () => void;
+}
+
+export default function GrandWorldModal({
+  currency,
+  empire,
+  initialTab = "vehicles",
+  onSetNickname,
+  onBuyOrEquipArmor,
+  onEvolveGrowth,
+  onJoinGuild,
+  onStartGuildWar,
+  onStartTournament,
+  onBuyTavernDrink,
+  onClaimContract,
+  onClaimKingdom,
+  onCollectTaxes,
+  onStartKingdomSiege,
+  onBuyOrToggleVehicle,
+  onClose,
+}: GrandWorldModalProps) {
+  const [tab, setTab] = useState<EmpireTab>(initialTab);
+  const [nickInput, setNickInput] = useState(empire.nickname);
+
+  const currentGrowth = GROWTH_STAGES[empire.growthStage] ?? GROWTH_STAGES[0];
+  const nextGrowth = GROWTH_STAGES[empire.growthStage + 1] ?? null;
+
+  const tabs: { id: EmpireTab; label: string }[] = [
+    { id: "vehicles", label: "Гараж GTA (4)" },
+    { id: "armor_growth", label: "Броня и Рост" },
+    {
+      id: "kingdom",
+      label: empire.kingdomUnderSiege
+        ? "Королевство • ОСАДА!"
+        : "Королевство",
+    },
+    { id: "guilds", label: "Гильдии и Бои" },
+    { id: "tournaments", label: "Турниры" },
+    { id: "tavern", label: "Таверна и Доска" },
+  ];
+
+  const leaderboard = [
+    { name: empire.nickname, score: 120 + empire.guildRating + empire.tournamentWins * 45, isMe: true },
+    { name: "Акула_Макс", score: 215, isMe: false },
+    { name: "Король_Фугу77", score: 175, isMe: false },
+    { name: "Неон_Скатик", score: 140, isMe: false },
+    { name: "Гусь_Пират", score: 95, isMe: false },
+  ].sort((a, b) => b.score - a.score);
+
+  return (
+    <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-slate-950/72 p-3 backdrop-blur-md sm:p-5">
+      <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-amber-300/35 bg-slate-950/95 shadow-[0_24px_90px_rgba(0,0,0,0.85)]">
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 p-4 sm:p-5">
+          <div>
+            <div className="text-[10px] font-black tracking-[0.22em] text-amber-300 uppercase">
+              Империя Океана • Ник: {empire.nickname} • Рост {currentGrowth.scaleMult}×
+            </div>
+            <h2 className="mt-0.5 text-xl font-black text-white sm:text-2xl">
+              {empire.kingdomOwned && !empire.kingdomLost
+                ? `Король ${empire.nickname}`
+                : "Штаб Приключений и GTA-Гараж"}
+            </h2>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="rounded-xl border border-amber-300/35 bg-amber-400/15 px-3 py-1.5 text-xs font-black text-amber-200">
+              Жемчуг: {currency}
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="cursor-pointer rounded-xl border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-bold text-white/85 hover:bg-white/15"
+            >
+              Закрыть
+            </button>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex flex-wrap gap-1.5 border-b border-white/10 px-4 py-2.5 sm:px-5">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`cursor-pointer rounded-xl px-3 py-1.5 text-xs font-black transition ${
+                tab === t.id
+                  ? "bg-amber-400 text-slate-950"
+                  : t.id === "kingdom" && empire.kingdomUnderSiege
+                    ? "bg-rose-500/30 text-rose-100 ring-1 ring-rose-400"
+                    : "bg-white/5 text-white/75 hover:bg-white/12"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 touch-pan-y overflow-y-auto p-4 sm:p-5">
+          {/* 1. GTA VEHICLES */}
+          {tab === "vehicles" && (
+            <div className="space-y-3">
+              <p className="text-xs text-cyan-100/80">
+                Покупай и садись в 3D GTA-транспорт прямо посреди океана! На <b>Рыбосамолёте</b> и <b>Гидро-Байке</b> можно вылетать из воды и свободно <b>летать над облаками</b>, а <b>Танк и Самолёт</b> стреляют по врагам клавишей <b>[F / клик]</b>!
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {VEHICLE_DEFS.map((v) => {
+                  const owned = empire.ownedVehicles.includes(v.id);
+                  const active = empire.activeVehicle === v.id;
+                  const canAfford = currency >= v.cost;
+                  return (
+                    <div
+                      key={v.id}
+                      className={`flex flex-col justify-between rounded-2xl border p-4 ${
+                        active
+                          ? "border-amber-300 bg-amber-400/15"
+                          : owned
+                            ? "border-cyan-300/35 bg-cyan-500/10"
+                            : "border-white/10 bg-white/[0.04]"
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-2 text-sm font-black text-white">
+                            <span
+                              className="h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: v.color }}
+                            />
+                            {v.name}
+                          </span>
+                          <span className="font-mono text-[10px] font-black text-cyan-200">
+                            ×{v.speedMult} скор.
+                          </span>
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-cyan-50/75">
+                          {v.desc}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                          {v.canFlySky && (
+                            <span className="rounded-md bg-sky-500/20 px-2 py-0.5 text-sky-200">
+                              Полёт в небе
+                            </span>
+                          )}
+                          {v.hasWeapons && (
+                            <span className="rounded-md bg-rose-500/20 px-2 py-0.5 text-rose-200">
+                              Пушки [F]
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!owned && !canAfford}
+                        onClick={() => {
+                          onBuyOrToggleVehicle(v.id);
+                          if (owned || canAfford) onClose();
+                        }}
+                        className={`mt-4 w-full rounded-xl py-2.5 text-xs font-black transition ${
+                          active
+                            ? "cursor-pointer bg-rose-500 text-white hover:brightness-110"
+                            : owned
+                              ? "cursor-pointer bg-cyan-400 text-slate-950 hover:brightness-110"
+                              : canAfford
+                                ? "cursor-pointer bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 hover:brightness-110"
+                                : "cursor-not-allowed bg-white/10 text-white/35"
+                        }`}
+                      >
+                        {active
+                          ? "Выйти из транспорта"
+                          : owned
+                            ? "Сесть за руль!"
+                            : `Купить • ${v.cost} ж.`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 2. ARMOR, GROWTH EVOLUTION & NICKNAME */}
+          {tab === "armor_growth" && (
+            <div className="space-y-4">
+              {/* Nickname Editor */}
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/12 bg-white/[0.04] p-3.5">
+                <span className="text-xs font-black text-cyan-200">Твой Ник:</span>
+                <input
+                  type="text"
+                  maxLength={20}
+                  value={nickInput}
+                  onChange={(e) => setNickInput(e.target.value)}
+                  className="flex-1 rounded-xl border border-white/15 bg-slate-900 px-3 py-1.5 text-xs font-bold text-white outline-none focus:border-cyan-300"
+                  placeholder="Введи свой ник..."
+                />
+                <button
+                  type="button"
+                  onClick={() => onSetNickname(nickInput)}
+                  className="cursor-pointer rounded-xl bg-cyan-400 px-4 py-1.5 text-xs font-black text-slate-950 hover:brightness-110"
+                >
+                  Сохранить
+                </button>
+              </div>
+
+              {/* Growth Evolution Card */}
+              <div className="rounded-2xl border border-amber-300/40 bg-gradient-to-r from-amber-500/12 to-orange-500/10 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[10px] font-black tracking-widest text-amber-300 uppercase">
+                      Эволюция Роста • Стадия {empire.growthStage + 1}/{GROWTH_STAGES.length}
+                    </div>
+                    <h3 className="mt-0.5 text-lg font-black text-white">
+                      {currentGrowth.name} ({currentGrowth.scaleMult}× размер)
+                    </h3>
+                    <p className="text-xs text-amber-100/80">{currentGrowth.desc}</p>
+                  </div>
+                  {nextGrowth ? (
+                    <button
+                      type="button"
+                      disabled={currency < nextGrowth.cost}
+                      onClick={onEvolveGrowth}
+                      className={`rounded-xl px-4 py-2.5 text-xs font-black transition ${
+                        currency >= nextGrowth.cost
+                          ? "cursor-pointer bg-amber-400 text-slate-950 hover:brightness-110"
+                          : "cursor-not-allowed bg-white/10 text-white/35"
+                      }`}
+                    >
+                      Вырасти до {nextGrowth.scaleMult}× • {nextGrowth.cost} ж.
+                    </button>
+                  ) : (
+                    <span className="rounded-xl bg-emerald-400/20 px-3 py-1.5 text-xs font-black text-emerald-200">
+                      МАКСИМАЛЬНЫЙ ГИГАНТ!
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* 6 3D Armor Tiers */}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {ARMOR_DEFS.map((a) => {
+                  const owned = empire.ownedArmors.includes(a.id);
+                  const equipped = empire.armorId === a.id;
+                  const canAfford = currency >= a.cost;
+                  return (
+                    <div
+                      key={a.id}
+                      className={`flex flex-col justify-between rounded-2xl border p-3.5 ${
+                        equipped
+                          ? "border-cyan-300 bg-cyan-400/15"
+                          : "border-white/10 bg-white/[0.04]"
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: a.color }}
+                          />
+                          <div className="text-sm font-black text-white">{a.name}</div>
+                        </div>
+                        <p className="mt-1 text-[11px] text-cyan-100/75">{a.desc}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!owned && !canAfford}
+                        onClick={() => onBuyOrEquipArmor(a.id)}
+                        className={`mt-3 w-full rounded-xl py-2 text-xs font-black transition ${
+                          equipped
+                            ? "bg-emerald-500/25 text-emerald-200"
+                            : owned
+                              ? "cursor-pointer bg-white/15 text-white hover:bg-cyan-400 hover:text-slate-950"
+                              : canAfford
+                                ? "cursor-pointer bg-amber-400 text-slate-950 hover:brightness-110"
+                                : "cursor-not-allowed bg-white/10 text-white/35"
+                        }`}
+                      >
+                        {equipped ? "Надето" : owned ? "Надеть" : `Купить • ${a.cost} ж.`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 3. KINGDOM & SIEGES */}
+          {tab === "kingdom" && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-amber-300/40 bg-slate-900/80 p-5">
+                <div className="text-[10px] font-black tracking-widest text-amber-300 uppercase">
+                  Трон Океана • Золотой Замок (680, 620)
+                </div>
+                <h3 className="mt-1 text-2xl font-black text-white">
+                  {!empire.kingdomOwned
+                    ? "Основать своё 3D-Королевство"
+                    : empire.kingdomLost
+                      ? "ВНИМАНИЕ: Замок захвачен пиратами!"
+                      : empire.kingdomUnderSiege
+                        ? "ОСАДА КОРОЛЕВСТВА ИДЁТ ПРЯМО СЕЙЧАС!"
+                        : `Королевство «Цитадель ${empire.nickname}»`}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-cyan-100/80">
+                  {!empire.kingdomOwned
+                    ? "Выкупи и возведи Золотой Замок (80 ж.): он будет приносить пассивные налоги, а время от времени на твой трон будут нападать армии захватчиков!"
+                    : empire.kingdomLost
+                      ? "Пиратский флот захватил твои башни! Надень броню, садись в Танк/Самолёт и начни Штурм Отвоевания!"
+                      : `Отбито осад: ${empire.siegesDefended} • В королевской казне накоплено: ${empire.kingdomTreasury} ж.`}
+                </p>
+
+                <div className="mt-4 flex flex-wrap gap-2.5">
+                  {!empire.kingdomOwned ? (
+                    <button
+                      type="button"
+                      disabled={currency < 80}
+                      onClick={() => {
+                        onClaimKingdom();
+                        onClose();
+                      }}
+                      className={`rounded-xl px-5 py-3 text-xs font-black transition ${
+                        currency >= 80
+                          ? "cursor-pointer bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 hover:brightness-110"
+                          : "cursor-not-allowed bg-white/10 text-white/35"
+                      }`}
+                    >
+                      Основать Королевство • 80 ж.
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClaimKingdom();
+                          onClose();
+                        }}
+                        className="cursor-pointer rounded-xl bg-cyan-400 px-4 py-2.5 text-xs font-black text-slate-950 hover:brightness-110"
+                      >
+                        Телепорт в Замок
+                      </button>
+                      {!empire.kingdomLost && (
+                        <button
+                          type="button"
+                          onClick={onCollectTaxes}
+                          className="cursor-pointer rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 hover:brightness-110"
+                        >
+                          Собрать казну ({empire.kingdomTreasury} ж.)
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onStartKingdomSiege();
+                          onClose();
+                        }}
+                        className="cursor-pointer rounded-xl bg-gradient-to-r from-rose-500 to-fuchsia-500 px-4 py-2.5 text-xs font-black text-white hover:brightness-110"
+                      >
+                        {empire.kingdomLost
+                          ? "Штурм Отвоевания (+65 ж.)"
+                          : "Отразить Осаду Замка (+65 ж.)"}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 4. GUILDS & GUILD WARS */}
+          {tab === "guilds" && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-400/40 bg-rose-500/12 p-4">
+                <div>
+                  <div className="text-xs font-black text-rose-200">
+                    Битва Гильдий в открытом океане
+                  </div>
+                  <p className="text-[11px] text-white/75">
+                    Побед: {empire.guildWins} • Рейтинг гильдии: {empire.guildRating}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartGuildWar();
+                    onClose();
+                  }}
+                  className="cursor-pointer rounded-xl bg-gradient-to-r from-rose-500 to-amber-400 px-5 py-2.5 text-xs font-black text-slate-950 hover:brightness-110"
+                >
+                  Начать Битву Гильдий (+45 ж.)
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {GUILD_DEFS.map((g) => {
+                  const joined = empire.guildId === g.id;
+                  return (
+                    <div
+                      key={g.id}
+                      className={`flex flex-col justify-between rounded-2xl border p-4 ${
+                        joined
+                          ? "border-amber-300 bg-amber-400/12"
+                          : "border-white/10 bg-white/[0.04]"
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: g.color }}
+                          />
+                          <h4 className="text-sm font-black text-white">{g.name}</h4>
+                        </div>
+                        <p className="mt-1 text-xs text-white/70">{g.motto}</p>
+                        <div className="mt-1.5 text-[11px] font-bold text-cyan-200">
+                          Бонус: {g.bonusText}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onJoinGuild(g.id)}
+                        className={`mt-3 w-full cursor-pointer rounded-xl py-2 text-xs font-black transition ${
+                          joined
+                            ? "bg-emerald-500/25 text-emerald-200"
+                            : "bg-white/12 text-white hover:bg-amber-400 hover:text-slate-950"
+                        }`}
+                      >
+                        {joined ? "Твоя гильдия" : "Вступить в гильдию"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 5. TOURNAMENTS & LEADERBOARD */}
+          {tab === "tournaments" && (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              <div className="space-y-2.5 lg:col-span-2">
+                {TOURNAMENT_DEFS.map((tr) => (
+                  <div
+                    key={tr.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-white/[0.04] p-4"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: tr.accent }}
+                        />
+                        <h4 className="text-sm font-black text-white">{tr.name}</h4>
+                      </div>
+                      <p className="mt-1 text-xs text-cyan-100/75">{tr.desc}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onStartTournament(tr.id);
+                        onClose();
+                      }}
+                      className="cursor-pointer rounded-xl bg-cyan-400 px-4 py-2 text-xs font-black text-slate-950 hover:brightness-110"
+                    >
+                      Участвовать (+{tr.reward} ж.)
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-2xl border border-amber-300/25 bg-white/[0.03] p-4">
+                <div className="text-[10px] font-black tracking-widest text-amber-300 uppercase">
+                  Рейтинг Чемпионов
+                </div>
+                <div className="mt-2.5 space-y-1.5">
+                  {leaderboard.map((row, idx) => (
+                    <div
+                      key={row.name}
+                      className={`flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold ${
+                        row.isMe
+                          ? "bg-amber-400/20 text-amber-100 ring-1 ring-amber-300/50"
+                          : "bg-white/5 text-white/80"
+                      }`}
+                    >
+                      <span>
+                        #{idx + 1} {row.name}
+                      </span>
+                      <span className="font-mono text-cyan-200">{row.score}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 6. TAVERN DRINKS & NOTICE BOARD */}
+          {tab === "tavern" && (
+            <div className="space-y-4">
+              <div>
+                <div className="mb-2 text-[11px] font-black tracking-widest text-amber-300 uppercase">
+                  Таверны «Пьяный Омар», «Северный Кальмар» и «Чёрная Жемчужина»
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {TAVERN_DRINKS.map((d) => (
+                    <div
+                      key={d.id}
+                      className="flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.04] p-3.5"
+                    >
+                      <div>
+                        <div className="text-sm font-black text-white">{d.name}</div>
+                        <p className="mt-1 text-[11px] text-cyan-100/75">{d.desc}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={currency < d.cost}
+                        onClick={() => onBuyTavernDrink(d.id)}
+                        className={`mt-3 w-full rounded-xl py-2 text-xs font-black ${
+                          currency >= d.cost
+                            ? "cursor-pointer bg-amber-400 text-slate-950 hover:brightness-110"
+                            : "cursor-not-allowed bg-white/10 text-white/35"
+                        }`}
+                      >
+                        Заказать • {d.cost} ж.
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-2 text-[11px] font-black tracking-widest text-cyan-300 uppercase">
+                  Доска Объявлений и Контрактов (Яиц Гуськов: {empire.geeseEggsFound})
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {NOTICE_CONTRACTS.map((c) => {
+                    const claimed = empire.claimedContracts.includes(c.id);
+                    const prog =
+                      c.id === "bounty_geese"
+                        ? empire.geeseEggsFound
+                        : c.id === "bounty_guild"
+                          ? empire.guildWins
+                          : c.id === "bounty_tourney"
+                            ? empire.tournamentWins
+                            : empire.siegesDefended;
+                    const ready = !claimed && prog >= c.target;
+                    return (
+                      <div
+                        key={c.id}
+                        className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 ${
+                          claimed
+                            ? "border-emerald-400/35 bg-emerald-500/10"
+                            : "border-white/10 bg-white/[0.04]"
+                        }`}
+                      >
+                        <div>
+                          <div className="text-xs font-black text-white">{c.title}</div>
+                          <p className="mt-0.5 text-[11px] text-white/70">{c.desc}</p>
+                          <div className="mt-1 font-mono text-[10px] text-cyan-200">
+                            Прогресс: {Math.min(c.target, prog)}/{c.target}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!ready}
+                          onClick={() => onClaimContract(c.id)}
+                          className={`shrink-0 rounded-xl px-3 py-2 text-xs font-black ${
+                            claimed
+                              ? "bg-emerald-500/20 text-emerald-200"
+                              : ready
+                                ? "cursor-pointer bg-amber-400 text-slate-950 hover:brightness-110"
+                                : "cursor-not-allowed bg-white/10 text-white/35"
+                          }`}
+                        >
+                          {claimed ? "Получено" : `+${c.reward} ж.`}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

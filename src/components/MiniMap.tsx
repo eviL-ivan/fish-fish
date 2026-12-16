@@ -20,7 +20,7 @@ export default function MiniMap({ data, currentRegion }: MiniMapProps) {
 
     const size = canvas.width;
     const half = size / 2;
-    const scale = (half - 10) / WORLD_RADIUS;
+    const scale = (half - 10) / Math.min(WORLD_RADIUS, 1120);
 
     ctx.clearRect(0, 0, size, size);
 
@@ -57,6 +57,10 @@ export default function MiniMap({ data, currentRegion }: MiniMapProps) {
       ancient_temple: [0.85, 1.25, 0.6],
       kelp_forest: [1.28, 0.92, -0.65],
       geyser_valley: [1.12, 0.88, 0.75],
+      port_coral: [1.15, 0.9, 0.2],
+      frost_town: [1.1, 1.0, -0.3],
+      deep_citadel: [1.25, 0.85, 0.4],
+      royal_kingdom: [1.05, 1.05, 0.0],
     };
 
     OCEAN_REGIONS.forEach((reg, idx) => {

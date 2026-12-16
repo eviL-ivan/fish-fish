@@ -1,5 +1,11 @@
 import * as THREE from "three";
-import { FishCustomStyle, FishSkinConfig, FishSkinId, FishTattooId } from "./types";
+import {
+  ArmorId,
+  FishCustomStyle,
+  FishSkinConfig,
+  FishSkinId,
+  FishTattooId,
+} from "./types";
 
 export interface FishRig {
   root: THREE.Group;
@@ -21,6 +27,8 @@ export interface FishRig {
   auraRainbowMats?: THREE.MeshBasicMaterial[];
   evolutionGroup?: THREE.Group;
   evolutionTier?: number;
+  armorGroup?: THREE.Group;
+  armorId?: ArmorId;
   gillCovers?: THREE.Mesh[];
   swimPhase: number;
   emissiveMaterials: THREE.MeshStandardMaterial[];
@@ -1319,6 +1327,50 @@ function createFishTexture(
   return texture;
 }
 
+const CORE_ARCHETYPES = new Set<string>([
+  "clownfish",
+  "catfish",
+  "angler",
+  "lionfish",
+  "hammerhead",
+  "puffer",
+  "royal_puffer",
+  "swordfish",
+  "seadragon",
+  "bluetang",
+  "mandarin",
+  "emperor",
+  "idol",
+  "neon",
+]);
+
+function resolveArchetypeId(skin: FishSkinConfig): FishSkinId {
+  if (CORE_ARCHETYPES.has(skin.id)) return skin.id;
+  switch (skin.shape) {
+    case "shark":
+      return skin.id === "cyber_hammer" ? "hammerhead" : "swordfish";
+    case "swordfish":
+      return "swordfish";
+    case "puffer":
+    case "royal_puffer":
+      return "puffer";
+    case "angler":
+      return "angler";
+    case "seadragon":
+      return "seadragon";
+    case "catfish":
+      return "catfish";
+    case "lionfish":
+      return "lionfish";
+    case "disc":
+      return "emperor";
+    case "veil":
+      return "mandarin";
+    default:
+      return "clownfish";
+  }
+}
+
 export function createFishRig(
   skin: FishSkinConfig,
   options?: {
@@ -1330,7 +1382,7 @@ export function createFishRig(
   const scale = options?.scale ?? 1;
   const deformableBody = options?.deformableBody ?? false;
   const customStyle = options?.customStyle;
-  const skinId = skin.id;
+  const skinId = resolveArchetypeId(skin);
 
   const root = new THREE.Group();
   root.scale.setScalar(scale);
@@ -2665,8 +2717,8 @@ export function createFishRig(
             ? 0.95
             : 1.0;
 
-  // Multi-Layered Expressive Jewel Eyes with Species Irises & Starlight Glints FOR ALL 14 FISH!
-  const irisHexBySkin: Record<FishSkinId, number> = {
+  // Multi-Layered Expressive Jewel Eyes with Species Irises & Starlight Glints FOR ALL 44 FISH!
+  const irisHexBySkin: Partial<Record<FishSkinId, number>> = {
     clownfish: 0xf59e0b,
     catfish: 0xd97706,
     angler: 0x00f5d4,
@@ -3329,6 +3381,84 @@ export function applyFishEvolutionVisuals(
 
   rig.root.add(evo);
   rig.evolutionGroup = evo;
+}
+
+/** Equips visible 3D Battle Armor plates, pauldrons & glowing shield crests directly onto any fish! */
+export function applyFishArmorVisuals(rig: FishRig, armorId: ArmorId): void {
+  if (rig.armorId === armorId) return;
+  rig.armorId = armorId;
+  if (rig.armorGroup) {
+    rig.root.remove(rig.armorGroup);
+    rig.armorGroup = undefined;
+  }
+  if (armorId === "none") return;
+
+  const grp = new THREE.Group();
+  const palette: Record<
+    Exclude<ArmorId, "none">,
+    { main: number; trim: number; em: number; metal: number }
+  > = {
+    coral_plate: { main: 0xf472b6, trim: 0xfef08a, em: 0x9d174d, metal: 0.25 },
+    iron_scale: { main: 0x94a3b8, trim: 0xe2e8f0, em: 0x1e293b, metal: 0.82 },
+    shark_kevlar: { main: 0x0f172a, trim: 0x38bdf8, em: 0x0284c7, metal: 0.72 },
+    poseidon_gold: { main: 0xfacc15, trim: 0xffffff, em: 0xd97706, metal: 0.92 },
+    leviathan_crystal: { main: 0xa855f7, trim: 0x22d3ee, em: 0x9333ea, metal: 0.88 },
+  };
+  const pal = palette[armorId];
+  const plateMat = new THREE.MeshStandardMaterial({
+    color: pal.main,
+    emissive: pal.em,
+    emissiveIntensity: armorId === "leviathan_crystal" ? 0.9 : 0.35,
+    metalness: pal.metal,
+    roughness: 0.2,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: pal.trim,
+    emissive: pal.trim,
+    emissiveIntensity: 0.6,
+    metalness: 0.85,
+    roughness: 0.15,
+  });
+
+  // Sculpted dorsal saddle breastplate + twin armored flank pauldrons + brow crest!
+  const dorsalPlate = new THREE.Mesh(
+    new THREE.SphereGeometry(0.68, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.45),
+    plateMat
+  );
+  dorsalPlate.scale.set(0.76, 0.55, 1.38);
+  dorsalPlate.position.set(0, 0.24, 0.12);
+  grp.add(dorsalPlate);
+
+  for (const side of [-1, 1]) {
+    const pauldron = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.42, 0.72),
+      plateMat
+    );
+    pauldron.position.set(side * 0.38, 0.04, 0.28);
+    pauldron.rotation.z = side * 0.22;
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.08, 0.76), trimMat);
+    rib.position.set(side * 0.39, 0.12, 0.28);
+    grp.add(pauldron, rib);
+  }
+
+  // Front forehead armored brow-helm ridge
+  const brow = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.055, 6, 14, Math.PI), trimMat);
+  brow.rotation.x = Math.PI * 0.22;
+  brow.position.set(0, 0.26, 0.72);
+  grp.add(brow);
+
+  // Energy Shield Hex-Ring for Poseidon Gold & Leviathan Crystal!
+  if (armorId === "poseidon_gold" || armorId === "leviathan_crystal") {
+    const crest = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.22, 0),
+      trimMat
+    );
+    crest.position.set(0, 0.62, 0.45);
+    grp.add(crest);
+  }
+
+  rig.root.add(grp);
+  rig.armorGroup = grp;
 }
 
 export function animateFishRig(

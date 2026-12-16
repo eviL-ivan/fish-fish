@@ -51,18 +51,41 @@ export function getSpeciesAbility(skin: FishSkinId): SpeciesAbilityDef {
   switch (skin) {
     case "puffer":
     case "royal_puffer":
+    case "blobfish":
+    case "stonefish":
       return SPECIES_ABILITIES.puffer_puff;
     case "angler":
     case "neon":
     case "seadragon":
     case "lionfish":
+    case "electric_eel":
+    case "moray_eel":
+    case "neon_tetra":
+    case "stingray_void":
+    case "abyss_titan":
+    case "leviathan_dragon":
       return SPECIES_ABILITIES.abyss_flash;
     case "hammerhead":
     case "swordfish":
     case "bluetang":
+    case "great_white":
+    case "orca":
+    case "barracuda":
+    case "tuna_bolt":
+    case "sawfish":
+    case "narwhal":
+    case "manta_ray":
+    case "flying_fish":
+    case "pike_hunter":
+    case "cyber_hammer":
       return SPECIES_ABILITIES.hyper_torpedo;
     case "catfish":
     case "emperor":
+    case "whale_shark":
+    case "sturgeon_king":
+    case "beluga_fish":
+    case "sunfish":
+    case "sterlet_gold":
       return SPECIES_ABILITIES.deep_vortex;
     case "clownfish":
     case "mandarin":

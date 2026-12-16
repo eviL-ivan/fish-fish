@@ -1,3 +1,5 @@
+import { EXTRA_30_FISH_SKINS } from "./fishCatalog";
+
 export type FishSkinId =
   | "clownfish"
   | "catfish"
@@ -12,7 +14,37 @@ export type FishSkinId =
   | "mandarin"
   | "emperor"
   | "idol"
-  | "neon";
+  | "neon"
+  | "great_white"
+  | "orca"
+  | "whale_shark"
+  | "electric_eel"
+  | "koi_gold"
+  | "goldfish"
+  | "piranha"
+  | "barracuda"
+  | "tuna_bolt"
+  | "sturgeon_king"
+  | "beluga_fish"
+  | "blobfish"
+  | "sunfish"
+  | "manta_ray"
+  | "sawfish"
+  | "narwhal"
+  | "moray_eel"
+  | "betta_fighter"
+  | "flying_fish"
+  | "salmon_royal"
+  | "rainbow_trout"
+  | "pike_hunter"
+  | "perch_striped"
+  | "stonefish"
+  | "neon_tetra"
+  | "sterlet_gold"
+  | "stingray_void"
+  | "cyber_hammer"
+  | "abyss_titan"
+  | "leviathan_dragon";
 
 export type FishBodyShape =
   | "fusiform"
@@ -384,6 +416,7 @@ export const PLAYER_SKINS: FishSkinConfig[] = [
       "Ты родилась на самом дне Бездонной Расщелины среди фиолетовых кристаллов и гигантских медуз. Поднимись к солнечному свету и облакам — и узнай, что скрывает верхний мир!",
     conditionNote: "Хардкор-старт в глубокой Расщелине • Мощный фонарь-свечение",
   },
+  ...EXTRA_30_FISH_SKINS,
 ];
 
 export type UpgradeId = "speed" | "stamina" | "sonar" | "flock" | "aura";
@@ -523,7 +556,11 @@ export type RegionId =
   | "kelp_forest"
   | "geyser_valley"
   | "abyssal_trench"
-  | "colosseum_ruins";
+  | "colosseum_ruins"
+  | "port_coral"
+  | "frost_town"
+  | "deep_citadel"
+  | "royal_kingdom";
 
 export type ExpeditionMapId =
   | "main_ocean"
@@ -623,6 +660,46 @@ export const OCEAN_REGIONS: RegionInfo[] = [
     x: 115,
     z: -325,
     radius: 84,
+  },
+  {
+    id: "port_coral",
+    name: "Порт-Коралл и Таверна «Пьяный Омар»",
+    subtitle: "Большой приморский порт, таверна, доска объявлений и гараж рыбомобилей",
+    color: "#fb7185",
+    fogHex: "#0f718e",
+    x: -760,
+    z: 180,
+    radius: 135,
+  },
+  {
+    id: "frost_town",
+    name: "Ледяной Городок и Таверна «Северный Кальмар»",
+    subtitle: "Полярная деревня среди айсбергов, гуськи и арена гильдий",
+    color: "#38bdf8",
+    fogHex: "#0a4b72",
+    x: 740,
+    z: -680,
+    radius: 135,
+  },
+  {
+    id: "deep_citadel",
+    name: "Цитадель Бездны и Таверна «Чёрная Жемчужина»",
+    subtitle: "Крепость на краю Марианского провала (глубина до 320 м!)",
+    color: "#a855f7",
+    fogHex: "#0c1230",
+    x: -690,
+    z: -740,
+    radius: 140,
+  },
+  {
+    id: "royal_kingdom",
+    name: "Королевство Океана (Золотой Замок)",
+    subtitle: "Твоя королевская крепость: тронный зал, налоги и оборона от осад!",
+    color: "#facc15",
+    fogHex: "#0e7490",
+    x: 680,
+    z: 620,
+    radius: 145,
   },
   {
     id: "shipwreck_bay",
@@ -1141,6 +1218,297 @@ export interface EscapeHudState {
   trapNearbyName: string | null;
 }
 
+export type ArmorId =
+  | "none"
+  | "coral_plate"
+  | "iron_scale"
+  | "shark_kevlar"
+  | "poseidon_gold"
+  | "leviathan_crystal";
+
+export interface ArmorDef {
+  id: ArmorId;
+  name: string;
+  cost: number;
+  bonusHp: number;
+  damageReduction: number; // 0..0.65
+  color: string;
+  desc: string;
+}
+
+export const ARMOR_DEFS: ArmorDef[] = [
+  {
+    id: "none",
+    name: "Без брони",
+    cost: 0,
+    bonusHp: 0,
+    damageReduction: 0,
+    color: "#64748b",
+    desc: "Свободное плавание без лат",
+  },
+  {
+    id: "coral_plate",
+    name: "Коралловый Панцирь",
+    cost: 15,
+    bonusHp: 25,
+    damageReduction: 0.15,
+    color: "#f472b6",
+    desc: "+25 HP и -15% урона от опасностей",
+  },
+  {
+    id: "iron_scale",
+    name: "Железная Чешуя",
+    cost: 35,
+    bonusHp: 50,
+    damageReduction: 0.25,
+    color: "#94a3b8",
+    desc: "+50 HP и -25% урона в битвах гильдий",
+  },
+  {
+    id: "shark_kevlar",
+    name: "Акулий Кевлар",
+    cost: 65,
+    bonusHp: 85,
+    damageReduction: 0.38,
+    color: "#38bdf8",
+    desc: "+85 HP и -38% урона от мин, акул и осад",
+  },
+  {
+    id: "poseidon_gold",
+    name: "Золотые Латы Посейдона",
+    cost: 110,
+    bonusHp: 130,
+    damageReduction: 0.5,
+    color: "#facc15",
+    desc: "+130 HP и -50% урона • Королевский доспех",
+  },
+  {
+    id: "leviathan_crystal",
+    name: "Кристальная Броня Левиафана",
+    cost: 180,
+    bonusHp: 200,
+    damageReduction: 0.65,
+    color: "#c084fc",
+    desc: "+200 HP и -65% урона • Легендарная защита",
+  },
+];
+
+export interface GrowthStageDef {
+  stage: number; // 0..5
+  name: string;
+  scaleMult: number;
+  cost: number;
+  damageBonus: number;
+  desc: string;
+}
+
+export const GROWTH_STAGES: GrowthStageDef[] = [
+  { stage: 0, name: "Малёк Лагуны", scaleMult: 1.0, cost: 0, damageBonus: 0, desc: "Базовый размер (1.0×)" },
+  { stage: 1, name: "Рифовый Боец", scaleMult: 1.45, cost: 18, damageBonus: 6, desc: "Рост 1.45× • +6 урон волной" },
+  { stage: 2, name: "Крупный Хищник", scaleMult: 2.0, cost: 40, damageBonus: 14, desc: "Рост 2.0× • +14 урон и таран" },
+  { stage: 3, name: "Хозяин Течений", scaleMult: 2.7, cost: 75, damageBonus: 24, desc: "Рост 2.7× • устрашает мелких врагов" },
+  { stage: 4, name: "Морской Гигант", scaleMult: 3.5, cost: 130, damageBonus: 38, desc: "Рост 3.5× • титан глубин!" },
+  { stage: 5, name: "Колосс-Левиафан", scaleMult: 4.5, cost: 210, damageBonus: 60, desc: "Рост 4.5× • абсолютный гигант океана!" },
+];
+
+export type GuildId = "none" | "golden_coral" | "abyss_sharks" | "neon_racers" | "void_keepers";
+
+export interface GuildDef {
+  id: Exclude<GuildId, "none">;
+  name: string;
+  motto: string;
+  bonusText: string;
+  color: string;
+}
+
+export const GUILD_DEFS: GuildDef[] = [
+  {
+    id: "golden_coral",
+    name: "Орден Золотого Коралла",
+    motto: "Богатство, торговля и великие стройки",
+    bonusText: "+20% жемчуга за контракты и налоги",
+    color: "#fbbf24",
+  },
+  {
+    id: "abyss_sharks",
+    name: "Братство Глубинных Акул",
+    motto: "Сила, броня и победы в войнах гильдий",
+    bonusText: "+25% урон в битвах гильдий и осадах",
+    color: "#f43f5e",
+  },
+  {
+    id: "neon_racers",
+    name: "Лига Неоновых Гонщиков",
+    motto: "Скорость выше течений и полёт над облаками",
+    bonusText: "+15% к скорости рыб и GTA-транспорта",
+    color: "#22d3ee",
+  },
+  {
+    id: "void_keepers",
+    name: "Клан Хранителей Бездны",
+    motto: "Тайны Марианского провала и древние артефакты",
+    bonusText: "+35% дальность сонара и свет в бездне",
+    color: "#c084fc",
+  },
+];
+
+export type VehicleId = "none" | "fish_car" | "fish_tank" | "fish_jet" | "hover_bike";
+
+export interface VehicleDef {
+  id: Exclude<VehicleId, "none">;
+  name: string;
+  kind: "car" | "tank" | "plane" | "bike";
+  cost: number;
+  speedMult: number;
+  canFlySky: boolean;
+  hasWeapons: boolean;
+  color: string;
+  desc: string;
+}
+
+export const VEHICLE_DEFS: VehicleDef[] = [
+  {
+    id: "fish_car",
+    name: "Рыбомобиль «Коралл-Турбо»",
+    kind: "car",
+    cost: 30,
+    speedMult: 1.85,
+    canFlySky: false,
+    hasWeapons: false,
+    color: "#f43f5e",
+    desc: "Спортивное подводное купе с турбо-колёсами, неоном и диким нитро!",
+  },
+  {
+    id: "hover_bike",
+    name: "Гидро-Байк «Неон-Скат»",
+    kind: "bike",
+    cost: 45,
+    speedMult: 2.15,
+    canFlySky: true,
+    hasWeapons: true,
+    color: "#22d3ee",
+    desc: "Сверхманёвренный водно-воздушный байк с лазерной пушкой!",
+  },
+  {
+    id: "fish_tank",
+    name: "Броневик «Акула-Танк»",
+    kind: "tank",
+    cost: 70,
+    speedMult: 1.5,
+    canFlySky: false,
+    hasWeapons: true,
+    color: "#22c55e",
+    desc: "Тяжёлый GTA-броневик: башенная пушка +50% к защите в осадах!",
+  },
+  {
+    id: "fish_jet",
+    name: "Рыбосамолёт «Гидро-Истребитель»",
+    kind: "plane",
+    cost: 95,
+    speedMult: 2.55,
+    canFlySky: true,
+    hasWeapons: true,
+    color: "#facc15",
+    desc: "Реактивный GTA-самолёт: вырывайся из воды и ЛЕТАЙ выше облаков с ракетами!",
+  },
+];
+
+export type TournamentId = "speed_cup" | "arena_clash" | "pearl_rush";
+
+export interface TournamentDef {
+  id: TournamentId;
+  name: string;
+  desc: string;
+  reward: number;
+  accent: string;
+}
+
+export const TOURNAMENT_DEFS: TournamentDef[] = [
+  {
+    id: "speed_cup",
+    name: "Кубок Скорости Рифа",
+    desc: "Пролети 6 золотых колец за 45 секунд (можно на Рыбомобиле или Самолёте!)",
+    reward: 35,
+    accent: "#38bdf8",
+  },
+  {
+    id: "arena_clash",
+    name: "Арена Чемпионов Глубин",
+    desc: "Одолей 6 соперников-бойцов в открытой воде с помощью [F / клик]!",
+    reward: 45,
+    accent: "#f43f5e",
+  },
+  {
+    id: "pearl_rush",
+    name: "Турнир Охотников за Кубками",
+    desc: "Собери 8 золотых трофеев за 45 секунд быстрее соперников!",
+    reward: 40,
+    accent: "#fbbf24",
+  },
+];
+
+export type TavernDrinkId = "kelp_ale" | "crab_soup" | "sailor_rumor";
+
+export interface TavernDrinkDef {
+  id: TavernDrinkId;
+  name: string;
+  cost: number;
+  desc: string;
+}
+
+export const TAVERN_DRINKS: TavernDrinkDef[] = [
+  { id: "kelp_ale", name: "Эль из Ламинарии", cost: 8, desc: "+30% скорости и бодрость на 90 сек!" },
+  { id: "crab_soup", name: "Королевский Суп из Краба", cost: 10, desc: "Полное HP + энергетический щит в боях!" },
+  { id: "sailor_rumor", name: "Карта Слухов Таверны", cost: 12, desc: "Подсвечивает ближайший клад и даёт +20 ж. бонус-подсказку!" },
+];
+
+export interface NoticeContractDef {
+  id: string;
+  title: string;
+  desc: string;
+  reward: number;
+  target: number;
+}
+
+export const NOTICE_CONTRACTS: NoticeContractDef[] = [
+  { id: "bounty_geese", title: "Охота на яйца Гуськов", desc: "Найди 2 золотых яйца весёлых Гуськов на воде", reward: 22, target: 2 },
+  { id: "bounty_guild", title: "Слава Гильдии", desc: "Выиграй 1 Битву Гильдий", reward: 40, target: 1 },
+  { id: "bounty_tourney", title: "Чемпион Турнира", desc: "Победи в любом океанском Турнире", reward: 35, target: 1 },
+  { id: "bounty_siege", title: "Защитник Трона", desc: "Отбей 1 осаду своего Королевства", reward: 55, target: 1 },
+];
+
+export interface EmpireHudState {
+  nickname: string;
+  depthZoneLabel: string;
+  armorId: ArmorId;
+  ownedArmors: ArmorId[];
+  growthStage: number;
+  guildId: GuildId;
+  guildRating: number;
+  guildWins: number;
+  tournamentWins: number;
+  kingdomOwned: boolean;
+  kingdomUnderSiege: boolean;
+  kingdomLost: boolean;
+  kingdomTreasury: number;
+  siegesDefended: number;
+  ownedVehicles: Exclude<VehicleId, "none">[];
+  activeVehicle: VehicleId;
+  geeseEggsFound: number;
+  claimedContracts: string[];
+  // Active live 3D activity (Guild Battle / Tournament / Kingdom Siege!)
+  activeActivity: {
+    kind: "none" | "guild_war" | "kingdom_siege" | "kingdom_reconquest" | "tournament";
+    title: string;
+    subtitle: string;
+    progress: number;
+    target: number;
+    timeLeft: number;
+    playerHp: number;
+    playerMaxHp: number;
+  };
+}
+
 export type AchievementId =
   | "sky_leaper"
   | "shell_bandit"
@@ -1291,6 +1659,7 @@ export interface HudState {
   oceanEvent: OceanEventHudState;
   boss: BossHudState;
   escape: EscapeHudState;
+  empire: EmpireHudState;
   unlockedAchievements: AchievementId[];
   minimap: MinimapSnapshot;
   // World Stats

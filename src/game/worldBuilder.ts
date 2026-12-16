@@ -8,39 +8,63 @@ import {
   getSandTextures,
 } from "./textures";
 
-export const WORLD_RADIUS = 560;
+export const WORLD_RADIUS = 1800;
 export const WATER_SURFACE_Y = 48;
 
 export function getTerrainHeight(x: number, z: number): number {
   const dist = Math.sqrt(x * x + z * z);
 
-  // Outer ocean basin rim rising gently toward distant rocky atoll islands
-  const rimLift = Math.max(0, (dist - 485) * 0.38);
+  // Far outer ocean basin rim rising gently near distant horizon islands (1800m radius = 3.6km world!)
+  const rimLift = Math.max(0, (dist - 1660) * 0.36);
 
-  // Natural rolling sandy reefs & valleys
+  // Natural rolling sandy reefs & oceanic ridges
   const baseHills =
-    Math.sin(x * 0.016) * Math.cos(z * 0.015) * 8.0 +
-    Math.sin(x * 0.042 + z * 0.035) * 3.2 +
-    Math.cos(x * 0.011 - z * 0.022) * 4.8 -
-    9.5;
+    Math.sin(x * 0.012) * Math.cos(z * 0.011) * 10.5 +
+    Math.sin(x * 0.036 + z * 0.029) * 3.8 +
+    Math.cos(x * 0.008 - z * 0.016) * 6.5 -
+    12.0;
 
-  // Elongated Northern Abyssal Trench centered at (-40, -395) plunging >115m!
-  const t1dx = (x + 40) / 145;
-  const t1dz = (z + 395) / 54;
-  const t1DistSq = t1dx * t1dx + t1dz * t1dz;
-  const trench1 = -66 * Math.exp(-t1DistSq * 1.4);
+  // Northern Abyssal Trench centered at (-40, -395) plunging >130m
+  const t1dx = (x + 40) / 155;
+  const t1dz = (z + 395) / 68;
+  const trench1 = -85 * Math.exp(-(t1dx * t1dx + t1dz * t1dz) * 1.35);
 
-  // Secondary Deep Western Canyon Rift
-  const t2dx = (x + 360) / 54;
-  const t2dz = (z - 35) / 92;
-  const t2DistSq = t2dx * t2dx + t2dz * t2dz;
-  const trench2 = -48 * Math.exp(-t2DistSq * 1.6);
+  // Secondary Western Canyon Rift
+  const t2dx = (x + 360) / 64;
+  const t2dz = (z - 35) / 105;
+  const trench2 = -62 * Math.exp(-(t2dx * t2dx + t2dz * t2dz) * 1.5);
 
-  // Central Lagoon shallow sandy plateau so starting area is bright & inviting
-  const lagoonFlat = Math.exp(-(dist * dist) / (85 * 85));
-  const h = baseHills * (1 - lagoonFlat * 0.45) + trench1 + trench2 + rimLift;
+  // COLOSSAL MARIANA ABYSSAL RIFT (realistic 320m+ deep oceanic drop in outer NW/SW abyss!)
+  const m1dx = (x + 820) / 290;
+  const m1dz = (z + 820) / 260;
+  const mariana1 = -255 * Math.exp(-(m1dx * m1dx + m1dz * m1dz) * 1.15);
 
-  return Math.min(WATER_SURFACE_Y + 14, h);
+  // Eastern Hadal Trench (280m+ depth!)
+  const m2dx = (x - 980) / 240;
+  const m2dz = (z + 120) / 310;
+  const mariana2 = -225 * Math.exp(-(m2dx * m2dx + m2dz * m2dz) * 1.2);
+
+  // Outer deep continental shelf drop-off beyond 700m (gentle realistic ocean slope)
+  const shelfDrop = Math.max(0, (dist - 620) * 0.085);
+
+  // Scenic shallow plateaus around Central Lagoon, Fish Village & Outer Settlements
+  const lagoonFlat = Math.exp(-(dist * dist) / (110 * 110));
+  const portFlat = Math.exp(-((x + 760) ** 2 + (z - 180) ** 2) / (165 * 165));
+  const frostFlat = Math.exp(-((x - 740) ** 2 + (z + 680) ** 2) / (165 * 165));
+  const kingdomFlat = Math.exp(-((x - 680) ** 2 + (z - 620) ** 2) / (175 * 175));
+  const settlementLift = Math.min(1, portFlat + frostFlat + kingdomFlat) * 42;
+
+  const h =
+    baseHills * (1 - lagoonFlat * 0.45) +
+    trench1 +
+    trench2 +
+    mariana1 +
+    mariana2 -
+    shelfDrop * (1 - Math.min(1, portFlat + frostFlat + kingdomFlat)) +
+    settlementLift +
+    rimLift;
+
+  return Math.max(-285, Math.min(WATER_SURFACE_Y + 14, h));
 }
 
 export interface ArchInfo {
@@ -151,7 +175,7 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     uNightMix: { value: 0 },
     uTime: { value: 0 },
   };
-  const skyGeo = new THREE.SphereGeometry(860, 32, 20);
+  const skyGeo = new THREE.SphereGeometry(2650, 32, 20);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -262,10 +286,10 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
 
   // 1. MASSIVE 10x Sculpted Sandy Seabed with deep trenches
   const sandTex = getSandTextures();
-  sandTex.map.repeat.set(62, 62);
-  sandTex.bumpMap.repeat.set(62, 62);
+  sandTex.map.repeat.set(160, 160);
+  sandTex.bumpMap.repeat.set(160, 160);
 
-  const seabedGeo = new THREE.PlaneGeometry(1260, 1260, 160, 160);
+  const seabedGeo = new THREE.PlaneGeometry(3900, 3900, 190, 190);
   seabedGeo.rotateX(-Math.PI / 2);
   const posAttr = seabedGeo.attributes.position;
   const colors = new Float32Array(posAttr.count * 3);
@@ -370,7 +394,7 @@ export function buildUnderwaterWorld(scene: THREE.Scene): UnderwaterWorld {
     uTime: { value: 0 },
     uNightMix: { value: 0 },
   };
-  const surfaceGeo = new THREE.PlaneGeometry(1340, 1340, 96, 96);
+  const surfaceGeo = new THREE.PlaneGeometry(4100, 4100, 110, 110);
   surfaceGeo.rotateX(-Math.PI / 2);
   const surfaceMat = new THREE.ShaderMaterial({
     transparent: true,

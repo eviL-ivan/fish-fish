@@ -11,11 +11,17 @@ import {
 } from "./expeditionMaps";
 import {
   animateFishRig,
+  applyFishArmorVisuals,
   applyFishEvolutionVisuals,
   createFishRig,
   FishRig,
 } from "./fishMesh";
+import {
+  GrandWorldExpansionManager,
+  KINGDOM_POS,
+} from "./grandWorldExpansion";
 import { evaluateStoryProgress, getSpeciesAbility } from "./storySystem";
+import { VehiclesManager } from "./vehiclesSystem";
 import { VisualEffectsManager } from "./visualEffects";
 import { FishVillageManager } from "./fishVillage";
 import { HOME_INTERIOR_Y, HOME_SITE_POS, HomeManager } from "./homeSystem";
@@ -31,6 +37,8 @@ import { ProgressionManager } from "./progression";
 import { RaceManager } from "./raceSystem";
 import { SunkenWorldManager } from "./sunkenWorld";
 import {
+  ARMOR_DEFS,
+  ArmorId,
   BUILDING_DEFS,
   BuildingTypeId,
   CameraMode,
@@ -42,20 +50,29 @@ import {
   FishSkinConfig,
   FishSkinId,
   FloatingPopup,
+  GROWTH_STAGES,
+  GUILD_DEFS,
+  GuildId,
   HOME_BUILD_COST,
   HOME_FURNITURE_DEFS,
   HomeFurnitureId,
   HookCaptureState,
   HudState,
   MerchantItemId,
+  NOTICE_CONTRACTS,
   OCEAN_REGIONS,
   PLAYER_SKINS,
   QuestState,
   RegionId,
   RegionInfo,
   StoryChapterHudState,
+  TAVERN_DRINKS,
+  TavernDrinkId,
   TimeMode,
+  TournamentId,
   UpgradeId,
+  VEHICLE_DEFS,
+  VehicleId,
   WorldNpcInfo,
 } from "./types";
 import {
@@ -115,6 +132,8 @@ export class UnderwaterEngine {
   private expeditions: ExpeditionMapsManager;
   private oceanEvents: OceanEventsManager;
   private captureEscape: CaptureEscapeManager;
+  private vehicles: VehiclesManager;
+  private grandWorld: GrandWorldExpansionManager;
   private vfx: VisualEffectsManager;
   private schools: FishSchoolManager;
   private collectibles: CollectiblesManager;
@@ -244,12 +263,12 @@ export class UnderwaterEngine {
     this.fog = new THREE.FogExp2(this.currentDayFog.getHex(), 0.0046);
     this.scene.fog = this.fog;
 
-    // Vast view distance for 1120m ocean & SkyDome
+    // Vast view distance for 3.6km infinite-feel ocean & SkyDome!
     this.camera = new THREE.PerspectiveCamera(
       60,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.15,
-      1050
+      3600
     );
 
     this.hemiLight = new THREE.HemisphereLight(
@@ -294,6 +313,8 @@ export class UnderwaterEngine {
     this.expeditions = new ExpeditionMapsManager(this.scene);
     this.oceanEvents = new OceanEventsManager(this.scene);
     this.captureEscape = new CaptureEscapeManager(this.scene);
+    this.vehicles = new VehiclesManager(this.scene);
+    this.grandWorld = new GrandWorldExpansionManager(this.scene);
     this.vfx = new VisualEffectsManager(this.scene);
     this.schools = new FishSchoolManager(this.scene, 132);
     this.collectibles = new CollectiblesManager(this.scene, this.world.arches);
@@ -429,6 +450,7 @@ export class UnderwaterEngine {
       this.progression.upgrades.speed,
       this.progression.storyChapterIndex >= 5
     );
+    applyFishArmorVisuals(rig, this.progression.armorId);
     return rig;
   }
 
@@ -485,6 +507,7 @@ export class UnderwaterEngine {
       this.progression.upgrades.speed,
       this.progression.storyChapterIndex >= 5
     );
+    applyFishArmorVisuals(this.playerRig, this.progression.armorId);
   }
 
   private addPopup(
@@ -812,7 +835,9 @@ export class UnderwaterEngine {
       if (
         this.dungeon.active ||
         this.expeditions.activeMap === "leviathan_canyon" ||
-        this.captureEscape.phase === "escaping"
+        this.captureEscape.phase === "escaping" ||
+        this.grandWorld.activityKind !== "none" ||
+        Boolean(this.vehicles.getActiveDef()?.hasWeapons)
       ) {
         this.triggerAttack();
       } else {
@@ -883,13 +908,15 @@ export class UnderwaterEngine {
       !this.pointerMoved &&
       performance.now() - this.pointerDownTime < 220;
     this.isDragging = false;
-    // Quick canvas click fires Hydro-Blast inside the Dungeon, Kraken Boss Arena, OR Escape Tank!
+    // Quick canvas click fires weapons in Dungeon, Kraken Arena, Escape Tank, Guild War/Siege, or Armed GTA Vehicles!
     if (
       quickTap &&
       this.started &&
       (this.dungeon.active ||
         this.expeditions.activeMap === "leviathan_canyon" ||
-        this.captureEscape.phase === "escaping") &&
+        this.captureEscape.phase === "escaping" ||
+        this.grandWorld.activityKind !== "none" ||
+        Boolean(this.vehicles.getActiveDef()?.hasWeapons)) &&
       !this.paused &&
       !this.dungeon.activeRiddle
     ) {
@@ -1352,7 +1379,13 @@ export class UnderwaterEngine {
             }
             return false;
           })()
-        : this.expeditions.firePlayerBlast(this.playerPos, forward);
+        : this.expeditions.activeMap === "leviathan_canyon"
+          ? this.expeditions.firePlayerBlast(this.playerPos, forward)
+          : this.grandWorld.fireWeaponBolt(
+              this.playerPos,
+              forward,
+              Boolean(this.vehicles.getActiveDef()?.hasWeapons)
+            );
     if (fired) {
       this.audio.playRing(1.35);
     }
@@ -1386,6 +1419,262 @@ export class UnderwaterEngine {
     this.camPos.set(ret.x, ret.y + 4, ret.z + 11);
     this.audio.playBubble(1.1);
     this.showToast("Ты вернулся в открытый океан!", 2.4);
+    this.emitHud();
+  }
+
+  // =========================================================================
+  // 3.0 EMPIRE, NICKNAME, ARMOR, GROWTH, GUILDS, KINGDOM, TAVERN & GTA VEHICLES
+  // =========================================================================
+
+  public setNickname(nick: string): void {
+    const clean = nick.trim().slice(0, 20);
+    if (!clean) return;
+    this.progression.nickname = clean;
+    this.progression.save();
+    this.emitHud();
+  }
+
+  public buyOrEquipArmor(id: ArmorId): void {
+    const def = ARMOR_DEFS.find((a) => a.id === id);
+    if (!def) return;
+    if (!this.progression.ownedArmors.has(id)) {
+      if (!this.progression.spendCurrency(def.cost)) {
+        this.showToast(`Нужно ${def.cost} ж. для покупки «${def.name}»`, 2.4);
+        this.emitHud();
+        return;
+      }
+      this.progression.ownedArmors.add(id);
+      this.audio.playFinishFanfare(true);
+      this.vfx.triggerAbilityBurst(this.playerPos, def.color, 15);
+      this.addPopup(`БРОНЯ: ${def.name}!`, def.color, "story");
+    } else {
+      this.audio.playBubble(1.25);
+    }
+    this.progression.armorId = id;
+    this.progression.save();
+    this.refreshPlayerScaleAndAura();
+    this.showToast(`Экипировано: «${def.name}» (${def.desc})`, 3.0);
+    this.emitHud();
+  }
+
+  public evolveGrowthStage(): void {
+    const nextIdx = this.progression.growthStage + 1;
+    const nextDef = GROWTH_STAGES[nextIdx];
+    if (!nextDef) {
+      this.showToast("Ты уже достиг максимальной стадии — Колосс-Левиафан (4.5×)!", 2.8);
+      return;
+    }
+    if (!this.progression.spendCurrency(nextDef.cost)) {
+      this.showToast(`Нужно ${nextDef.cost} ж. для эволюции «${nextDef.name}»`, 2.6);
+      this.emitHud();
+      return;
+    }
+    this.progression.growthStage = nextIdx;
+    this.progression.save();
+    this.refreshPlayerScaleAndAura();
+    this.audio.playFinishFanfare(true);
+    this.vfx.triggerAbilityBurst(this.playerPos, "#fde047", 20);
+    this.addPopup(`ЭВОЛЮЦИЯ РОСТА: ${nextDef.name} (${nextDef.scaleMult}×)!`, "#fde047", "story");
+    this.showToast(`Ты вырос до «${nextDef.name}» (${nextDef.scaleMult}× размер)!`, 4.0);
+    this.emitHud();
+  }
+
+  public joinGuild(id: Exclude<GuildId, "none">): void {
+    const def = GUILD_DEFS.find((g) => g.id === id);
+    if (!def) return;
+    this.progression.guildId = id;
+    this.progression.save();
+    this.audio.playPearl();
+    this.vfx.triggerAbilityBurst(this.playerPos, def.color, 14);
+    this.showToast(`Ты вступил в гильдию «${def.name}»! (${def.bonusText})`, 3.6);
+    this.emitHud();
+  }
+
+  public startGuildWar(): void {
+    if (this.progression.guildId === "none") {
+      this.progression.guildId = "abyss_sharks";
+      this.progression.save();
+    }
+    if (this.expeditions.activeMap !== "main_ocean") this.travelToMap("main_ocean");
+    if (this.dungeon.active) this.dungeon.exitDungeon();
+    if (this.home.inside) this.home.exitHouse();
+    if (this.captureEscape.isActive()) this.captureEscape.abortEscapeToOcean();
+    const maxHp = 100 + this.progression.getArmorStats().bonusHp;
+    this.grandWorld.startGuildWar(this.playerPos, maxHp);
+    this.audio.playSonar();
+    this.showToast("БИТВА ГИЛЬДИЙ НАЧАЛАСЬ! Бей соперников [F / клик] или транспортом!", 4.2);
+    this.emitHud();
+  }
+
+  public startTournament(id: TournamentId): void {
+    if (this.expeditions.activeMap !== "main_ocean") this.travelToMap("main_ocean");
+    if (this.dungeon.active) this.dungeon.exitDungeon();
+    if (this.home.inside) this.home.exitHouse();
+    if (this.captureEscape.isActive()) this.captureEscape.abortEscapeToOcean();
+    const maxHp = 100 + this.progression.getArmorStats().bonusHp;
+    this.grandWorld.startTournament(id, this.playerPos, maxHp);
+    this.audio.playSonar();
+    this.showToast(`Старт турнира: ${this.grandWorld.activityTitle}!`, 3.8);
+    this.emitHud();
+  }
+
+  public buyTavernDrink(id: TavernDrinkId): void {
+    const def = TAVERN_DRINKS.find((d) => d.id === id);
+    if (!def) return;
+    if (!this.progression.spendCurrency(def.cost)) {
+      this.showToast(`Нужно ${def.cost} ж. для заказа «${def.name}»`, 2.4);
+      this.emitHud();
+      return;
+    }
+    this.audio.playPearl();
+    if (id === "kelp_ale") {
+      this.turboElixirTimer = Math.max(this.turboElixirTimer, 90);
+      this.stamina = 100;
+    } else if (id === "crab_soup") {
+      const maxHp = 100 + this.progression.getArmorStats().bonusHp;
+      this.grandWorld.playerMaxHp = maxHp;
+      this.grandWorld.playerHp = maxHp;
+      this.dungeon.healFull();
+      this.expeditions.healPlayerBoss();
+    } else {
+      this.treasureMapTimer = Math.max(this.treasureMapTimer, 90);
+      this.progression.addReward(16, 20);
+    }
+    this.showToast(`Таверна: заказано «${def.name}»! ${def.desc}`, 3.6);
+    this.emitHud();
+  }
+
+  public claimNoticeContract(id: string): void {
+    const def = NOTICE_CONTRACTS.find((c) => c.id === id);
+    if (!def || this.progression.claimedContracts.has(id)) return;
+    const progress =
+      id === "bounty_geese"
+        ? this.progression.geeseEggsFound
+        : id === "bounty_guild"
+          ? this.progression.guildWins
+          : id === "bounty_tourney"
+            ? this.progression.tournamentWins
+            : this.progression.siegesDefended;
+    if (progress < def.target) {
+      this.showToast(`Контракт ещё не выполнен (${progress}/${def.target})`, 2.4);
+      this.emitHud();
+      return;
+    }
+    this.progression.claimedContracts.add(id);
+    const bonus = this.progression.guildId === "golden_coral" ? Math.round(def.reward * 1.2) : def.reward;
+    this.progression.addReward(bonus, 45);
+    this.progression.save();
+    this.audio.playFinishFanfare(true);
+    this.addPopup(`КОНТРАКТ: +${bonus} ж.`, "#fde047", "story");
+    this.showToast(`Награда с Доски Объявлений получена: +${bonus} ж.!`, 3.6);
+    this.emitHud();
+  }
+
+  public claimKingdom(): void {
+    if (this.progression.kingdomOwned) {
+      this.travelToRegion("royal_kingdom");
+      return;
+    }
+    if (!this.progression.spendCurrency(80)) {
+      this.showToast("Для основания своего 3D-Королевства нужно 80 жемчужин!", 3.0);
+      this.emitHud();
+      return;
+    }
+    this.progression.kingdomOwned = true;
+    this.progression.kingdomLost = false;
+    this.progression.save();
+    this.travelToRegion("royal_kingdom");
+    this.audio.playFinishFanfare(true);
+    this.vfx.triggerAbilityBurst(this.playerPos, "#fde047", 24);
+    this.addPopup(`КОРОЛЬ ${this.progression.nickname.toUpperCase()}!`, "#fde047", "story");
+    this.showToast(
+      `Да здравствует Король ${this.progression.nickname}! Золотой Замок твой — береги его от осад!`,
+      5.0
+    );
+    this.emitHud();
+  }
+
+  public collectKingdomTaxes(): void {
+    const raw = this.grandWorld.collectTreasury();
+    if (raw <= 0) {
+      this.showToast("Казна пока пополняется (+4 ж. каждые 25 сек)!", 2.4);
+      this.emitHud();
+      return;
+    }
+    const amt = this.progression.guildId === "golden_coral" ? Math.round(raw * 1.2) : raw;
+    this.progression.addReward(amt, 15);
+    this.audio.playPearl();
+    this.addPopup(`НАЛОГИ КОРОЛЕВСТВА +${amt} ж.`, "#fde047", "pearl");
+    this.showToast(`Собрано из королевской казны: +${amt} жемчуга!`, 3.0);
+    this.emitHud();
+  }
+
+  public launchKingdomSiegeOrReconquest(): void {
+    if (!this.progression.kingdomOwned) {
+      this.showToast("Сначала оснуй Королевство (80 ж.)!", 2.6);
+      this.emitHud();
+      return;
+    }
+    if (this.expeditions.activeMap !== "main_ocean") this.travelToMap("main_ocean");
+    if (this.dungeon.active) this.dungeon.exitDungeon();
+    if (this.home.inside) this.home.exitHouse();
+    if (this.captureEscape.isActive()) this.captureEscape.abortEscapeToOcean();
+
+    const maxHp = 100 + this.progression.getArmorStats().bonusHp;
+    const spawn = this.grandWorld.startKingdomSiege(
+      this.progression.kingdomLost,
+      maxHp
+    );
+    this.playerPos.copy(spawn);
+    this.yaw = Math.PI;
+    this.pitch = 0;
+    this.camPos.set(spawn.x, spawn.y + 6, spawn.z + 14);
+    this.audio.playSonar();
+    this.showToast(
+      this.progression.kingdomLost
+        ? "ШТУРМ ЗАМКА! Отбей своё Королевство у захватчиков!"
+        : "ОСАДА КОРОЛЕВСТВА! Защити Золотой Замок от пиратов!",
+      4.5
+    );
+    this.emitHud();
+  }
+
+  public buyOrToggleVehicle(id: Exclude<VehicleId, "none">): void {
+    const def = VEHICLE_DEFS.find((v) => v.id === id);
+    if (!def) return;
+    if (!this.progression.ownedVehicles.has(id)) {
+      if (!this.progression.spendCurrency(def.cost)) {
+        this.showToast(`Нужно ${def.cost} ж. для покупки «${def.name}»`, 2.6);
+        this.emitHud();
+        return;
+      }
+      this.progression.ownedVehicles.add(id);
+      this.progression.save();
+      this.audio.playFinishFanfare(true);
+      this.addPopup(`GTA-ГАРАЖ: ${def.name}!`, def.color, "story");
+    }
+    if (this.vehicles.activeVehicle === id) {
+      this.vehicles.setVehicle("none");
+      this.showToast("Ты вышел из транспорта", 2.0);
+    } else {
+      this.vehicles.setVehicle(id);
+      this.vfx.triggerAbilityBurst(this.playerPos, def.color, 14);
+      this.audio.playRing(1.3);
+      this.showToast(
+        def.canFlySky
+          ? `Ты за штурвалом «${def.name}»! Вырывайся над водой и ЛЕТАЙ выше облаков! [F — огонь]`
+          : `Ты за рулём «${def.name}»! Полный газ! ${def.hasWeapons ? "[F — пушка]" : ""}`,
+        4.2
+      );
+    }
+    this.emitHud();
+  }
+
+  public exitVehicle(): void {
+    if (this.vehicles.activeVehicle === "none") return;
+    this.vehicles.setVehicle("none");
+    this.audio.playBubble(0.95);
+    this.showToast("Ты вышел из транспорта", 2.0);
     this.emitHud();
   }
 
@@ -2190,10 +2479,14 @@ export class UnderwaterEngine {
     if (this.turboElixirTimer > 0) this.turboElixirTimer -= dt;
     if (this.treasureMapTimer > 0) this.treasureMapTimer -= dt;
 
+    const vehicleDef = this.vehicles.getActiveDef();
+    const guildSpeedBonus = this.progression.guildId === "neon_racers" ? 1.15 : 1.0;
     const elixirMult =
       (this.turboElixirTimer > 0 ? 1.3 : 1.0) *
       (this.home.wellRestedTimer > 0 ? 1.2 : 1.0) *
-      this.eventSpeedBonus;
+      this.eventSpeedBonus *
+      guildSpeedBonus *
+      (vehicleDef ? vehicleDef.speedMult : 1.0);
     const speedMult = this.progression.getSpeedMultiplier(skin) * elixirMult;
     const inRace = this.race.status === "racing";
     const baseCruise = (inRace ? 19.0 : 18.0) * speedMult;
@@ -2258,23 +2551,26 @@ export class UnderwaterEngine {
       );
     }
 
-    // BREACHING / LEAPING ABOVE THE WATER SURFACE INTO THE SKY & CLOUDS!
+    // BREACHING / LEAPING ABOVE WATER — OR TRUE GTA SKY-FLIGHT WITH FISH-PLANE / HOVER-BIKE!!
+    const canFlySky = Boolean(vehicleDef?.canFlySky);
     const wasAbove = this.aboveWater;
     if (
       !this.dungeon.active &&
       !this.home.inside &&
       this.expeditions.activeMap === "main_ocean" &&
+      this.captureEscape.phase === "none" &&
       this.playerPos.y >= WATER_SURFACE_Y
     ) {
       if (!wasAbove) {
-        // Launch smoothly upward into the sunlit sky with 3D Splash & Breach Combo!
-        this.airVelY = Math.max(10.5, fy * this.speed + this.geyserUpwardVel);
         this.audio.playBubble(1.55);
-        this.vfx.triggerWaterSplash(this.playerPos.x, this.playerPos.z, 1.15);
+        this.vfx.triggerWaterSplash(this.playerPos.x, this.playerPos.z, 1.25);
         this.progression.breachJumpsEver++;
         this.progression.save();
-        this.registerCombo("Прыжок над волнами!", 1);
+        this.registerCombo(canFlySky ? "Взлёт в небо!" : "Прыжок над волнами!", 1);
         this.checkAchievements();
+        if (!canFlySky) {
+          this.airVelY = Math.max(10.5, fy * this.speed + this.geyserUpwardVel);
+        }
         // 3 fresh-air leaps out of water also wash off the Hobo Fish stink!
         if (this.fishVillage.hoboFollowing) {
           this.hoboBreachWashCount += 1;
@@ -2293,9 +2589,14 @@ export class UnderwaterEngine {
         }
       }
       this.aboveWater = true;
-      this.airVelY -= 24 * dt; // Gravity pulling gracefully back down
-      this.playerVel.set(fx * this.speed, this.airVelY, fz * this.speed);
-      this.pitch = THREE.MathUtils.clamp(this.airVelY * 0.055, -0.95, 0.95);
+      if (canFlySky) {
+        // FULL GTA SKY FLIGHT ABOVE CLOUDS!
+        this.playerVel.set(fx * this.speed, fy * this.speed, fz * this.speed);
+      } else {
+        this.airVelY -= 24 * dt; // Gravity pulling gracefully back down
+        this.playerVel.set(fx * this.speed, this.airVelY, fz * this.speed);
+        this.pitch = THREE.MathUtils.clamp(this.airVelY * 0.055, -0.95, 0.95);
+      }
     } else {
       if (wasAbove) {
         // Re-entered ocean with a splash!
@@ -2347,8 +2648,9 @@ export class UnderwaterEngine {
         if (this.pitch < 0)
           this.pitch = THREE.MathUtils.lerp(this.pitch, 0, dt * 6);
       }
-      if (this.playerPos.y > WATER_SURFACE_Y + 26) {
-        this.playerPos.y = WATER_SURFACE_Y + 26;
+      const skyCeiling = canFlySky ? WATER_SURFACE_Y + 195 : WATER_SURFACE_Y + 26;
+      if (this.playerPos.y > skyCeiling) {
+        this.playerPos.y = skyCeiling;
         this.airVelY = Math.min(this.airVelY, 0);
       }
     }
@@ -2373,6 +2675,17 @@ export class UnderwaterEngine {
       this.abilityActiveTimer > 0 ? getSpeciesAbility(this.playerSkin).id : null;
     const forcePuff = activeAbilityId === "puffer_puff" ? 1.45 : 0;
     animateFishRig(this.playerRig, dt, speedRatio, turnInput, forcePuff);
+    this.vehicles.update(
+      dt,
+      this.playerPos,
+      this.yaw,
+      this.pitch,
+      this.roll,
+      this.speed,
+      isBoosting,
+      this.progression.getFishScaleMultiplier(),
+      this.cameraMode === "first"
+    );
   }
 
   private resolveSolidCollisions(
@@ -2469,11 +2782,14 @@ export class UnderwaterEngine {
       return;
     }
 
-    const dist = isBoost ? 9.5 : 8.2;
+    const scaleCamMult =
+      Math.max(1, this.progression.getFishScaleMultiplier() * 0.52) *
+      (this.vehicles.activeVehicle !== "none" ? 1.32 : 1.0);
+    const dist = (isBoost ? 9.5 : 8.2) * scaleCamMult;
     const desiredCamPos = this.playerPos
       .clone()
       .addScaledVector(forward, -dist)
-      .add(new THREE.Vector3(0, 2.5, 0));
+      .add(new THREE.Vector3(0, 2.5 * Math.sqrt(scaleCamMult), 0));
 
     if (this.captureEscape.phase === "escaping") {
       desiredCamPos.x = THREE.MathUtils.clamp(desiredCamPos.x, -17.2, 17.2);
@@ -2658,6 +2974,44 @@ export class UnderwaterEngine {
       oceanEvent: this.oceanEvents.getHudState(),
       boss: this.expeditions.getBossHudState(),
       escape: this.captureEscape.getHudState(this.progression.escapedScenarios),
+      empire: {
+        nickname: this.progression.nickname,
+        depthZoneLabel: this.aboveWater
+          ? "Небо над облаками"
+          : depth < 42
+            ? "Солнечная зона"
+            : depth < 115
+              ? "Сумеречная зона"
+              : depth < 210
+                ? "Полуночная зона"
+                : "Марианская Бездна",
+        armorId: this.progression.armorId,
+        ownedArmors: Array.from(this.progression.ownedArmors),
+        growthStage: this.progression.growthStage,
+        guildId: this.progression.guildId,
+        guildRating: this.progression.guildRating,
+        guildWins: this.progression.guildWins,
+        tournamentWins: this.progression.tournamentWins,
+        kingdomOwned: this.progression.kingdomOwned,
+        kingdomUnderSiege: this.grandWorld.kingdomUnderSiege,
+        kingdomLost: this.progression.kingdomLost,
+        kingdomTreasury: this.grandWorld.kingdomTreasury,
+        siegesDefended: this.progression.siegesDefended,
+        ownedVehicles: Array.from(this.progression.ownedVehicles),
+        activeVehicle: this.vehicles.activeVehicle,
+        geeseEggsFound: this.progression.geeseEggsFound,
+        claimedContracts: Array.from(this.progression.claimedContracts),
+        activeActivity: {
+          kind: this.grandWorld.activityKind,
+          title: this.grandWorld.activityTitle,
+          subtitle: this.grandWorld.activitySubtitle,
+          progress: this.grandWorld.activityProgress,
+          target: this.grandWorld.activityTarget,
+          timeLeft: Math.max(0, Math.ceil(this.grandWorld.activityTimeLeft)),
+          playerHp: Math.round(this.grandWorld.playerHp),
+          playerMaxHp: Math.round(this.grandWorld.playerMaxHp),
+        },
+      },
       unlockedAchievements: Array.from(this.progression.unlockedAchievements),
       minimap: {
         playerX: this.playerPos.x,
@@ -2970,6 +3324,60 @@ export class UnderwaterEngine {
       if (escapeRes.escapeToast) this.showToast(escapeRes.escapeToast, 5.2);
       if (leveledUp) this.refreshPlayerScaleAndAura();
       this.checkAchievements();
+      this.emitHud();
+    }
+
+    const armorStats = this.progression.getArmorStats();
+    const vehicleShield = this.vehicles.activeVehicle === "fish_tank" ? 0.25 : 0;
+    const totalDR = Math.min(0.85, armorStats.damageReduction + vehicleShield);
+    const guildDmgBonus = this.progression.guildId === "abyss_sharks" ? 10 : 0;
+    const gwRes = this.grandWorld.update(
+      dt,
+      this.elapsed,
+      this.playerPos,
+      inMainOcean && this.race.status === "idle",
+      this.started && !this.showIntroStory,
+      this.progression.kingdomOwned,
+      this.progression.kingdomLost,
+      totalDR,
+      this.progression.getGrowthDamageBonus() + guildDmgBonus,
+      this.progression.getFishScaleMultiplier()
+    );
+    if (gwRes.pearlsGained > 0 || gwRes.xpGained > 0) {
+      const leveled = this.progression.addReward(gwRes.pearlsGained, gwRes.xpGained);
+      if (leveled) this.refreshPlayerScaleAndAura();
+    }
+    if (gwRes.gooseEggFound) {
+      this.progression.geeseEggsFound++;
+      this.progression.save();
+    }
+    if (gwRes.activityWonKind === "guild_war") {
+      this.progression.guildWins++;
+      this.progression.guildRating += 25;
+      this.progression.save();
+    } else if (gwRes.activityWonKind === "kingdom_siege") {
+      this.progression.siegesDefended++;
+      this.progression.save();
+    } else if (gwRes.activityWonKind === "kingdom_reconquest") {
+      this.progression.kingdomLost = false;
+      this.progression.siegesDefended++;
+      this.progression.save();
+    } else if (gwRes.activityWonKind === "tournament") {
+      this.progression.tournamentWins++;
+      this.progression.save();
+    }
+    if (gwRes.kingdomSeizedByInvaders) {
+      this.progression.kingdomLost = true;
+      this.progression.save();
+    }
+    if (gwRes.playedSound === "fanfare") this.audio.playFinishFanfare(true);
+    else if (gwRes.playedSound === "pearl") this.audio.playPearl();
+    else if (gwRes.playedSound === "ring") this.audio.playRing(1.3);
+    else if (gwRes.playedSound === "goose") this.audio.playBubble(1.8);
+    else if (gwRes.playedSound === "hit") this.audio.playCountdownBeep(false);
+    if (gwRes.popupText) this.addPopup(gwRes.popupText, "#fde047", "combo");
+    if (gwRes.toast) {
+      this.showToast(gwRes.toast, 4.6);
       this.emitHud();
     }
 
