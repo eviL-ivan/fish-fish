@@ -9,7 +9,8 @@ import { getTerrainHeight, WorldCollider } from "./worldBuilder";
 
 export const HOME_SITE_POS = { x: -18, z: 88 };
 export const HOME_INTERIOR_Y = -320;
-const HOME_STORAGE_KEY = "fish_fish_live_home_v1";
+const HOME_STORAGE_KEY_PREFIX = "fish_fish_live_home_v1_slot_";
+const LEGACY_HOME_STORAGE_KEY = "fish_fish_live_home_v1";
 
 type ResourceKind = keyof HomeResources;
 
@@ -38,6 +39,7 @@ export class HomeManager {
   public readonly exteriorColliders: WorldCollider[] = [];
 
   // Persistent state
+  public activeSlot = 1;
   public built = false;
   public resources: HomeResources = {
     coralWood: 0,
@@ -69,8 +71,9 @@ export class HomeManager {
   private exitPos = new THREE.Vector3(0, HOME_INTERIOR_Y - 4.5, 11.4);
   public porchReturnPos = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, slot = 1) {
     this.scene = scene;
+    this.activeSlot = slot;
     this.load();
     this.buildResourceNodes();
     this.buildExteriorSiteAndHouse();
@@ -78,10 +81,41 @@ export class HomeManager {
     this.syncVisibility();
   }
 
+  public reloadForSlot(slot: number): void {
+    this.activeSlot = slot;
+    this.built = false;
+    this.inside = false;
+    this.resources = { coralWood: 0, shellStone: 0, glowCrystal: 0 };
+    this.ownedFurniture = new Set();
+    this.load();
+    this.syncVisibility();
+  }
+
+  public resetForSlot(slot: number): void {
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(`${HOME_STORAGE_KEY_PREFIX}${slot}`);
+        if (slot === 1) {
+          window.localStorage.removeItem(LEGACY_HOME_STORAGE_KEY);
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (slot === this.activeSlot) {
+      this.reloadForSlot(slot);
+    }
+  }
+
   private load(): void {
     if (typeof window === "undefined") return;
     try {
-      const raw = window.localStorage.getItem(HOME_STORAGE_KEY);
+      let raw = window.localStorage.getItem(
+        `${HOME_STORAGE_KEY_PREFIX}${this.activeSlot}`
+      );
+      if (!raw && this.activeSlot === 1) {
+        raw = window.localStorage.getItem(LEGACY_HOME_STORAGE_KEY);
+      }
       if (!raw) return;
       const parsed = JSON.parse(raw) as Partial<SavedHomeData>;
       if (typeof parsed.built === "boolean") this.built = parsed.built;
@@ -108,7 +142,10 @@ export class HomeManager {
       ownedFurniture: Array.from(this.ownedFurniture),
     };
     try {
-      window.localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(
+        `${HOME_STORAGE_KEY_PREFIX}${this.activeSlot}`,
+        JSON.stringify(payload)
+      );
     } catch {
       // Ignore
     }

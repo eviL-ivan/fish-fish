@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { getUpgradeCost } from "@/game/progression";
 import {
   ACHIEVEMENT_DEFS,
@@ -24,6 +24,10 @@ interface GameMenuModalProps {
   onToggleTime: () => void;
   onToggleCamera: () => void;
   onToggleMute: () => void;
+  onSetNickname: (nick: string) => void;
+  onOpenStudio: () => void;
+  onReturnToMenu: () => void;
+  onRestartGame: () => void;
 }
 
 const LANDMARK_LIST = [
@@ -65,7 +69,13 @@ export default function GameMenuModal({
   onToggleTime,
   onToggleCamera,
   onToggleMute,
+  onSetNickname,
+  onOpenStudio,
+  onReturnToMenu,
+  onRestartGame,
 }: GameMenuModalProps) {
+  const [confirmRestart, setConfirmRestart] = useState(false);
+  const [nickDraft, setNickDraft] = useState(hud.empire.nickname);
   const xpPercent = Math.min(
     100,
     Math.round((hud.fishXp / Math.max(1, hud.fishXpNext)) * 100)
@@ -93,16 +103,22 @@ export default function GameMenuModal({
   ];
 
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-md sm:p-6">
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-slate-950/92 shadow-[0_24px_80px_rgba(0,0,0,0.7)]">
+    <div
+      onClick={onClose}
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/72 p-3 backdrop-blur-md sm:p-6"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-slate-950/95 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
+      >
         {/* Clean Editorial Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 px-6 py-5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-4 sm:px-6 sm:py-5">
           <div>
             <div className="text-[11px] font-extrabold tracking-[0.2em] text-cyan-300/80 uppercase">
-              Журнал океана • Уровень {hud.fishLevel}
+              Fish Fish Live • Слот #{hud.activeSaveSlot} • {hud.empire.nickname} • Ур.{hud.fishLevel}
             </div>
             <div className="mt-1.5 flex items-center gap-3">
-              <div className="h-1.5 w-36 overflow-hidden rounded-full bg-white/10">
+              <div className="h-1.5 w-32 overflow-hidden rounded-full bg-white/10 sm:w-36">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all"
                   style={{ width: `${xpPercent}%` }}
@@ -114,22 +130,22 @@ export default function GameMenuModal({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl border border-amber-300/30 bg-amber-400/10 px-3.5 py-2 text-xs font-extrabold text-amber-200">
-              Жемчуг: {hud.currency}
+          <div className="flex items-center gap-2">
+            <div className="rounded-xl border border-amber-300/30 bg-amber-400/10 px-3 py-2 text-xs font-extrabold text-amber-200">
+              {hud.currency} ж.
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="cursor-pointer rounded-xl bg-white px-5 py-2 text-xs font-black text-slate-950 transition hover:bg-cyan-100"
+              className="cursor-pointer rounded-xl bg-white px-4 py-2 text-xs font-black text-slate-950 transition hover:bg-cyan-100"
             >
-              Вернуться в океан
+              ✕ Вернуться
             </button>
           </div>
         </div>
 
-        {/* Clean Hairline Tabs (zero emoji spam!) */}
-        <div className="flex gap-1 border-b border-white/10 px-5 pt-2">
+        {/* Clean Scrollable Tabs */}
+        <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-white/10 px-4 pt-2 no-scrollbar sm:px-5">
           {tabs.map((t) => {
             const active = activeTab === t.id;
             return (
@@ -417,6 +433,37 @@ export default function GameMenuModal({
           {/* FISH & FLOCK */}
           {activeTab === "fish" && (
             <div className="space-y-5">
+              {/* Nickname + Fish Customization Quick Card */}
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-cyan-300/30 bg-cyan-500/10 p-3.5">
+                <span className="text-xs font-black text-cyan-200">Твой ник:</span>
+                <input
+                  type="text"
+                  maxLength={20}
+                  value={nickDraft}
+                  onChange={(e) => setNickDraft(e.target.value)}
+                  onBlur={() => onSetNickname(nickDraft)}
+                  className="min-w-[140px] flex-1 rounded-xl border border-white/15 bg-slate-900 px-3 py-1.5 text-xs font-bold text-white outline-none focus:border-cyan-300"
+                  placeholder="Введи ник..."
+                />
+                <button
+                  type="button"
+                  onClick={() => onSetNickname(nickDraft)}
+                  className="cursor-pointer rounded-xl bg-cyan-400 px-3.5 py-1.5 text-xs font-black text-slate-950 hover:brightness-110"
+                >
+                  Сохранить
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenStudio();
+                  }}
+                  className="cursor-pointer rounded-xl bg-fuchsia-500/30 px-3.5 py-1.5 text-xs font-black text-fuchsia-100 ring-1 ring-fuchsia-300/50 hover:bg-fuchsia-500/45"
+                >
+                  Кастом рыбы
+                </button>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
                 <div>
                   <div className="text-sm font-extrabold text-white">
@@ -550,6 +597,60 @@ export default function GameMenuModal({
               })}
             </div>
           )}
+        </div>
+
+        {/* Footer with Return to Start Screen (Slots) & Restart Game button! */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-slate-950/95 px-4 py-3 sm:px-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onReturnToMenu}
+              className="cursor-pointer rounded-xl border border-white/15 bg-white/8 px-3.5 py-2 text-xs font-extrabold text-white/90 transition hover:bg-white/15"
+            >
+              Главное меню (Слоты)
+            </button>
+
+            {!confirmRestart ? (
+              <button
+                type="button"
+                onClick={() => setConfirmRestart(true)}
+                className="cursor-pointer rounded-xl border border-rose-400/45 bg-rose-500/18 px-3.5 py-2 text-xs font-black text-rose-200 transition hover:bg-rose-500/35"
+              >
+                Начать заново
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5 rounded-xl border border-rose-400/60 bg-rose-950/80 px-2.5 py-1.5">
+                <span className="text-[11px] font-black text-rose-100">
+                  Сбросить слот #{hud.activeSaveSlot}?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmRestart(false);
+                    onRestartGame();
+                  }}
+                  className="cursor-pointer rounded-lg bg-rose-500 px-2.5 py-1 text-[11px] font-black text-white hover:brightness-110"
+                >
+                  Да, заново
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmRestart(false)}
+                  className="cursor-pointer rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white/80 hover:bg-white/20"
+                >
+                  Отмена
+                </button>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="cursor-pointer rounded-xl bg-cyan-400 px-4 py-2 text-xs font-black text-slate-950 hover:brightness-110"
+          >
+            Продолжить игру
+          </button>
         </div>
       </div>
     </div>

@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ARMOR_DEFS,
   ArmorId,
@@ -106,6 +106,17 @@ export default function GrandWorldModal({
   const [tab, setTab] = useState<EmpireTab>(initialTab);
   const [nickInput, setNickInput] = useState(empire.nickname);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [onClose]);
+
   const currentGrowth = GROWTH_STAGES[empire.growthStage] ?? GROWTH_STAGES[0];
   const nextGrowth = GROWTH_STAGES[empire.growthStage + 1] ?? null;
 
@@ -158,48 +169,55 @@ export default function GrandWorldModal({
   ].sort((a, b) => b.score - a.score);
 
   return (
-    <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-slate-950/72 p-3 backdrop-blur-md sm:p-5">
-      <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-amber-300/35 bg-slate-950/95 shadow-[0_24px_90px_rgba(0,0,0,0.85)]">
-        {/* Illustrated Tavern & Kingdom Header Banner */}
-        <div className="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden border-b border-white/10 p-4 sm:p-5">
+    <div
+      onClick={onClose}
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/78 p-2.5 backdrop-blur-md sm:p-5"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-amber-300/35 bg-slate-950/96 shadow-[0_24px_90px_rgba(0,0,0,0.85)]"
+      >
+        {/* Illustrated Tavern & Kingdom Header Banner (always pinned & visible!) */}
+        <div className="relative flex shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-white/10 px-4 py-3 sm:px-5 sm:py-4">
           <img
             src="/art/tavern-banner.jpg"
             alt=""
             className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
           />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/65 to-slate-950/85" />
-          <div className="relative z-10">
-            <div className="text-[10px] font-black tracking-[0.22em] text-amber-300 uppercase">
-              Fish Fish Live • Ник: {empire.nickname} • Рост {currentGrowth.scaleMult}× • Рекорд {empire.maxDepthReached}м
+          <div className="relative z-10 min-w-0 flex-1">
+            <div className="truncate text-[10px] font-black tracking-[0.18em] text-amber-300 uppercase">
+              Fish Fish Live • {empire.nickname} • {currentGrowth.scaleMult}× • {empire.maxDepthReached}м
             </div>
-            <h2 className="mt-0.5 text-xl font-black text-white sm:text-2xl">
+            <h2 className="mt-0.5 truncate text-base font-black text-white sm:text-2xl">
               {empire.kingdomOwned && !empire.kingdomLost
                 ? `Король ${empire.nickname}`
                 : "Город, Заведения и Империя"}
             </h2>
           </div>
-          <div className="relative z-10 flex items-center gap-2">
-            <span className="rounded-xl border border-amber-300/35 bg-amber-400/15 px-3 py-1.5 text-xs font-black text-amber-200">
-              Жемчуг: {currency}
+          <div className="relative z-10 flex shrink-0 items-center gap-2">
+            <span className="rounded-xl border border-amber-300/35 bg-amber-400/15 px-2.5 py-1.5 text-[11px] font-black text-amber-200 sm:px-3 sm:text-xs">
+              {currency} ж.
             </span>
             <button
               type="button"
               onClick={onClose}
-              className="cursor-pointer rounded-xl border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-bold text-white/85 hover:bg-white/15"
+              aria-label="Закрыть окно"
+              className="cursor-pointer rounded-xl border border-rose-300/60 bg-rose-500 px-3.5 py-1.5 text-xs font-black text-white shadow-lg transition hover:brightness-110 active:scale-95"
             >
-              Закрыть
+              ✕ Выйти
             </button>
           </div>
         </div>
 
-        {/* Tabs */}
-        <div className="flex flex-wrap gap-1.5 border-b border-white/10 px-4 py-2.5 sm:px-5">
+        {/* Single-Row Scrollable Tabs (never crowds mobile screen!) */}
+        <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-white/10 px-3 py-2 no-scrollbar sm:flex-wrap sm:px-5 sm:py-2.5">
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`cursor-pointer rounded-xl px-3 py-1.5 text-xs font-black transition ${
+              className={`shrink-0 cursor-pointer rounded-xl px-3 py-1.5 text-xs font-black transition ${
                 tab === t.id
                   ? "bg-amber-400 text-slate-950"
                   : t.id === "kingdom" && empire.kingdomUnderSiege
@@ -1108,6 +1126,20 @@ export default function GrandWorldModal({
               </div>
             </div>
           )}
+        </div>
+
+        {/* Guaranteed Sticky Bottom Exit Bar (mobile + desktop!) */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/10 bg-slate-950/95 px-4 py-2.5 sm:px-5">
+          <span className="text-[11px] font-bold text-white/55">
+            Нажми Esc или кнопку справа, чтобы вернуться в океан
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="cursor-pointer rounded-xl bg-white px-5 py-2 text-xs font-black text-slate-950 transition hover:bg-cyan-100 active:scale-95"
+          >
+            Вернуться в игру
+          </button>
         </div>
       </div>
     </div>

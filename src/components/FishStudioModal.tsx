@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import {
   DEFAULT_CUSTOM_STYLE,
-  FISH_STUDIO_UNLOCK_COST,
   FishCustomStyle,
   STUDIO_AURAS,
   STUDIO_BACK_GEAR,
@@ -13,7 +12,7 @@ import {
   STUDIO_TATTOOS,
 } from "@/game/types";
 
-type StudioTab = "color" | "tattoo" | "aura" | "accessories";
+type StudioTab = "color" | "shape" | "tattoo" | "aura" | "accessories";
 
 interface FishStudioModalProps {
   unlocked: boolean;
@@ -25,78 +24,56 @@ interface FishStudioModalProps {
 }
 
 export default function FishStudioModal({
-  unlocked,
-  currency,
   style,
-  onUnlock,
   onChangeStyle,
   onClose,
 }: FishStudioModalProps) {
   const [tab, setTab] = useState<StudioTab>("color");
-  const canUnlock = currency >= FISH_STUDIO_UNLOCK_COST;
 
-  if (!unlocked) {
-    return (
-      <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-md">
-        <div className="w-full max-w-md rounded-3xl border border-cyan-300/35 bg-slate-950/94 p-6 text-center shadow-[0_24px_80px_rgba(0,0,0,0.75)]">
-          <div className="text-[11px] font-extrabold tracking-[0.22em] text-cyan-300 uppercase">
-            Ателье глубин
-          </div>
-          <h2 className="mt-1.5 text-2xl font-black text-white">
-            Редактор Рыб
-          </h2>
-          <p className="mt-3 text-xs leading-relaxed text-cyan-50/80 sm:text-sm">
-            Открой студию кастомизации, чтобы перекрашивать любую рыбку в 10
-            цветов, наносить татуировки на бока, включать 3D-ауры и надевать
-            короны, пиратские шляпы, очки, крылья феи и реактивный ранец!
-          </p>
+  const finScale = style.finScale ?? 1.0;
+  const bodyPlumpness = style.bodyPlumpness ?? 1.0;
+  const glowBoost = Boolean(style.glowBoost);
 
-          <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-amber-300/35 bg-amber-400/12 px-4 py-1.5 text-xs font-extrabold text-amber-200">
-            <span>У тебя жемчуга: {currency}</span>
-            <span>•</span>
-            <span>Нужно: {FISH_STUDIO_UNLOCK_COST} ж.</span>
-          </div>
-
-          <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
-            <button
-              type="button"
-              disabled={!canUnlock}
-              onClick={onUnlock}
-              className={`flex-1 rounded-2xl py-3 text-sm font-black transition ${
-                canUnlock
-                  ? "cursor-pointer bg-gradient-to-r from-cyan-400 via-teal-300 to-amber-300 text-slate-950 shadow-lg hover:brightness-110"
-                  : "cursor-not-allowed bg-white/10 text-white/35"
-              }`}
-            >
-              {canUnlock
-                ? `Открыть за ${FISH_STUDIO_UNLOCK_COST} ж.`
-                : `Накопи ещё ${FISH_STUDIO_UNLOCK_COST - currency} ж.`}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="cursor-pointer rounded-2xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-bold text-white/80 hover:bg-white/15"
-            >
-              Закрыть
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const randomizeStyle = () => {
+    const pick = <T,>(arr: T[]): T =>
+      arr[Math.floor(Math.random() * arr.length)];
+    const c = pick(STUDIO_COLOR_PRESETS);
+    const fc = pick(STUDIO_COLOR_PRESETS);
+    onChangeStyle({
+      colorHex: c.hex,
+      finColorHex: fc.hex,
+      finScale: Number((0.85 + Math.random() * 0.65).toFixed(2)),
+      bodyPlumpness: Number((0.88 + Math.random() * 0.36).toFixed(2)),
+      glowBoost: Math.random() > 0.45,
+      tattoo: pick(STUDIO_TATTOOS).id,
+      aura: pick(STUDIO_AURAS).id,
+      hat: pick(STUDIO_HATS).id,
+      eyewear: pick(STUDIO_EYEWEAR).id,
+      backGear: pick(STUDIO_BACK_GEAR).id,
+    });
+  };
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-30 flex items-end justify-center p-3 sm:items-center sm:justify-start sm:p-5">
-      <div className="pointer-events-auto flex max-h-[54dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-cyan-300/35 bg-slate-950/90 shadow-[0_20px_70px_rgba(0,0,0,0.75)] backdrop-blur-xl sm:max-h-[84dvh] sm:w-[375px]">
+    <div className="pointer-events-none fixed inset-0 z-40 flex items-end justify-center p-2.5 sm:items-center sm:justify-start sm:p-5">
+      <div className="pointer-events-auto flex max-h-[62dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-cyan-300/40 bg-slate-950/92 shadow-[0_20px_70px_rgba(0,0,0,0.8)] backdrop-blur-xl sm:max-h-[86dvh] sm:w-[390px]">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
-          <div>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+          <div className="min-w-0">
             <div className="text-[10px] font-extrabold tracking-[0.2em] text-cyan-300 uppercase">
-              Ателье рыбки • Живое 3D-превью
+              Ателье • Живое 3D-превью
             </div>
-            <h2 className="text-lg font-black text-white">Редактор Рыб</h2>
+            <h2 className="truncate text-base font-black text-white sm:text-lg">
+              Кастом своей рыбы
+            </h2>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={randomizeStyle}
+              className="cursor-pointer rounded-xl border border-fuchsia-300/40 bg-fuchsia-500/20 px-2.5 py-1.5 text-[11px] font-black text-fuchsia-100 hover:bg-fuchsia-500/35"
+            >
+              Рандом
+            </button>
             <button
               type="button"
               onClick={() => onChangeStyle({ ...DEFAULT_CUSTOM_STYLE })}
@@ -109,26 +86,27 @@ export default function FishStudioModal({
               onClick={onClose}
               className="cursor-pointer rounded-xl bg-cyan-400 px-3 py-1.5 text-xs font-black text-slate-950 hover:brightness-110"
             >
-              Готово
+              ✕ Готово
             </button>
           </div>
         </div>
 
         {/* Category Tabs */}
-        <div className="grid grid-cols-4 gap-1 border-b border-white/10 p-2">
+        <div className="grid shrink-0 grid-cols-5 gap-1 border-b border-white/10 p-2">
           {(
             [
               ["color", "Цвет"],
+              ["shape", "Форма"],
               ["tattoo", "Тату"],
               ["aura", "Аура"],
-              ["accessories", "Шмотки"],
+              ["accessories", "Одежда"],
             ] as [StudioTab, string][]
           ).map(([id, label]) => (
             <button
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`cursor-pointer rounded-xl py-2 text-[11px] font-black transition ${
+              className={`cursor-pointer rounded-xl py-2 text-[10px] font-black transition sm:text-[11px] ${
                 tab === id
                   ? "bg-cyan-400 text-slate-950"
                   : "bg-white/5 text-white/75 hover:bg-white/12"
@@ -142,32 +120,174 @@ export default function FishStudioModal({
         {/* Active Tab Controls */}
         <div className="flex-1 touch-pan-y space-y-4 overflow-y-auto p-4">
           {tab === "color" && (
-            <div className="grid grid-cols-2 gap-2">
-              {STUDIO_COLOR_PRESETS.map((c) => {
-                const active = style.colorHex === c.hex;
-                return (
-                  <button
-                    key={c.name}
-                    type="button"
-                    onClick={() => onChangeStyle({ ...style, colorHex: c.hex })}
-                    className={`flex cursor-pointer items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition ${
-                      active
-                        ? "border-cyan-300 bg-cyan-400/20 text-white"
-                        : "border-white/10 bg-white/[0.04] text-white/80 hover:bg-white/10"
-                    }`}
-                  >
-                    <span
-                      className="h-5 w-5 shrink-0 rounded-full border border-white/50"
-                      style={{
-                        background:
-                          c.hex ??
-                          "linear-gradient(135deg,#ff6b2b,#38bdf8,#34d399)",
-                      }}
-                    />
-                    <span className="truncate text-xs font-bold">{c.name}</span>
-                  </button>
-                );
-              })}
+            <div className="space-y-4">
+              {/* Custom Free Color Pickers */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="flex cursor-pointer items-center justify-between gap-2 rounded-2xl border border-cyan-300/30 bg-cyan-500/10 px-3 py-2.5">
+                  <span className="text-xs font-black text-cyan-100">
+                    Свой цвет тела
+                  </span>
+                  <input
+                    type="color"
+                    value={style.colorHex ?? "#38bdf8"}
+                    onChange={(e) =>
+                      onChangeStyle({ ...style, colorHex: e.target.value })
+                    }
+                    className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between gap-2 rounded-2xl border border-amber-300/30 bg-amber-500/10 px-3 py-2.5">
+                  <span className="text-xs font-black text-amber-100">
+                    Цвет плавников
+                  </span>
+                  <input
+                    type="color"
+                    value={style.finColorHex ?? "#fbbf24"}
+                    onChange={(e) =>
+                      onChangeStyle({ ...style, finColorHex: e.target.value })
+                    }
+                    className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent"
+                  />
+                </label>
+              </div>
+
+              {style.finColorHex && (
+                <button
+                  type="button"
+                  onClick={() => onChangeStyle({ ...style, finColorHex: null })}
+                  className="w-full cursor-pointer rounded-xl border border-white/15 bg-white/5 py-1.5 text-[11px] font-bold text-white/75 hover:bg-white/12"
+                >
+                  Вернуть родной цвет плавников
+                </button>
+              )}
+
+              <div>
+                <div className="mb-1.5 text-[10px] font-extrabold tracking-widest text-cyan-200/75 uppercase">
+                  Палитра чешуи ({STUDIO_COLOR_PRESETS.length})
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {STUDIO_COLOR_PRESETS.map((c) => {
+                    const active = style.colorHex === c.hex;
+                    return (
+                      <button
+                        key={c.name}
+                        type="button"
+                        onClick={() =>
+                          onChangeStyle({ ...style, colorHex: c.hex })
+                        }
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-2xl border px-3 py-2 text-left transition ${
+                          active
+                            ? "border-cyan-300 bg-cyan-400/20 text-white"
+                            : "border-white/10 bg-white/[0.04] text-white/80 hover:bg-white/10"
+                        }`}
+                      >
+                        <span
+                          className="h-4 w-4 shrink-0 rounded-full border border-white/50"
+                          style={{
+                            background:
+                              c.hex ??
+                              "linear-gradient(135deg,#ff6b2b,#38bdf8,#34d399)",
+                          }}
+                        />
+                        <span className="truncate text-xs font-bold">
+                          {c.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === "shape" && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-white/12 bg-white/[0.04] p-3.5">
+                <div className="flex items-center justify-between text-xs font-black text-white">
+                  <span>Размер плавников и хвоста</span>
+                  <span className="font-mono text-cyan-300">
+                    {Math.round(finScale * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.75}
+                  max={1.6}
+                  step={0.05}
+                  value={finScale}
+                  onChange={(e) =>
+                    onChangeStyle({
+                      ...style,
+                      finScale: parseFloat(e.target.value),
+                    })
+                  }
+                  className="mt-2.5 w-full accent-cyan-400"
+                />
+                <div className="mt-1 flex justify-between text-[10px] font-bold text-white/55">
+                  <span>Спортивные</span>
+                  <span>Обычные</span>
+                  <span>Королевская вуаль</span>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/12 bg-white/[0.04] p-3.5">
+                <div className="flex items-center justify-between text-xs font-black text-white">
+                  <span>Телосложение рыбы</span>
+                  <span className="font-mono text-amber-300">
+                    {Math.round(bodyPlumpness * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.8}
+                  max={1.35}
+                  step={0.05}
+                  value={bodyPlumpness}
+                  onChange={(e) =>
+                    onChangeStyle({
+                      ...style,
+                      bodyPlumpness: parseFloat(e.target.value),
+                    })
+                  }
+                  className="mt-2.5 w-full accent-amber-400"
+                />
+                <div className="mt-1 flex justify-between text-[10px] font-bold text-white/55">
+                  <span>Стройная торпеда</span>
+                  <span>Классика</span>
+                  <span>Пухлая милашка</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeStyle({ ...style, glowBoost: !glowBoost })
+                }
+                className={`flex w-full cursor-pointer items-center justify-between rounded-2xl border p-3.5 text-left transition ${
+                  glowBoost
+                    ? "border-cyan-300 bg-cyan-400/20 text-white"
+                    : "border-white/12 bg-white/[0.04] text-white/80 hover:bg-white/10"
+                }`}
+              >
+                <div>
+                  <div className="text-xs font-black">
+                    Биолюминесцентное свечение
+                  </div>
+                  <div className="text-[10px] text-white/65">
+                    Яркое неоновое сияние чешуи и плавников в глубине
+                  </div>
+                </div>
+                <span
+                  className={`rounded-lg px-2.5 py-1 text-[10px] font-black ${
+                    glowBoost
+                      ? "bg-cyan-400 text-slate-950"
+                      : "bg-white/10 text-white/60"
+                  }`}
+                >
+                  {glowBoost ? "ВКЛ" : "ВЫКЛ"}
+                </span>
+              </button>
             </div>
           )}
 
@@ -229,7 +349,7 @@ export default function FishStudioModal({
             <div className="space-y-4">
               <div>
                 <div className="mb-1.5 text-[10px] font-extrabold tracking-widest text-cyan-200/70 uppercase">
-                  Головной убор
+                  Головной убор и одежда ({STUDIO_HATS.length})
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {STUDIO_HATS.map((h) => {
@@ -254,7 +374,7 @@ export default function FishStudioModal({
 
               <div>
                 <div className="mb-1.5 text-[10px] font-extrabold tracking-widest text-cyan-200/70 uppercase">
-                  Очки и лицо
+                  Очки и лицо ({STUDIO_EYEWEAR.length})
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {STUDIO_EYEWEAR.map((e) => {
@@ -281,7 +401,7 @@ export default function FishStudioModal({
 
               <div>
                 <div className="mb-1.5 text-[10px] font-extrabold tracking-widest text-cyan-200/70 uppercase">
-                  На спину
+                  На спину ({STUDIO_BACK_GEAR.length})
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {STUDIO_BACK_GEAR.map((b) => {

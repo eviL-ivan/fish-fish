@@ -55,6 +55,12 @@ const INITIAL_HUD: HudState = {
   started: false,
   showIntroStory: false,
   paused: false,
+  activeSaveSlot: 1,
+  saveSlots: [
+    { slot: 1, empty: true, nickname: "Пустой слот 1", skin: "clownfish", level: 1, currency: 6, storyChapter: 0 },
+    { slot: 2, empty: true, nickname: "Пустой слот 2", skin: "clownfish", level: 1, currency: 6, storyChapter: 0 },
+    { slot: 3, empty: true, nickname: "Пустой слот 3", skin: "clownfish", level: 1, currency: 6, storyChapter: 0 },
+  ],
   currency: 6,
   fishLevel: 1,
   fishXp: 0,
@@ -122,7 +128,7 @@ const INITIAL_HUD: HudState = {
   nearHermitCrabName: null,
   wearingShellColor: null,
   shellsStolenCount: 0,
-  studioUnlocked: false,
+  studioUnlocked: true,
   customStyle: { ...DEFAULT_CUSTOM_STYLE },
   activeMap: "main_ocean",
   bottlesFound: 0,
@@ -326,10 +332,16 @@ export default function UnderwaterGame() {
   const [emotesOpen, setEmotesOpen] = useState(false);
   const [photoMode, setPhotoMode] = useState(false);
   const [touchUiEnabled, setTouchUiEnabled] = useState(false);
+  const [nickInput, setNickInput] = useState("Рыбка #1");
+  const [confirmClearSlot, setConfirmClearSlot] = useState<1 | 2 | 3 | null>(null);
   const [splashPhase, setSplashPhase] = useState<"intro" | "fading" | "done">(
     "intro"
   );
   const swipeStartX = useRef<number | null>(null);
+
+  useEffect(() => {
+    setNickInput(hud.empire.nickname);
+  }, [hud.empire.nickname, hud.activeSaveSlot]);
 
   useEffect(() => {
     const t1 = window.setTimeout(() => setSplashPhase("fading"), 1650);
@@ -360,6 +372,24 @@ export default function UnderwaterGame() {
     engineRef.current = engine;
 
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.code === "Escape") {
+        setEmpireOpen(false);
+        setStudioOpen(false);
+        setAtlasOpen(false);
+        setBuilderOpen(false);
+        setHomeDecorOpen(false);
+        setViewMenuOpen(false);
+        return;
+      }
       if (e.code === "KeyB") {
         setBuilderOpen((prev) => !prev);
       } else if (e.code === "KeyM") {
@@ -593,9 +623,9 @@ export default function UnderwaterGame() {
                 <button
                   type="button"
                   onClick={() => setStudioOpen(true)}
-                  className="cursor-pointer rounded-full border border-fuchsia-300/45 bg-fuchsia-500/20 px-3 py-1.5 text-[11px] font-extrabold text-fuchsia-100 backdrop-blur-md transition hover:bg-fuchsia-500/35 sm:px-4 sm:py-2 sm:text-xs"
+                  className="cursor-pointer rounded-full border border-fuchsia-300/55 bg-fuchsia-500/28 px-3 py-1.5 text-[11px] font-black text-fuchsia-100 backdrop-blur-md transition hover:bg-fuchsia-500/45 sm:px-4 sm:py-2 sm:text-xs"
                 >
-                  Редактор
+                  Кастом рыбы
                 </button>
                 <button
                   type="button"
@@ -710,29 +740,109 @@ export default function UnderwaterGame() {
                 />
               </div>
 
-              <div className="mt-3.5 flex items-center gap-2 rounded-xl border border-white/15 bg-slate-900/75 px-3 py-1.5">
+              {/* 3 Save Slots Selector (Desktop) */}
+              <div className="mt-3">
+                <div className="mb-1 flex items-center justify-between text-[10px] font-extrabold tracking-widest text-cyan-200/80 uppercase">
+                  <span>Ячейки сохранения</span>
+                  <span className="text-amber-200">Слот #{hud.activeSaveSlot}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {hud.saveSlots.map((s) => {
+                    const active = hud.activeSaveSlot === s.slot;
+                    return (
+                      <div
+                        key={s.slot}
+                        className={`relative flex flex-col rounded-xl border p-1.5 text-left transition ${
+                          active
+                            ? "border-amber-300 bg-amber-400/18"
+                            : "border-white/12 bg-white/[0.04] hover:bg-white/10"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmClearSlot(null);
+                            engineRef.current?.selectSaveSlot(s.slot);
+                          }}
+                          className="w-full cursor-pointer text-left"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-black text-amber-200">
+                              #{s.slot}
+                            </span>
+                            {!s.empty && (
+                              <span className="font-mono text-[9px] font-bold text-cyan-200">
+                                Ур.{s.level}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 truncate text-[10px] font-extrabold text-white">
+                            {s.empty ? "Пустой" : s.nickname}
+                          </div>
+                          <div className="font-mono text-[9px] text-white/55">
+                            {s.empty ? "Новая игра" : `${s.currency} ж.`}
+                          </div>
+                        </button>
+                        {!s.empty && (
+                          <button
+                            type="button"
+                            title="Очистить слот"
+                            onClick={() => {
+                              if (confirmClearSlot === s.slot) {
+                                engineRef.current?.clearSaveSlot(s.slot);
+                                setConfirmClearSlot(null);
+                              } else {
+                                setConfirmClearSlot(s.slot);
+                              }
+                            }}
+                            className={`mt-1 w-full cursor-pointer rounded py-0.5 text-[9px] font-black ${
+                              confirmClearSlot === s.slot
+                                ? "bg-rose-500 text-white"
+                                : "bg-white/8 text-rose-200/80 hover:bg-rose-500/30"
+                            }`}
+                          >
+                            {confirmClearSlot === s.slot ? "Точно?" : "Сброс"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-center gap-2 rounded-xl border border-white/15 bg-slate-900/75 px-3 py-1.5">
                 <span className="text-[10px] font-extrabold tracking-wider text-cyan-300 uppercase">
                   Ник
                 </span>
                 <input
                   type="text"
                   maxLength={20}
-                  value={hud.empire.nickname}
-                  onChange={(e) =>
-                    engineRef.current?.setNickname(e.target.value)
-                  }
+                  value={nickInput}
+                  onChange={(e) => {
+                    setNickInput(e.target.value);
+                    engineRef.current?.setNickname(e.target.value);
+                  }}
                   className="w-full bg-transparent text-xs font-bold text-white outline-none placeholder:text-white/35"
                   placeholder="Введи ник..."
                 />
               </div>
 
-              <button
-                type="button"
-                onClick={() => engineRef.current?.startGame()}
-                className="mt-3 w-full cursor-pointer rounded-2xl bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 py-3 text-sm font-black tracking-wide text-slate-950 shadow-[0_8px_28px_rgba(45,212,191,0.42)] transition hover:scale-[1.015] hover:brightness-110 active:scale-[0.985]"
-              >
-                Начать путешествие
-              </button>
+              <div className="mt-2.5 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStudioOpen(true)}
+                  className="cursor-pointer rounded-2xl border border-fuchsia-300/50 bg-fuchsia-500/22 px-3.5 py-3 text-xs font-black text-fuchsia-100 transition hover:bg-fuchsia-500/38"
+                >
+                  Кастом
+                </button>
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.startGame()}
+                  className="flex-1 cursor-pointer rounded-2xl bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 py-3 text-sm font-black tracking-wide text-slate-950 shadow-[0_8px_28px_rgba(45,212,191,0.42)] transition hover:scale-[1.015] hover:brightness-110 active:scale-[0.985]"
+                >
+                  Начать игру
+                </button>
+              </div>
             </div>
           </div>
 
@@ -807,13 +917,66 @@ export default function UnderwaterGame() {
                 />
               </div>
 
-              <button
-                type="button"
-                onClick={() => engineRef.current?.startGame()}
-                className="mt-2.5 w-full cursor-pointer rounded-xl bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 py-2.5 text-sm font-black tracking-wide text-slate-950 shadow-[0_6px_22px_rgba(45,212,191,0.42)] active:scale-[0.98]"
-              >
-                Начать путешествие
-              </button>
+              {/* Compact Mobile Save Slots + Nickname Row */}
+              <div className="mt-2 grid grid-cols-3 gap-1">
+                {hud.saveSlots.map((s) => {
+                  const active = hud.activeSaveSlot === s.slot;
+                  return (
+                    <button
+                      key={s.slot}
+                      type="button"
+                      onClick={() => engineRef.current?.selectSaveSlot(s.slot)}
+                      className={`cursor-pointer rounded-lg border px-2 py-1 text-left transition ${
+                        active
+                          ? "border-amber-300 bg-amber-400/20 text-white"
+                          : "border-white/12 bg-white/5 text-white/75"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[9px] font-black">
+                        <span className="text-amber-200">Слот {s.slot}</span>
+                        {!s.empty && <span className="text-cyan-200">Ур.{s.level}</span>}
+                      </div>
+                      <div className="truncate text-[10px] font-bold">
+                        {s.empty ? "Пустой" : s.nickname}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-white/15 bg-slate-900/80 px-2.5 py-1">
+                <span className="text-[10px] font-extrabold text-cyan-300 uppercase">
+                  Ник:
+                </span>
+                <input
+                  type="text"
+                  maxLength={20}
+                  value={nickInput}
+                  onChange={(e) => {
+                    setNickInput(e.target.value);
+                    engineRef.current?.setNickname(e.target.value);
+                  }}
+                  className="w-full bg-transparent text-xs font-bold text-white outline-none placeholder:text-white/35"
+                  placeholder="Твоё имя рыбки..."
+                />
+              </div>
+
+              <div className="mt-2 flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setStudioOpen(true)}
+                  className="cursor-pointer rounded-xl border border-fuchsia-300/50 bg-fuchsia-500/25 px-3 py-2.5 text-xs font-black text-fuchsia-100 active:scale-95"
+                >
+                  Кастом
+                </button>
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.startGame()}
+                  className="flex-1 cursor-pointer rounded-xl bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 py-2.5 text-sm font-black tracking-wide text-slate-950 shadow-[0_6px_22px_rgba(45,212,191,0.42)] active:scale-[0.98]"
+                >
+                  Начать игру
+                </button>
+              </div>
             </div>
           </div>
 
@@ -964,12 +1127,12 @@ export default function UnderwaterGame() {
                   type="button"
                   onClick={() => setEmpireOpen(true)}
                   title="Изменить Ник, Броню, Рост и Королевство"
-                  className="hidden cursor-pointer text-white hover:text-amber-200 sm:inline"
+                  className="max-w-[115px] cursor-pointer truncate font-black text-white hover:text-amber-200 sm:max-w-[180px]"
                 >
                   {hud.empire.nickname}
                 </button>
-                <span className="hidden text-white/20 sm:inline">|</span>
-                <span className="text-amber-200">Жемчуг {hud.currency}</span>
+                <span className="text-white/20">|</span>
+                <span className="text-amber-200">{hud.currency} ж.</span>
                 <span className="hidden text-white/20 md:inline">|</span>
                 <span className="hidden text-sky-200 md:inline">
                   {hud.aboveWater
@@ -1232,6 +1395,25 @@ export default function UnderwaterGame() {
                   <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-400" />
                 )}
               </button>
+
+              {!isRacing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBuilderOpen(false);
+                    setEmpireOpen(false);
+                    setAtlasOpen(false);
+                    setStudioOpen((v) => !v);
+                  }}
+                  className={`cursor-pointer rounded-xl border px-2.5 py-2 text-xs font-black backdrop-blur-md transition ${
+                    studioOpen
+                      ? "border-fuchsia-300 bg-fuchsia-500/35 text-fuchsia-50"
+                      : "border-fuchsia-300/45 bg-slate-950/65 text-fuchsia-200 hover:bg-fuchsia-500/20"
+                  }`}
+                >
+                  Кастом
+                </button>
+              )}
 
               {!isRacing && (
                 <button
@@ -2107,6 +2289,22 @@ export default function UnderwaterGame() {
               onToggleTime={() => engineRef.current?.toggleTimeMode()}
               onToggleCamera={() => engineRef.current?.toggleCameraMode()}
               onToggleMute={() => engineRef.current?.toggleMute()}
+              onSetNickname={(nick) => engineRef.current?.setNickname(nick)}
+              onOpenStudio={() => setStudioOpen(true)}
+              onReturnToMenu={() => {
+                setEmpireOpen(false);
+                setAtlasOpen(false);
+                setBuilderOpen(false);
+                setStudioOpen(false);
+                engineRef.current?.returnToStartMenu();
+              }}
+              onRestartGame={() => {
+                setEmpireOpen(false);
+                setAtlasOpen(false);
+                setBuilderOpen(false);
+                setStudioOpen(false);
+                engineRef.current?.restartGameFromScratch();
+              }}
             />
           )}
 

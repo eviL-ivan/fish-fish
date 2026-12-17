@@ -50,7 +50,6 @@ import {
   DEFAULT_CUSTOM_STYLE,
   EscapeScenarioId,
   ExpeditionMapId,
-  FISH_STUDIO_UNLOCK_COST,
   FishCustomStyle,
   FishSkinConfig,
   FishSkinId,
@@ -79,6 +78,7 @@ import {
   RegionId,
   RegionInfo,
   RESOURCE_META,
+  SaveSlotId,
   StoryChapterHudState,
   TAVERN_DRINKS,
   TavernDrinkId,
@@ -168,9 +168,11 @@ export class UnderwaterEngine {
 
   // Player Fish State & Fish Studio Customization
   private playerSkin: FishSkinId = "clownfish";
-  private studioUnlocked = false;
+  private studioUnlocked = true;
   private customStyle: FishCustomStyle = { ...DEFAULT_CUSTOM_STYLE };
   private playerRig: FishRig;
+  private nicknameSprite: THREE.Sprite | null = null;
+  private nicknameBadgeKey = "";
   private playerPos = new THREE.Vector3(0, 12, 18);
   private playerVel = new THREE.Vector3(0, 0, -4);
   private yaw = Math.PI;
@@ -349,7 +351,7 @@ export class UnderwaterEngine {
     this.fishVillage = new FishVillageManager(this.scene);
     this.fishLifeWorld = new FishLifeWorldManager(this.scene);
     this.dungeon = new DungeonManager(this.scene);
-    this.home = new HomeManager(this.scene);
+    this.home = new HomeManager(this.scene, this.progression.activeSlot);
     this.creatures = new OceanCreaturesManager(this.scene);
     this.worldDetails = new WorldDetailsManager(this.scene);
     this.expeditions = new ExpeditionMapsManager(this.scene);
@@ -364,6 +366,7 @@ export class UnderwaterEngine {
     this.race = new RaceManager(this.scene);
 
     // Restore persistent counters & Fish Studio state before building player fish
+    this.playerSkin = this.progression.savedSkin;
     this.creatures.shellsStolenCount = this.progression.shellsStolenCount;
     this.expeditions.krakenDefeatedCount = this.progression.krakenDefeatedCount;
     this.companions.setCompanion(this.progression.activeCompanion);
@@ -373,6 +376,7 @@ export class UnderwaterEngine {
     this.playerRig = this.buildPlayerFish(this.playerSkin);
     this.playerRig.root.position.copy(this.playerPos);
     this.scene.add(this.playerRig.root);
+    this.refreshNicknameSprite();
 
     // Trail bubble pool
     const bGeo = new THREE.SphereGeometry(0.16, 8, 8);
@@ -445,17 +449,20 @@ export class UnderwaterEngine {
   }
 
   private loadStudioState(): void {
+    this.studioUnlocked = true;
+    this.customStyle = { ...DEFAULT_CUSTOM_STYLE };
     if (typeof window === "undefined") return;
     try {
-      const raw = window.localStorage.getItem("fish_fish_live_studio_v1");
+      const slotKey = `fish_fish_live_studio_v1_slot_${this.progression.activeSlot}`;
+      let raw = window.localStorage.getItem(slotKey);
+      if (!raw && this.progression.activeSlot === 1) {
+        raw = window.localStorage.getItem("fish_fish_live_studio_v1");
+      }
       if (!raw) return;
       const parsed = JSON.parse(raw) as {
         unlocked?: boolean;
         style?: Partial<FishCustomStyle>;
       };
-      if (typeof parsed.unlocked === "boolean") {
-        this.studioUnlocked = parsed.unlocked;
-      }
       if (parsed.style) {
         this.customStyle = { ...DEFAULT_CUSTOM_STYLE, ...parsed.style };
       }
@@ -467,10 +474,11 @@ export class UnderwaterEngine {
   private saveStudioState(): void {
     if (typeof window === "undefined") return;
     try {
+      const slotKey = `fish_fish_live_studio_v1_slot_${this.progression.activeSlot}`;
       window.localStorage.setItem(
-        "fish_fish_live_studio_v1",
+        slotKey,
         JSON.stringify({
-          unlocked: this.studioUnlocked,
+          unlocked: true,
           style: this.customStyle,
         })
       );
@@ -479,13 +487,77 @@ export class UnderwaterEngine {
     }
   }
 
+  private refreshNicknameSprite(): void {
+    const lvl = this.progression.getLevelInfo().level;
+    const isKing = this.progression.kingdomOwned && !this.progression.kingdomLost;
+    const nick = this.progression.nickname || "Рыбка";
+    const key = `${nick}|${lvl}|${isKing ? 1 : 0}`;
+    if (this.nicknameSprite && this.nicknameBadgeKey === key) return;
+    this.nicknameBadgeKey = key;
+
+    if (this.nicknameSprite) {
+      const mat = this.nicknameSprite.material as THREE.SpriteMaterial;
+      mat.map?.dispose();
+      mat.dispose();
+      this.scene.remove(this.nicknameSprite);
+      this.nicknameSprite = null;
+    }
+
+    if (typeof document === "undefined") return;
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 112;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.clearRect(0, 0, 512, 112);
+      const label = isKing ? `★ ${nick} • Ур.${lvl}` : `${nick} • Ур.${lvl}`;
+      ctx.font = "900 36px system-ui, -apple-system, sans-serif";
+      const metrics = ctx.measureText(label);
+      const pillW = Math.min(488, Math.max(190, metrics.width + 64));
+      const pillH = 68;
+      const px = (512 - pillW) / 2;
+      const py = (112 - pillH) / 2;
+
+      ctx.fillStyle = "rgba(4, 18, 36, 0.78)";
+      ctx.beginPath();
+      ctx.roundRect(px, py, pillW, pillH, 34);
+      ctx.fill();
+
+      ctx.strokeStyle = isKing ? "#facc15" : "#38bdf8";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(px, py, pillW, pillH, 34);
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = isKing ? "#fef08a" : "#ffffff";
+      ctx.fillText(label, 256, 56);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.renderOrder = 25;
+    sprite.scale.set(4.8, 1.05, 1);
+    sprite.visible = false;
+    this.scene.add(sprite);
+    this.nicknameSprite = sprite;
+  }
+
   private buildPlayerFish(skinId: FishSkinId): FishRig {
     const skin = PLAYER_SKINS.find((s) => s.id === skinId) ?? PLAYER_SKINS[0];
     const scale = 1.08 * this.progression.getFishScaleMultiplier();
     const rig = createFishRig(skin, {
       scale,
       deformableBody: true,
-      customStyle: this.studioUnlocked ? this.customStyle : undefined,
+      customStyle: this.customStyle,
     });
     const lvl = this.progression.getLevelInfo().level;
     applyFishEvolutionVisuals(
@@ -499,31 +571,18 @@ export class UnderwaterEngine {
   }
 
   public unlockFishStudio(): boolean {
-    if (this.studioUnlocked) return true;
-    if (!this.progression.spendCurrency(FISH_STUDIO_UNLOCK_COST)) {
-      this.showToast(
-        `Нужно ${FISH_STUDIO_UNLOCK_COST} жемчужин для открытия Редактора Рыб`,
-        2.6
-      );
-      this.emitHud();
-      return false;
-    }
     this.studioUnlocked = true;
     this.saveStudioState();
-    this.audio.resume();
-    this.audio.playFinishFanfare(true);
-    this.showToast(
-      "Редактор Рыб открыт! Меняй цвета, тату, ауры и 3D-аксессуары!",
-      4.0
-    );
     this.emitHud();
     return true;
   }
 
   public setCustomStyle(next: FishCustomStyle): void {
-    if (!this.studioUnlocked) return;
+    this.studioUnlocked = true;
     this.customStyle = { ...next };
+    this.progression.customStyle = { ...next };
     this.saveStudioState();
+    this.progression.save();
 
     const oldPos = this.playerRig.root.position.clone();
     const oldQuat = this.playerRig.root.quaternion.clone();
@@ -833,6 +892,15 @@ export class UnderwaterEngine {
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
     const code = e.code;
     if (
       ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(
@@ -1015,11 +1083,15 @@ export class UnderwaterEngine {
     this.playerPos.set(sx, Math.max(ground + 4.5, sy), sz);
     this.yaw = Math.PI;
     this.pitch = 0;
-    this.speed = 6;
+    this.speed = 0;
     this.started = true;
     this.showIntroStory = true;
     this.paused = false;
     this.activeNpc = null;
+
+    this.progression.savedSkin = this.playerSkin;
+    this.progression.save();
+    this.refreshNicknameSprite();
 
     this.currentRegion = detectRegion(sx, sz);
     this.camPos.set(sx, this.playerPos.y + 4, sz + 11);
@@ -1027,6 +1099,79 @@ export class UnderwaterEngine {
 
     this.audio.resume();
     this.audio.playBubble(1.1);
+    this.emitHud();
+  }
+
+  public selectSaveSlot(slot: SaveSlotId): void {
+    this.progression.switchSlot(slot);
+    this.home.reloadForSlot(slot);
+    this.loadStudioState();
+    this.playerSkin = this.progression.savedSkin;
+    this.creatures.shellsStolenCount = this.progression.shellsStolenCount;
+    this.expeditions.krakenDefeatedCount = this.progression.krakenDefeatedCount;
+    this.companions.setCompanion(this.progression.activeCompanion);
+    this.vehicles.setVehicle("none");
+
+    const oldPos = this.playerRig.root.position.clone();
+    const oldQuat = this.playerRig.root.quaternion.clone();
+    this.scene.remove(this.playerRig.root);
+    this.playerRig = this.buildPlayerFish(this.playerSkin);
+    this.playerRig.root.position.copy(oldPos);
+    this.playerRig.root.quaternion.copy(oldQuat);
+    this.scene.add(this.playerRig.root);
+
+    this.refreshNicknameSprite();
+    this.refreshQuests();
+    this.refreshStoryProgress();
+    this.showToast(`Выбрана ячейка сохранения #${slot}`, 2.2);
+    this.emitHud();
+  }
+
+  public clearSaveSlot(slot: SaveSlotId): void {
+    this.progression.resetSlot(slot);
+    this.home.resetForSlot(slot);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(`fish_fish_live_studio_v1_slot_${slot}`);
+        if (slot === 1) {
+          window.localStorage.removeItem("fish_fish_live_studio_v1");
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (slot === this.progression.activeSlot) {
+      this.selectSaveSlot(slot);
+    } else {
+      this.emitHud();
+    }
+  }
+
+  public returnToStartMenu(): void {
+    if (this.dungeon.active) this.dungeon.exitDungeon();
+    if (this.home.inside) this.home.exitHouse();
+    if (this.captureEscape.isActive()) this.captureEscape.abortEscapeToOcean();
+    if (this.expeditions.activeMap !== "main_ocean") {
+      this.expeditions.switchMap("main_ocean");
+    }
+    this.race.stopRace();
+    this.activeNpc = null;
+    this.paused = false;
+    this.started = false;
+    this.showIntroStory = false;
+    this.speed = 0;
+    this.keys.clear();
+    this.playerPos.set(0, 12, 18);
+    this.yaw = Math.PI;
+    this.pitch = 0;
+    this.emitHud();
+  }
+
+  public restartGameFromScratch(): void {
+    const slot = this.progression.activeSlot;
+    this.clearSaveSlot(slot);
+    this.returnToStartMenu();
+    this.showToast(`Ячейка #${slot} сброшена — начинай новую жизнь рыбки!`, 3.5);
     this.emitHud();
   }
 
@@ -1490,10 +1635,10 @@ export class UnderwaterEngine {
   // =========================================================================
 
   public setNickname(nick: string): void {
-    const clean = nick.trim().slice(0, 20);
-    if (!clean) return;
-    this.progression.nickname = clean;
+    const clean = nick.slice(0, 20);
+    this.progression.nickname = clean.trim() || `Рыбка #${this.progression.activeSlot}`;
     this.progression.save();
+    this.refreshNicknameSprite();
     this.emitHud();
   }
 
@@ -2444,6 +2589,10 @@ export class UnderwaterEngine {
   public setSkin(skinId: FishSkinId): void {
     if (skinId === this.playerSkin) return;
     this.playerSkin = skinId;
+    this.progression.savedSkin = skinId;
+    if (this.started) {
+      this.progression.save();
+    }
     const oldPos = this.playerRig.root.position.clone();
     const oldQuat = this.playerRig.root.quaternion.clone();
     this.scene.remove(this.playerRig.root);
@@ -3231,6 +3380,27 @@ export class UnderwaterEngine {
       this.roll + flipRollOffset
     );
 
+    // Position live 3D nickname tag right over the player's fish!
+    if (this.nicknameSprite) {
+      const showTag =
+        this.started &&
+        !this.showIntroStory &&
+        this.cameraMode === "third";
+      this.nicknameSprite.visible = showTag;
+      if (showTag) {
+        this.refreshNicknameSprite();
+        const fishScale = this.progression.getFishScaleMultiplier();
+        const yOff = 1.45 + fishScale * 0.78;
+        this.nicknameSprite.position.set(
+          this.playerPos.x,
+          this.playerPos.y + yOff,
+          this.playerPos.z
+        );
+        const s = Math.min(2.2, 0.85 + fishScale * 0.25);
+        this.nicknameSprite.scale.set(4.8 * s, 1.05 * s, 1);
+      }
+    }
+
     const speedRatio = THREE.MathUtils.clamp(
       Math.abs(this.speed) / 22,
       0.15,
@@ -3494,6 +3664,8 @@ export class UnderwaterEngine {
       started: this.started,
       showIntroStory: this.showIntroStory,
       paused: this.paused,
+      activeSaveSlot: this.progression.activeSlot,
+      saveSlots: this.progression.getSaveSlotSummaries(),
       currency: this.progression.currency,
       fishLevel: levelInfo.level,
       fishXp: levelInfo.currentXp,

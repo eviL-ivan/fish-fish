@@ -11,6 +11,7 @@ import {
   EscapeScenarioId,
   FishCustomStyle,
   FishSkinConfig,
+  FishSkinId,
   GROWTH_STAGES,
   GuildId,
   HomeFurnitureId,
@@ -18,6 +19,8 @@ import {
   PlacedBuilding,
   QuestState,
   RealEstateId,
+  SaveSlotId,
+  SaveSlotSummary,
   UPGRADE_DEFS,
   UpgradeId,
   UpgradeLevels,
@@ -25,10 +28,30 @@ import {
   WorldResources,
 } from "./types";
 
-const STORAGE_KEY = "fish_fish_live_save_v6";
-const LEGACY_STORAGE_KEYS = ["fish_fish_live_save_v5", "fish_save_v4"];
+const ACTIVE_SLOT_KEY = "fish_fish_live_active_slot";
+const SLOT_KEY_PREFIX = "fish_fish_live_save_v6_slot_";
+const LEGACY_STORAGE_KEYS = ["fish_fish_live_save_v6", "fish_fish_live_save_v5", "fish_save_v4"];
+
+function slotStorageKey(slot: SaveSlotId): string {
+  return `${SLOT_KEY_PREFIX}${slot}`;
+}
+
+function calcLevelFromXp(xp: number): number {
+  let level = 1;
+  let remaining = xp;
+  while (true) {
+    const req = 25 + (level - 1) * 20;
+    if (remaining >= req) {
+      remaining -= req;
+      level++;
+    } else {
+      return level;
+    }
+  }
+}
 
 export interface SavedProgress {
+  skin?: FishSkinId;
   currency: number;
   xp: number;
   upgrades: UpgradeLevels;
@@ -126,6 +149,8 @@ export function getUpgradeCost(id: UpgradeId, currentLevel: number): number {
 }
 
 export class ProgressionManager {
+  public activeSlot: SaveSlotId = 1;
+  public savedSkin: FishSkinId = "clownfish";
   public currency = 6;
   public xp = 0;
   public upgrades: UpgradeLevels = { ...DEFAULT_UPGRADES };
@@ -199,14 +224,176 @@ export class ProgressionManager {
   public forgeCraftsEver = 0;
 
   constructor() {
+    if (typeof window !== "undefined") {
+      const savedSlot = Number(window.localStorage.getItem(ACTIVE_SLOT_KEY));
+      if (savedSlot === 1 || savedSlot === 2 || savedSlot === 3) {
+        this.activeSlot = savedSlot;
+      }
+    }
     this.load();
   }
 
+  private resetInMemoryState(): void {
+    this.savedSkin = "clownfish";
+    this.currency = 6;
+    this.xp = 0;
+    this.upgrades = { ...DEFAULT_UPGRADES };
+    this.foundRelicIds = new Set<string>();
+    this.foundCrabIds = new Set<string>();
+    this.foundSecretIds = new Set<string>();
+    this.foundLandmarks = new Set<string>();
+    this.completedQuestIds = new Set<string>();
+    this.placedBuildings = [];
+    this.merchantTrades = 0;
+    this.hookEscapes = 0;
+    this.maxFlockEver = 0;
+    this.racesFinished = 0;
+    this.racesWon = 0;
+    this.geysersRidden = 0;
+    this.ringsTotal = 0;
+    this.pearlsEver = 0;
+    this.storyChapterIndex = 0;
+    this.talkedVillageNpc = false;
+    this.visitedSubmarineBay = false;
+    this.bottlesFoundCount = 0;
+    this.sleptInHome = false;
+    this.dungeonChestsOpenedEver = 0;
+    this.leviathanCrystalsFound = 0;
+    this.studioUnlocked = true;
+    this.customStyle = { ...DEFAULT_CUSTOM_STYLE };
+    this.homeBuilt = false;
+    this.homeResources = { coralWood: 0, shellStone: 0, glowCrystal: 0 };
+    this.ownedFurniture = [];
+    this.shellsStolenCount = 0;
+    this.unlockedAchievements = new Set<AchievementId>();
+    this.breachJumpsEver = 0;
+    this.maxComboEver = 0;
+    this.krakenDefeatedCount = 0;
+    this.galleonTreasuresEver = 0;
+    this.escapedScenarios = new Set<EscapeScenarioId>();
+    this.nickname = `Рыбка #${this.activeSlot}`;
+    this.armorId = "none";
+    this.ownedArmors = new Set<ArmorId>(["none"]);
+    this.growthStage = 0;
+    this.guildId = "none";
+    this.guildRating = 0;
+    this.guildWins = 0;
+    this.tournamentWins = 0;
+    this.kingdomOwned = false;
+    this.kingdomLost = false;
+    this.siegesDefended = 0;
+    this.ownedVehicles = new Set<Exclude<VehicleId, "none">>();
+    this.ownedCompanions = new Set<Exclude<CompanionId, "none">>();
+    this.activeCompanion = "none";
+    this.geeseEggsFound = 0;
+    this.claimedContracts = new Set<string>();
+    this.resources = { ...DEFAULT_WORLD_RESOURCES };
+    this.ownedRealEstate = new Set<RealEstateId>();
+    this.realEstateIncomeVault = 0;
+    this.forgeMiningLevel = 0;
+    this.forgeWeaponLevel = 0;
+    this.claimedClanChallenges = new Set<string>();
+    this.maxDepthReached = 0;
+    this.oresMinedEver = 0;
+    this.herbsGatheredEver = 0;
+    this.rareSalesEver = 0;
+    this.hotelStaysEver = 0;
+    this.forgeCraftsEver = 0;
+  }
+
+  public switchSlot(slot: SaveSlotId): void {
+    this.activeSlot = slot;
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(ACTIVE_SLOT_KEY, String(slot));
+      } catch {
+        // ignore
+      }
+    }
+    this.load();
+  }
+
+  public resetSlot(slot: SaveSlotId = this.activeSlot): void {
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(slotStorageKey(slot));
+        if (slot === 1) {
+          for (const k of LEGACY_STORAGE_KEYS) {
+            window.localStorage.removeItem(k);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (slot === this.activeSlot) {
+      this.resetInMemoryState();
+    }
+  }
+
+  public getSaveSlotSummaries(): SaveSlotSummary[] {
+    const slots: SaveSlotId[] = [1, 2, 3];
+    if (typeof window === "undefined") {
+      return slots.map((slot) => ({
+        slot,
+        empty: true,
+        nickname: `Слот ${slot}`,
+        skin: "clownfish",
+        level: 1,
+        currency: 6,
+        storyChapter: 0,
+      }));
+    }
+    return slots.map((slot) => {
+      try {
+        let raw = window.localStorage.getItem(slotStorageKey(slot));
+        if (!raw && slot === 1) {
+          for (const k of LEGACY_STORAGE_KEYS) {
+            raw = window.localStorage.getItem(k);
+            if (raw) break;
+          }
+        }
+        if (!raw) {
+          return {
+            slot,
+            empty: true,
+            nickname: `Пустой слот ${slot}`,
+            skin: "clownfish",
+            level: 1,
+            currency: 6,
+            storyChapter: 0,
+          };
+        }
+        const parsed = JSON.parse(raw) as Partial<SavedProgress>;
+        return {
+          slot,
+          empty: false,
+          nickname: parsed.nickname?.trim() || `Рыбка #${slot}`,
+          skin: parsed.skin ?? "clownfish",
+          level: calcLevelFromXp(parsed.xp ?? 0),
+          currency: parsed.currency ?? 6,
+          storyChapter: parsed.storyChapterIndex ?? 0,
+        };
+      } catch {
+        return {
+          slot,
+          empty: true,
+          nickname: `Пустой слот ${slot}`,
+          skin: "clownfish",
+          level: 1,
+          currency: 6,
+          storyChapter: 0,
+        };
+      }
+    });
+  }
+
   private load(): void {
+    this.resetInMemoryState();
     if (typeof window === "undefined") return;
     try {
-      let raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) {
+      let raw = window.localStorage.getItem(slotStorageKey(this.activeSlot));
+      if (!raw && this.activeSlot === 1) {
         for (const k of LEGACY_STORAGE_KEYS) {
           raw = window.localStorage.getItem(k);
           if (raw) break;
@@ -214,6 +401,7 @@ export class ProgressionManager {
       }
       if (!raw) return;
       const parsed = JSON.parse(raw) as Partial<SavedProgress>;
+      if (parsed.skin) this.savedSkin = parsed.skin;
       if (typeof parsed.currency === "number") this.currency = parsed.currency;
       if (typeof parsed.xp === "number") this.xp = parsed.xp;
       if (parsed.upgrades) {
@@ -401,6 +589,7 @@ export class ProgressionManager {
   public save(): void {
     if (typeof window === "undefined") return;
     const payload: SavedProgress = {
+      skin: this.savedSkin,
       currency: this.currency,
       xp: this.xp,
       upgrades: this.upgrades,
@@ -467,7 +656,10 @@ export class ProgressionManager {
       forgeCraftsEver: this.forgeCraftsEver,
     };
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(
+        slotStorageKey(this.activeSlot),
+        JSON.stringify(payload)
+      );
     } catch {
       // Ignore
     }

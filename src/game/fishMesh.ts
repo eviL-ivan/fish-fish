@@ -1449,14 +1449,17 @@ export function createFishRig(
       iridescenceIOR: 1.35,
       iridescenceThicknessRange: [140, 420],
       emissive: new THREE.Color(
-        skinId === "angler"
-          ? "#100a24"
-          : skinId === "puffer"
-            ? "#5c3410"
-            : skin.emissive
+        customStyle?.glowBoost
+          ? customStyle.colorHex ?? skin.accent
+          : skinId === "angler"
+            ? "#100a24"
+            : skinId === "puffer"
+              ? "#5c3410"
+              : skin.emissive
       ),
-      emissiveIntensity:
-        skinId === "angler"
+      emissiveIntensity: customStyle?.glowBoost
+        ? 0.72
+        : skinId === "angler"
           ? 0.32
           : skinId === "puffer"
             ? 0.22
@@ -1465,15 +1468,20 @@ export function createFishRig(
               : 0.15,
     });
 
-    const finTexture = createFinTexture(skin);
+    const finSkin = customStyle?.finColorHex
+      ? { ...skin, finColor: customStyle.finColorHex, accent: customStyle.finColorHex }
+      : skin;
+    const finTexture = createFinTexture(finSkin);
     finMat = new THREE.MeshStandardMaterial({
       map: finTexture,
       color: new THREE.Color(
-        skinId === "angler"
-          ? "#64748b"
-          : skinId === "puffer"
-            ? "#fff5e4"
-            : "#ffffff"
+        customStyle?.finColorHex
+          ? customStyle.finColorHex
+          : skinId === "angler"
+            ? "#64748b"
+            : skinId === "puffer"
+              ? "#fff5e4"
+              : "#ffffff"
       ),
       roughness: isPufferSkin ? 0.18 : 0.26,
       metalness: skinId === "swordfish" || skinId === "hammerhead" ? 0.22 : 0.1,
@@ -1488,11 +1496,13 @@ export function createFishRig(
               : 0.92,
       side: THREE.DoubleSide,
       emissive: new THREE.Color(
-        skinId === "angler"
-          ? "#103b4a"
-          : skinId === "puffer"
-            ? "#ffaa5c"
-            : skin.emissive
+        customStyle?.glowBoost
+          ? customStyle.finColorHex ?? customStyle.colorHex ?? skin.accent
+          : skinId === "angler"
+            ? "#103b4a"
+            : skinId === "puffer"
+              ? "#ffaa5c"
+              : skin.emissive
       ),
       emissiveIntensity:
         skinId === "angler"
@@ -3508,6 +3518,21 @@ export function createFishRig(
         auraGroup.add(orb);
       }
       root.add(auraGroup);
+    }
+
+    // 5. UNIQUE BODY SHAPE & FIN PROPORTIONS (Fin Size + Body Plumpness!)
+    const finScale = THREE.MathUtils.clamp(customStyle.finScale ?? 1.0, 0.75, 1.65);
+    if (Math.abs(finScale - 1.0) > 0.01) {
+      tailPivot.scale.multiplyScalar(finScale);
+      dorsalFin.scale.multiplyScalar(finScale);
+      if (ventralFin) ventralFin.scale.multiplyScalar(finScale);
+      leftPectoral.scale.multiplyScalar(finScale);
+      rightPectoral.scale.multiplyScalar(finScale);
+    }
+    const plump = THREE.MathUtils.clamp(customStyle.bodyPlumpness ?? 1.0, 0.8, 1.35);
+    if (Math.abs(plump - 1.0) > 0.01) {
+      bodyMesh.scale.x *= plump;
+      bodyMesh.scale.y *= 0.5 + plump * 0.5;
     }
   }
 

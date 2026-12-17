@@ -1128,6 +1128,10 @@ export type FishBackGearId =
 
 export interface FishCustomStyle {
   colorHex: string | null; // null = species default
+  finColorHex?: string | null; // null = species default fins
+  finScale?: number; // 0.75..1.65 (default 1.0)
+  bodyPlumpness?: number; // 0.8..1.35 (default 1.0)
+  glowBoost?: boolean; // extra neon bioluminescent sheen
   tattoo: FishTattooId;
   aura: FishAuraId;
   hat: FishHatId;
@@ -1137,6 +1141,10 @@ export interface FishCustomStyle {
 
 export const DEFAULT_CUSTOM_STYLE: FishCustomStyle = {
   colorHex: null,
+  finColorHex: null,
+  finScale: 1.0,
+  bodyPlumpness: 1.0,
+  glowBoost: false,
   tattoo: "none",
   aura: "none",
   hat: "none",
@@ -1144,7 +1152,19 @@ export const DEFAULT_CUSTOM_STYLE: FishCustomStyle = {
   backGear: "none",
 };
 
-export const FISH_STUDIO_UNLOCK_COST = 25;
+export const FISH_STUDIO_UNLOCK_COST = 0;
+
+export type SaveSlotId = 1 | 2 | 3;
+
+export interface SaveSlotSummary {
+  slot: SaveSlotId;
+  empty: boolean;
+  nickname: string;
+  skin: FishSkinId;
+  level: number;
+  currency: number;
+  storyChapter: number;
+}
 
 export const STUDIO_COLOR_PRESETS: { name: string; hex: string | null }[] = [
   { name: "Родной окрас", hex: null },
@@ -2066,6 +2086,8 @@ export interface HudState {
   started: boolean;
   showIntroStory: boolean;
   paused: boolean;
+  activeSaveSlot: SaveSlotId;
+  saveSlots: SaveSlotSummary[];
   currency: number;
   fishLevel: number;
   fishXp: number;
