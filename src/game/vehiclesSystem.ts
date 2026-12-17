@@ -2,11 +2,11 @@ import * as THREE from "three";
 import { VEHICLE_DEFS, VehicleDef, VehicleId } from "./types";
 
 /**
- * GTA-Style Drivable & Flyable 3D Fish Vehicles!
+ * Drivable & Flyable 3D Fish Vehicles!
  * - Рыбомобиль «Коралл-Турбо» (sports coupe with spinning wheels, headlights & spoiler)
  * - Гидро-Байк «Неон-Скат» (fast amphibious hover-bike with plasma cannons)
  * - Броневик «Акула-Танк» (armored combat vehicle with roof turret & +50% shield)
- * - Рыбосамолёт «Гидро-Истребитель» (seamless underwater-to-sky GTA fighter jet!)
+ * - Рыбосамолёт «Гидро-Истребитель» (seamless underwater-to-sky fighter jet!)
  */
 export class VehiclesManager {
   public activeVehicle: VehicleId = "none";
@@ -102,7 +102,7 @@ export class VehiclesManager {
       this.flameCones.push(flame);
     }
 
-    // Neon GTA underglow frame
+    // Neon underglow frame
     const under = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.08, 4.8), neon);
     under.position.y = -0.88;
 
@@ -362,7 +362,7 @@ export class VehiclesManager {
     this.root.rotation.order = "YXZ";
     this.root.rotation.set(-pitch, yaw, roll * 1.15);
 
-    // Scale vehicle gracefully so even a 4.5x Colossal Leviathan fits cleanly in its GTA Jet/Car!
+    // Scale vehicle gracefully so even a 5.2x Colossal Leviathan fits cleanly in its Jet/Car!
     const vScale = Math.max(1.05, fishScale * 0.62);
     this.root.scale.setScalar(vScale);
 

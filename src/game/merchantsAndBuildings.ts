@@ -678,6 +678,130 @@ export class MerchantsAndBuildingsManager {
         });
       }
       group.add(ring, innerRing);
+    } else if (data.type === "mine_drill") {
+      // Automated Underwater Ore Drill Rig!
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.9, 3.4), stonePedestalMat);
+      base.position.y = 0.45;
+      const frame = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.2, 1.6, 4.5, 6),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.7, roughness: 0.3 })
+      );
+      frame.position.y = 2.8;
+      const drill = new THREE.Mesh(
+        new THREE.ConeGeometry(0.95, 2.8, 8),
+        new THREE.MeshStandardMaterial({
+          color: 0xe2e8f0,
+          emissive: 0x38bdf8,
+          emissiveIntensity: 0.5,
+          metalness: 0.85,
+          roughness: 0.2,
+        })
+      );
+      drill.rotation.x = Math.PI;
+      drill.position.y = 1.6;
+      animatedParts.push(drill);
+      group.add(base, frame, drill);
+      this.colliders.push({
+        x: data.x,
+        y: data.y + 2.5,
+        z: data.z,
+        rx: 2.0,
+        ry: 2.8,
+        rz: 2.0,
+      });
+    } else if (data.type === "kelp_garden") {
+      // Glowing Seaweed Nursery Garden
+      const bed = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.2, 3.6, 0.7, 10),
+        stonePedestalMat
+      );
+      bed.position.y = 0.35;
+      group.add(bed);
+      const bladeMat = new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: 0x059669,
+        emissiveIntensity: 0.6,
+      });
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const r = 0.7 + (i % 3) * 0.75;
+        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 3.8 + (i % 3) * 0.8, 5), bladeMat);
+        blade.position.set(Math.cos(a) * r, 2.2, Math.sin(a) * r);
+        group.add(blade);
+        animatedParts.push(blade);
+      }
+    } else if (data.type === "watch_tower") {
+      // Reef Lighthouse Watchtower
+      const tower = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.2, 1.9, 10.5, 8),
+        stonePedestalMat
+      );
+      tower.position.y = 5.2;
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(1.5, 12, 10),
+        new THREE.MeshStandardMaterial({
+          color: 0xfef08a,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 1.5,
+        })
+      );
+      dome.position.y = 11.2;
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(2.1, 1.6, 8),
+        new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.4 })
+      );
+      roof.position.y = 12.8;
+      animatedParts.push(dome);
+      group.add(tower, dome, roof);
+      this.colliders.push({
+        x: data.x,
+        y: data.y + 6.0,
+        z: data.z,
+        rx: 2.0,
+        ry: 6.2,
+        rz: 2.0,
+      });
+    } else if (data.type === "cozy_hotel_pod") {
+      // Mini Coral Guest Capsule Hotel
+      const pod = new THREE.Mesh(
+        new THREE.SphereGeometry(3.2, 14, 12),
+        new THREE.MeshStandardMaterial({
+          color: 0xf472b6,
+          emissive: 0xbe185d,
+          emissiveIntensity: 0.25,
+          roughness: 0.45,
+        })
+      );
+      pod.scale.set(1.1, 0.85, 1.1);
+      pod.position.y = 2.6;
+      const win = new THREE.Mesh(
+        new THREE.CircleGeometry(1.3, 14),
+        new THREE.MeshStandardMaterial({
+          color: 0xfffbeb,
+          emissive: 0xfef08a,
+          emissiveIntensity: 1.4,
+        })
+      );
+      win.position.set(0, 2.8, 3.45);
+      const pearlSign = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.65, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0xfde047,
+          emissive: 0xfacc15,
+          emissiveIntensity: 1.1,
+        })
+      );
+      pearlSign.position.y = 5.8;
+      animatedParts.push(pearlSign);
+      group.add(pod, win, pearlSign);
+      this.colliders.push({
+        x: data.x,
+        y: data.y + 2.8,
+        z: data.z,
+        rx: 3.6,
+        ry: 3.0,
+        rz: 3.6,
+      });
     } else {
       const rockBase = new THREE.Mesh(
         new THREE.CylinderGeometry(2.3, 2.7, 0.55, 14),
@@ -794,10 +918,28 @@ export class MerchantsAndBuildingsManager {
           st.speedCooldown = 3.5;
           customArchBoost = true;
         }
-      } else if (st.data.type === "anemone_garden") {
+      } else if (st.data.type === "anemone_garden" || st.data.type === "kelp_garden") {
         st.animatedParts.forEach((stem, i) => {
           stem.rotation.x = Math.sin(time * 2.2 + i) * 0.22;
         });
+      } else if (st.data.type === "mine_drill") {
+        if (st.animatedParts[0]) st.animatedParts[0].rotation.y = time * 4.5;
+        st.farmTimer -= dt;
+        if (st.farmTimer <= 0) {
+          st.farmTimer = 22;
+          farmPearlsHarvested += 2;
+        }
+      } else if (st.data.type === "cozy_hotel_pod") {
+        if (st.animatedParts[0]) st.animatedParts[0].rotation.y = time * 1.4;
+        st.farmTimer -= dt;
+        if (st.farmTimer <= 0) {
+          st.farmTimer = 24;
+          farmPearlsHarvested += 2;
+        }
+      } else if (st.data.type === "watch_tower") {
+        if (st.animatedParts[0]) {
+          st.animatedParts[0].scale.setScalar(0.95 + Math.sin(time * 3.5) * 0.08);
+        }
       }
     }
 

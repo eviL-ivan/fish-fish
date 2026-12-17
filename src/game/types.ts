@@ -44,7 +44,17 @@ export type FishSkinId =
   | "stingray_void"
   | "cyber_hammer"
   | "abyss_titan"
-  | "leviathan_dragon";
+  | "leviathan_dragon"
+  | "chimera_1000"
+  | "miner_goby"
+  | "forest_carp"
+  | "emerald_pike"
+  | "crystal_ray"
+  | "jade_koi"
+  | "magma_eel"
+  | "pearl_barbel"
+  | "arctic_char"
+  | "golden_dorado";
 
 export type FishBodyShape =
   | "fusiform"
@@ -419,7 +429,15 @@ export const PLAYER_SKINS: FishSkinConfig[] = [
   ...EXTRA_30_FISH_SKINS,
 ];
 
-export type UpgradeId = "speed" | "stamina" | "sonar" | "flock" | "aura";
+export type UpgradeId =
+  | "speed"
+  | "stamina"
+  | "sonar"
+  | "flock"
+  | "aura"
+  | "mining"
+  | "trade"
+  | "hull";
 
 export interface UpgradeDefinition {
   id: UpgradeId;
@@ -435,7 +453,7 @@ export const UPGRADE_DEFS: UpgradeDefinition[] = [
     id: "speed",
     name: "Мощный хвост",
     description: "+12% к скорости плавания и рывка (помогает в гонках и уходе от сетей)",
-    maxLevel: 5,
+    maxLevel: 8,
     baseCost: 4,
     costStep: 3,
   },
@@ -443,33 +461,57 @@ export const UPGRADE_DEFS: UpgradeDefinition[] = [
     id: "stamina",
     name: "Выносливость",
     description: "Медленнее тратится и быстрее восстанавливается энергия рывка",
-    maxLevel: 5,
+    maxLevel: 8,
     baseCost: 4,
     costStep: 3,
   },
   {
     id: "sonar",
     name: "Гидролокатор глубин",
-    description: "Увеличивает дальность сонара (F), находит реликвии, секретки и редких крабов",
-    maxLevel: 5,
+    description: "Увеличивает дальность сонара (F), находит руду, реликвии, секретки и крабов",
+    maxLevel: 8,
     baseCost: 5,
     costStep: 4,
   },
   {
     id: "flock",
     name: "Зов вожака",
-    description: "Привлекает больше любопытных рыбок, желающих присоединиться к стае",
-    maxLevel: 5,
+    description: "Привлекает больше рыбок и ускоряет сбор огромной стаи",
+    maxLevel: 8,
     baseCost: 4,
     costStep: 3,
   },
   {
     id: "aura",
-    name: "Свет бездны и рост",
-    description: "Рыбка становится крупнее, освещает тёмные расщелины и притягивает жемчуг",
-    maxLevel: 5,
+    name: "Свет бездны и магнит",
+    description: "Освещает глубины до 1000 м и притягивает жемчуг с большего расстояния",
+    maxLevel: 8,
     baseCost: 6,
     costStep: 4,
+  },
+  {
+    id: "mining",
+    name: "Кирка-плавник (Добыча)",
+    description: "+1 дополнительный ресурс с каждой жилы в шахтах и подводных лесах!",
+    maxLevel: 8,
+    baseCost: 6,
+    costStep: 5,
+  },
+  {
+    id: "trade",
+    name: "Харизма купца",
+    description: "+15% к ценам у Скупщиков редких вещей и +10% дохода от недвижимости",
+    maxLevel: 8,
+    baseCost: 7,
+    costStep: 5,
+  },
+  {
+    id: "hull",
+    name: "Крепкая чешуя",
+    description: "+20 макс. HP и защита от давления глубин до 1000 м",
+    maxLevel: 8,
+    baseCost: 6,
+    costStep: 5,
   },
 ];
 
@@ -481,7 +523,11 @@ export type BuildingTypeId =
   | "pearl_farm"
   | "reef_beacon"
   | "speed_arch"
-  | "anemone_garden";
+  | "anemone_garden"
+  | "mine_drill"
+  | "kelp_garden"
+  | "watch_tower"
+  | "cozy_hotel_pod";
 
 export interface BuildingDefinition {
   id: BuildingTypeId;
@@ -529,10 +575,38 @@ export const BUILDING_DEFS: BuildingDefinition[] = [
   },
   {
     id: "anemone_garden",
-    name: "Сад анемонов",
+    name: "Сад актиний",
     cost: 3,
     description: "Пышные светящиеся морские цветы",
     accent: "#c084fc",
+  },
+  {
+    id: "mine_drill",
+    name: "Буровая вышка",
+    cost: 12,
+    description: "Автоматическая шахтёрская установка: даёт +2 жемчуга за цикл!",
+    accent: "#f59e0b",
+  },
+  {
+    id: "kelp_garden",
+    name: "Лесной сад",
+    cost: 7,
+    description: "Живая роща подводных деревьев и целебных водорослей",
+    accent: "#10b981",
+  },
+  {
+    id: "watch_tower",
+    name: "Сторожевая башня",
+    cost: 10,
+    description: "Каменная башня деревни со светящимся шпилем",
+    accent: "#60a5fa",
+  },
+  {
+    id: "cozy_hotel_pod",
+    name: "Капсула-Отель",
+    cost: 14,
+    description: "Мини-отель на дне: украшает твой район и приносит +2 жемчуга!",
+    accent: "#ec4899",
   },
 ];
 
@@ -560,7 +634,13 @@ export type RegionId =
   | "port_coral"
   | "frost_town"
   | "deep_citadel"
-  | "royal_kingdom";
+  | "royal_kingdom"
+  | "emerald_forest"
+  | "gold_mine_town"
+  | "pearl_resort"
+  | "coral_woods"
+  | "obsidian_mine_1000"
+  | "bamboo_grove";
 
 export type ExpeditionMapId =
   | "main_ocean"
@@ -684,7 +764,7 @@ export const OCEAN_REGIONS: RegionInfo[] = [
   {
     id: "deep_citadel",
     name: "Цитадель Бездны и Таверна «Чёрная Жемчужина»",
-    subtitle: "Крепость на краю Марианского провала (глубина до 320 м!)",
+    subtitle: "Крепость на краю Марианского провала — рядом Обсидиановая шахта 1000м!",
     color: "#a855f7",
     fogHex: "#0c1230",
     x: -690,
@@ -760,6 +840,66 @@ export const OCEAN_REGIONS: RegionInfo[] = [
     x: 285,
     z: 295,
     radius: 92,
+  },
+  {
+    id: "emerald_forest",
+    name: "Лесная Деревня «Изумрудный Бор»",
+    subtitle: "Густой подводный лес, домики жителей, Эко-Отель, Таверна и Продуктовый",
+    color: "#10b981",
+    fogHex: "#085f5b",
+    x: -440,
+    z: 440,
+    radius: 145,
+  },
+  {
+    id: "gold_mine_town",
+    name: "Шахтёрский Посёлок «Золотая Жила»",
+    subtitle: "Подводные шахты руды, Кузница «Молот Глубин», Скупщик и Таверна",
+    color: "#f59e0b",
+    fogHex: "#0c4f6b",
+    x: 460,
+    z: 320,
+    radius: 145,
+  },
+  {
+    id: "pearl_resort",
+    name: "Южный Курорт «Жемчужный Отель»",
+    subtitle: "Гранд-Отель, Продуктовый, Скупщик редкостей и виллы для покупки",
+    color: "#ec4899",
+    fogHex: "#0f6a8a",
+    x: -180,
+    z: 620,
+    radius: 140,
+  },
+  {
+    id: "coral_woods",
+    name: "Коралловый Бор",
+    subtitle: "Древний коралловый лес с целебными травами и янтарём",
+    color: "#2dd4bf",
+    fogHex: "#0b5c72",
+    x: 340,
+    z: -460,
+    radius: 120,
+  },
+  {
+    id: "obsidian_mine_1000",
+    name: "Обсидиановая Шахта — Бездна 1000м",
+    subtitle: "Ультра-глубина до 1000 м! Месторождения Мифрила и Глубинных кристаллов",
+    color: "#c084fc",
+    fogHex: "#04081c",
+    x: -820,
+    z: -820,
+    radius: 175,
+  },
+  {
+    id: "bamboo_grove",
+    name: "Бамбуковая Роща",
+    subtitle: "Светлая роща подводного бамбука, деревенька и стаи рыб",
+    color: "#4ade80",
+    fogHex: "#0c6e63",
+    x: -240,
+    z: 280,
+    radius: 110,
   },
 ];
 
@@ -960,9 +1100,21 @@ export type FishHatId =
   | "halo"
   | "bow"
   | "diver_helmet"
-  | "coral_wreath";
+  | "coral_wreath"
+  | "miner_helmet"
+  | "chef_hat"
+  | "knight_helm"
+  | "sheriff_hat"
+  | "royal_scarf"
+  | "wizard_hat";
 
-export type FishEyewearId = "none" | "sunglasses" | "monocle" | "cyber_visor";
+export type FishEyewearId =
+  | "none"
+  | "sunglasses"
+  | "monocle"
+  | "cyber_visor"
+  | "mining_goggles"
+  | "star_glasses";
 
 export type FishBackGearId =
   | "none"
@@ -970,7 +1122,9 @@ export type FishBackGearId =
   | "hero_cape"
   | "jetpack"
   | "shark_turbines"
-  | "nautilus_shell";
+  | "nautilus_shell"
+  | "miner_pack"
+  | "merchant_chest";
 
 export interface FishCustomStyle {
   colorHex: string | null; // null = species default
@@ -1003,6 +1157,14 @@ export const STUDIO_COLOR_PRESETS: { name: string; hex: string | null }[] = [
   { name: "Обсидиан бездны", hex: "#1e1b38" },
   { name: "Жемчужный белый", hex: "#f8fafc" },
   { name: "Солнечный мандарин", hex: "#f97316" },
+  { name: "Нефритовый лес", hex: "#059669" },
+  { name: "Морская бирюза", hex: "#14b8a6" },
+  { name: "Лаванда рифа", hex: "#c084fc" },
+  { name: "Древний янтарь", hex: "#d97706" },
+  { name: "Малиновый неон", hex: "#db2777" },
+  { name: "Кобальт 1000м", hex: "#2563eb" },
+  { name: "Серебро мифрила", hex: "#cbd5e1" },
+  { name: "Медный блеск", hex: "#b45309" },
 ];
 
 export const STUDIO_TATTOOS: { id: FishTattooId; name: string }[] = [
@@ -1035,6 +1197,12 @@ export const STUDIO_HATS: { id: FishHatId; name: string }[] = [
   { id: "bow", name: "Коралловый бантик" },
   { id: "diver_helmet", name: "Шлем водолаза" },
   { id: "coral_wreath", name: "Венок из кораллов" },
+  { id: "miner_helmet", name: "Каска шахтёра" },
+  { id: "chef_hat", name: "Колпак повара" },
+  { id: "knight_helm", name: "Рыцарский шлем" },
+  { id: "sheriff_hat", name: "Шляпа шерифа" },
+  { id: "royal_scarf", name: "Уютный шарф" },
+  { id: "wizard_hat", name: "Колпак мага" },
 ];
 
 export const STUDIO_EYEWEAR: { id: FishEyewearId; name: string }[] = [
@@ -1042,6 +1210,8 @@ export const STUDIO_EYEWEAR: { id: FishEyewearId; name: string }[] = [
   { id: "sunglasses", name: "Крутые очки" },
   { id: "monocle", name: "Золотой монокль" },
   { id: "cyber_visor", name: "Неоновый визор" },
+  { id: "mining_goggles", name: "Очки шахтёра" },
+  { id: "star_glasses", name: "Звёздные очки" },
 ];
 
 export const STUDIO_BACK_GEAR: { id: FishBackGearId; name: string }[] = [
@@ -1051,6 +1221,8 @@ export const STUDIO_BACK_GEAR: { id: FishBackGearId; name: string }[] = [
   { id: "jetpack", name: "Пузырь-ранец" },
   { id: "shark_turbines", name: "Акульи турбины" },
   { id: "nautilus_shell", name: "Раковина наутилуса" },
+  { id: "miner_pack", name: "Рюкзак с рудой" },
+  { id: "merchant_chest", name: "Сундук купца" },
 ];
 
 export interface HomeHudState {
@@ -1304,11 +1476,13 @@ export interface GrowthStageDef {
 
 export const GROWTH_STAGES: GrowthStageDef[] = [
   { stage: 0, name: "Малёк Лагуны", scaleMult: 1.0, cost: 0, damageBonus: 0, desc: "Базовый размер (1.0×)" },
-  { stage: 1, name: "Рифовый Боец", scaleMult: 1.45, cost: 18, damageBonus: 6, desc: "Рост 1.45× • +6 урон волной" },
-  { stage: 2, name: "Крупный Хищник", scaleMult: 2.0, cost: 40, damageBonus: 14, desc: "Рост 2.0× • +14 урон и таран" },
-  { stage: 3, name: "Хозяин Течений", scaleMult: 2.7, cost: 75, damageBonus: 24, desc: "Рост 2.7× • устрашает мелких врагов" },
-  { stage: 4, name: "Морской Гигант", scaleMult: 3.5, cost: 130, damageBonus: 38, desc: "Рост 3.5× • титан глубин!" },
-  { stage: 5, name: "Колосс-Левиафан", scaleMult: 4.5, cost: 210, damageBonus: 60, desc: "Рост 4.5× • абсолютный гигант океана!" },
+  { stage: 1, name: "Рифовый Пловец", scaleMult: 1.38, cost: 16, damageBonus: 6, desc: "Рост 1.38× • +6 урон волной" },
+  { stage: 2, name: "Быстрый Хищник", scaleMult: 1.85, cost: 36, damageBonus: 14, desc: "Рост 1.85× • +14 урон и таран" },
+  { stage: 3, name: "Мастер Течений", scaleMult: 2.35, cost: 65, damageBonus: 24, desc: "Рост 2.35× • +1 добыча в шахтах" },
+  { stage: 4, name: "Владыка Рифов", scaleMult: 2.95, cost: 110, damageBonus: 36, desc: "Рост 2.95× • устрашает врагов" },
+  { stage: 5, name: "Древний Титан", scaleMult: 3.65, cost: 170, damageBonus: 52, desc: "Рост 3.65× • титан глубин!" },
+  { stage: 6, name: "Хранитель Бездны 1000м", scaleMult: 4.4, cost: 240, damageBonus: 72, desc: "Рост 4.4× • покоритель километрового дна!" },
+  { stage: 7, name: "Абсолютный Левиафан", scaleMult: 5.2, cost: 340, damageBonus: 95, desc: "Рост 5.2× • легендарный исполин Fish Fish Live!" },
 ];
 
 export type GuildId = "none" | "golden_coral" | "abyss_sharks" | "neon_racers" | "void_keepers";
@@ -1340,7 +1514,7 @@ export const GUILD_DEFS: GuildDef[] = [
     id: "neon_racers",
     name: "Лига Неоновых Гонщиков",
     motto: "Скорость выше течений и полёт над облаками",
-    bonusText: "+15% к скорости рыб и GTA-транспорта",
+    bonusText: "+15% к скорости рыб и рыбомобилей",
     color: "#22d3ee",
   },
   {
@@ -1398,7 +1572,7 @@ export const VEHICLE_DEFS: VehicleDef[] = [
     canFlySky: false,
     hasWeapons: true,
     color: "#22c55e",
-    desc: "Тяжёлый GTA-броневик: башенная пушка +50% к защите в осадах!",
+    desc: "Тяжёлый подводный броневик: башенная пушка +50% к защите в осадах!",
   },
   {
     id: "fish_jet",
@@ -1409,7 +1583,7 @@ export const VEHICLE_DEFS: VehicleDef[] = [
     canFlySky: true,
     hasWeapons: true,
     color: "#facc15",
-    desc: "Реактивный GTA-самолёт: вырывайся из воды и ЛЕТАЙ выше облаков с ракетами!",
+    desc: "Реактивный рыбосамолёт: вырывайся из воды и ЛЕТАЙ выше облаков с ракетами!",
   },
 ];
 
@@ -1528,6 +1702,215 @@ export const COMPANION_DEFS: CompanionDef[] = [
   },
 ];
 
+export type WorldResourceId =
+  | "ironOre"
+  | "goldOre"
+  | "abyssCrystal"
+  | "forestHerb"
+  | "ancientAmber"
+  | "mithril";
+
+export type WorldResources = Record<WorldResourceId, number>;
+
+export const RESOURCE_META: {
+  id: WorldResourceId;
+  name: string;
+  sellPrice: number;
+  color: string;
+  where: string;
+}[] = [
+  { id: "ironOre", name: "Железная руда", sellPrice: 5, color: "#94a3b8", where: "Шахты «Золотой Жилы»" },
+  { id: "goldOre", name: "Золотой самородок", sellPrice: 12, color: "#fbbf24", where: "Глубокие шахты" },
+  { id: "forestHerb", name: "Лесная ламинария", sellPrice: 6, color: "#34d399", where: "Подводные леса" },
+  { id: "ancientAmber", name: "Древний янтарь", sellPrice: 16, color: "#f97316", where: "Коралловый Бор" },
+  { id: "abyssCrystal", name: "Глубинный кристалл", sellPrice: 20, color: "#38bdf8", where: "Глубины 300–700 м" },
+  { id: "mithril", name: "Мифрил 1000м", sellPrice: 36, color: "#c084fc", where: "Обсидиановая шахта 1000м" },
+];
+
+export type GroceryItemId = "kelp_smoothie" | "plankton_burger" | "caviar_feast" | "honey_coral";
+
+export const GROCERY_ITEMS: {
+  id: GroceryItemId;
+  name: string;
+  cost: number;
+  desc: string;
+}[] = [
+  { id: "kelp_smoothie", name: "Смузи из ламинарии", cost: 6, desc: "+25% к скорости плавания на 90 сек!" },
+  { id: "plankton_burger", name: "Планктон-Бургер", cost: 8, desc: "Полная выносливость и +30% к добыче руды на 2 мин!" },
+  { id: "caviar_feast", name: "Деликатес «Свежий Улов»", cost: 12, desc: "+40 XP мгновенно и быстрый сбор стаи!" },
+  { id: "honey_coral", name: "Медовый Коралл", cost: 10, desc: "Полное здоровье и защита в боях на 2 мин!" },
+];
+
+export type ForgeRecipeId = "pick_upgrade" | "blade_temper" | "gold_ingot" | "mithril_plate";
+
+export const FORGE_RECIPES: {
+  id: ForgeRecipeId;
+  name: string;
+  pearlCost: number;
+  resCost: Partial<WorldResources>;
+  desc: string;
+}[] = [
+  {
+    id: "pick_upgrade",
+    name: "Выковать Закалённую Кирку",
+    pearlCost: 12,
+    resCost: { ironOre: 3 },
+    desc: "+1 ко всем ресурсам из шахт и лесов навсегда!",
+  },
+  {
+    id: "blade_temper",
+    name: "Заточить Плавник-Клинок",
+    pearlCost: 18,
+    resCost: { ironOre: 2, goldOre: 2 },
+    desc: "+12 к урону в клановых боях, подземелье и осадах навсегда!",
+  },
+  {
+    id: "gold_ingot",
+    name: "Переплавить Золотой Слиток",
+    pearlCost: 0,
+    resCost: { goldOre: 3, ancientAmber: 1 },
+    desc: "Кузнец выкует слиток и заплатит сразу +65 жемчуга!",
+  },
+  {
+    id: "mithril_plate",
+    name: "Ковка Мифриловой Брони",
+    pearlCost: 25,
+    resCost: { mithril: 2, abyssCrystal: 2 },
+    desc: "+30 к урону, +1 к добыче и +80 XP!",
+  },
+];
+
+export type HotelPackageId = "cozy_room" | "luxury_suite" | "abyss_penthouse";
+
+export const HOTEL_PACKAGES: {
+  id: HotelPackageId;
+  name: string;
+  cost: number;
+  desc: string;
+}[] = [
+  { id: "cozy_room", name: "Уютный номер «Коралл»", cost: 8, desc: "Восстанавливает 100% сил и даёт бонус «Отдохнувший» (+20% скорость на 2 мин)" },
+  { id: "luxury_suite", name: "Люкс «Жемчужный Вид»", cost: 16, desc: "+25% скорость, +50% добыча руды на 3 мин и +35 XP!" },
+  { id: "abyss_penthouse", name: "Пентхаус «Гранд-Отель»", cost: 28, desc: "+35% скорость, мгновенная стая, смена времени суток и +80 XP!" },
+];
+
+export type RealEstateId =
+  | "lagoon_cottage"
+  | "forest_villa"
+  | "miner_manor"
+  | "resort_penthouse"
+  | "port_trading_house"
+  | "abyss_tower_1000";
+
+export interface RealEstateDef {
+  id: RealEstateId;
+  name: string;
+  locationName: string;
+  cost: number;
+  incomePerCycle: number;
+  x: number;
+  z: number;
+  color: string;
+  desc: string;
+}
+
+export const REAL_ESTATE_DEFS: RealEstateDef[] = [
+  {
+    id: "lagoon_cottage",
+    name: "Коттедж в Лагуне",
+    locationName: "Коралловая Лагуна",
+    cost: 40,
+    incomePerCycle: 3,
+    x: -102,
+    z: 52,
+    color: "#22d3ee",
+    desc: "Светлый домик с телепортом в центр рифа и пассивным доходом +3 ж.",
+  },
+  {
+    id: "forest_villa",
+    name: "Вилла в Изумрудном Бору",
+    locationName: "Лесная Деревня",
+    cost: 75,
+    incomePerCycle: 6,
+    x: -440,
+    z: 440,
+    color: "#10b981",
+    desc: "Деревянная эко-вилла среди подводных деревьев (+6 ж. за цикл)",
+  },
+  {
+    id: "miner_manor",
+    name: "Особняк «Золотая Жила»",
+    locationName: "Шахтёрский Посёлок",
+    cost: 110,
+    incomePerCycle: 9,
+    x: 460,
+    z: 320,
+    color: "#f59e0b",
+    desc: "Дом у главных шахт и Кузницы — быстрый телепорт за рудой (+9 ж.)",
+  },
+  {
+    id: "resort_penthouse",
+    name: "Апартаменты в Гранд-Отеле",
+    locationName: "Южный Курорт",
+    cost: 150,
+    incomePerCycle: 13,
+    x: -180,
+    z: 620,
+    color: "#ec4899",
+    desc: "Престижная курортная недвижимость у Скупщика и Отеля (+13 ж.)",
+  },
+  {
+    id: "port_trading_house",
+    name: "Торговый Дом Порт-Коралла",
+    locationName: "Порт-Коралл",
+    cost: 210,
+    incomePerCycle: 18,
+    x: -760,
+    z: 180,
+    color: "#fb7185",
+    desc: "Крупная контора в порту — стабильная прибыль от торговцев (+18 ж.)",
+  },
+  {
+    id: "abyss_tower_1000",
+    name: "Обсидиановая Башня 1000м",
+    locationName: "Обсидиановая Шахта 1000м",
+    cost: 320,
+    incomePerCycle: 28,
+    x: -820,
+    z: -820,
+    color: "#c084fc",
+    desc: "Элитная база на краю бездны 1000м — телепорт прямо к мифрилу (+28 ж.!)",
+  },
+];
+
+export interface ClanChallengeDef {
+  id: string;
+  title: string;
+  desc: string;
+  rewardPearls: number;
+  rewardRating: number;
+  target: number;
+  metric:
+    | "ores"
+    | "herbs"
+    | "depth"
+    | "rareSales"
+    | "forge"
+    | "flock"
+    | "realEstate"
+    | "guildWins";
+}
+
+export const CLAN_CHALLENGES: ClanChallengeDef[] = [
+  { id: "clan_mine_1", title: "Шахтёрская Смена", desc: "Добудь 6 единиц руды или кристаллов в шахтах", rewardPearls: 30, rewardRating: 35, target: 6, metric: "ores" },
+  { id: "clan_forest_1", title: "Дары Подводного Леса", desc: "Собери 5 целебных водорослей или янтаря в лесах", rewardPearls: 28, rewardRating: 30, target: 5, metric: "herbs" },
+  { id: "clan_flock_1", title: "Великий Косяк", desc: "Собери стаю минимум из 10 рыбок", rewardPearls: 35, rewardRating: 40, target: 10, metric: "flock" },
+  { id: "clan_trade_1", title: "Караван Скупщика", desc: "Продай редкие находки Скупщику 3 раза", rewardPearls: 32, rewardRating: 35, target: 3, metric: "rareSales" },
+  { id: "clan_forge_1", title: "Заказ Кузницы", desc: "Выкуй 2 улучшения в Кузнице", rewardPearls: 45, rewardRating: 50, target: 2, metric: "forge" },
+  { id: "clan_estate_1", title: "Магнат Недвижимости", desc: "Купи 2 объекта рыбьей недвижимости", rewardPearls: 60, rewardRating: 65, target: 2, metric: "realEstate" },
+  { id: "clan_depth_800", title: "Покоритель Бездны 800м+", desc: "Опустись на глубину 800 метров в Обсидиановой шахте", rewardPearls: 75, rewardRating: 85, target: 800, metric: "depth" },
+  { id: "clan_war_3", title: "Легенда Клановых Войн", desc: "Одержи 3 победы в Битвах Кланов", rewardPearls: 90, rewardRating: 110, target: 3, metric: "guildWins" },
+];
+
 export interface EmpireHudState {
   nickname: string;
   depthZoneLabel: string;
@@ -1549,6 +1932,22 @@ export interface EmpireHudState {
   activeCompanion: CompanionId;
   geeseEggsFound: number;
   claimedContracts: string[];
+  // 6.0 Fish Fish Live Economy, Real Estate, Venues & Clan Challenges
+  resources: WorldResources;
+  ownedRealEstate: RealEstateId[];
+  realEstateIncomeVault: number;
+  forgeMiningLevel: number;
+  forgeWeaponLevel: number;
+  hotelBuffTimer: number;
+  groceryBuffTimer: number;
+  claimedClanChallenges: string[];
+  nearbyVenueLabel: string | null;
+  maxDepthReached: number;
+  oresMinedEver: number;
+  herbsGatheredEver: number;
+  rareSalesEver: number;
+  hotelStaysEver: number;
+  forgeCraftsEver: number;
   // Active live 3D activity (Guild Battle / Tournament / Kingdom Siege!)
   activeActivity: {
     kind: "none" | "guild_war" | "kingdom_siege" | "kingdom_reconquest" | "tournament";

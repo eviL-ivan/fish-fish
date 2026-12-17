@@ -7,7 +7,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
-const DISMISS_KEY = "coral_drift_pwa_dismissed_v1";
+const DISMISS_KEY = "fish_fish_live_pwa_dismissed_v1";
 
 export default function PwaInstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] =
@@ -121,7 +121,7 @@ export default function PwaInstallPrompt() {
       <div className="flex items-center gap-2.5 rounded-2xl border border-cyan-300/35 bg-slate-950/75 px-3.5 py-2 shadow-xl backdrop-blur-xl">
         <span className="h-2 w-2 shrink-0 rounded-full bg-cyan-400" />
         <span className="text-[11px] font-bold text-cyan-50 sm:text-xs">
-          Установить «Коралловый Дрифт» как приложение
+          Установить «Fish Fish Live» как приложение
         </span>
         <button
           type="button"

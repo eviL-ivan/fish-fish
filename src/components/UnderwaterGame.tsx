@@ -59,7 +59,16 @@ const INITIAL_HUD: HudState = {
   fishLevel: 1,
   fishXp: 0,
   fishXpNext: 25,
-  upgrades: { speed: 1, stamina: 1, sonar: 1, flock: 1, aura: 1 },
+  upgrades: {
+    speed: 1,
+    stamina: 1,
+    sonar: 1,
+    flock: 1,
+    aura: 1,
+    mining: 1,
+    trade: 1,
+    hull: 1,
+  },
   currentRegion: OCEAN_REGIONS[0],
   regionBanner: null,
   nearbyNpc: null,
@@ -120,15 +129,15 @@ const INITIAL_HUD: HudState = {
   totalBottles: 10,
   story: {
     chapterIndex: 0,
-    totalChapters: 5,
+    totalChapters: 10,
     chapterRoman: "I",
-    title: "Зов Лагуны",
-    lore: "Старожилы Рыбьей Деревушки ищут смелую рыбку.",
+    title: "Зов Рыбьей Деревушки",
+    lore: "Добро пожаловать в Fish Fish Live! Собери 5 жемчужин в Лагуне и поболтай с жителями Рыбьей Деревушки.",
     objectiveText: "Собери жемчужины (0/5) и поговори с жителем Деревушки",
     progress: 0,
     target: 6,
-    rewardPearls: 15,
-    rewardXp: 45,
+    rewardPearls: 18,
+    rewardXp: 50,
     completedCampaign: false,
     waypoint: {
       label: "Рыбья Деревушка",
@@ -201,6 +210,28 @@ const INITIAL_HUD: HudState = {
     activeCompanion: "none",
     geeseEggsFound: 0,
     claimedContracts: [],
+    resources: {
+      ironOre: 0,
+      goldOre: 0,
+      forestHerb: 0,
+      ancientAmber: 0,
+      abyssCrystal: 0,
+      mithril: 0,
+    },
+    ownedRealEstate: [],
+    realEstateIncomeVault: 0,
+    forgeMiningLevel: 0,
+    forgeWeaponLevel: 0,
+    hotelBuffTimer: 0,
+    groceryBuffTimer: 0,
+    claimedClanChallenges: [],
+    nearbyVenueLabel: null,
+    maxDepthReached: 0,
+    oresMinedEver: 0,
+    herbsGatheredEver: 0,
+    rareSalesEver: 0,
+    hotelStaysEver: 0,
+    forgeCraftsEver: 0,
     activeActivity: {
       kind: "none",
       title: "",
@@ -457,11 +488,11 @@ export default function UnderwaterGame() {
               : "opacity-100"
           }`}
         >
-          {/* Generated Pixar Key Art Cover Backdrop + Volumetric Scrim */}
+          {/* Illustrated Ocean Tavern Backdrop + Volumetric Scrim */}
           <img
-            src="/art/coral-drift-cover.jpg"
+            src="/art/tavern-banner.jpg"
             alt=""
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-45"
           />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/60 via-slate-950/40 to-slate-950/85" />
 
@@ -494,10 +525,10 @@ export default function UnderwaterGame() {
             </div>
 
             <div className="text-[11px] font-extrabold tracking-[0.38em] text-cyan-300/85 uppercase">
-              Хроники океана
+              Рыбья-Рыбья Жизнь
             </div>
             <h1 className="animate-splash-title mt-2 bg-gradient-to-r from-white via-cyan-100 to-teal-300 bg-clip-text text-3xl font-black text-transparent sm:text-6xl">
-              КОРАЛЛОВЫЙ ДРИФТ
+              FISH FISH LIVE
             </h1>
             <div className="mt-4 h-0.5 w-36 overflow-hidden rounded-full bg-white/15">
               <div className="h-full w-full animate-pulse bg-gradient-to-r from-cyan-400 via-teal-200 to-amber-300" />
@@ -551,10 +582,10 @@ export default function UnderwaterGame() {
             <div className="flex items-center justify-between gap-2 sm:items-start">
               <div className="min-w-0">
                 <div className="hidden text-[10px] font-extrabold tracking-[0.28em] text-cyan-200/80 uppercase sm:block">
-                  Хроники океана • 44 рыбы • 15 локаций • GTA и Империя
+                  Рыбья-Рыбья Жизнь • 54 рыбы • 21 локация • Дно 1000м • Деревни и Кланы
                 </div>
                 <h1 className="truncate bg-gradient-to-r from-white via-cyan-100 to-teal-300 bg-clip-text text-xl font-black tracking-tight text-transparent sm:mt-0.5 sm:text-4xl lg:text-5xl">
-                  КОРАЛЛОВЫЙ ДРИФТ
+                  FISH FISH LIVE
                 </h1>
               </div>
 
@@ -1095,6 +1126,21 @@ export default function UnderwaterGame() {
                 </div>
               )}
 
+              {hud.empire.nearbyVenueLabel && !isRacing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBuilderOpen(false);
+                    setStudioOpen(false);
+                    setAtlasOpen(false);
+                    setEmpireOpen(true);
+                  }}
+                  className="pointer-events-auto cursor-pointer rounded-2xl border border-amber-300/60 bg-amber-500/20 px-3.5 py-1.5 text-left text-[11px] font-black text-amber-100 shadow-lg backdrop-blur-md transition hover:bg-amber-400/35"
+                >
+                  Рядом: {hud.empire.nearbyVenueLabel} • Нажми, чтобы зайти
+                </button>
+              )}
+
               {hud.escape.trapNearbyName && hud.escape.phase === "none" && (
                 <div className="rounded-2xl border border-rose-400/60 bg-rose-950/80 px-3.5 py-1.5 text-[11px] font-black text-rose-100 shadow-lg backdrop-blur-md">
                   Осторожно! Рядом {hud.escape.trapNearbyName} — не попадись на приманку!
@@ -1204,7 +1250,7 @@ export default function UnderwaterGame() {
                         : "border-amber-300/45 bg-slate-950/65 text-amber-200 hover:bg-amber-400/20"
                   }`}
                 >
-                  {hud.empire.kingdomUnderSiege ? "ОСАДА!" : "Империя"}
+                  {hud.empire.kingdomUnderSiege ? "ОСАДА!" : "Город"}
                 </button>
               )}
 
@@ -2198,11 +2244,16 @@ export default function UnderwaterGame() {
       {hud.started && hud.escape.phase === "intro" && (
         <div className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-slate-950/78 p-4 backdrop-blur-md">
           <div className="w-full max-w-lg rounded-3xl border-2 border-rose-400/70 bg-slate-950/96 p-5 shadow-[0_24px_90px_rgba(244,63,94,0.45)] sm:p-6">
-            <img
-              src="/art/escape-poster.jpg"
-              alt="Побег из аквариума"
-              className="mb-4 h-36 w-full rounded-2xl border border-rose-300/35 object-cover shadow-lg sm:h-44"
-            />
+            <div className="mb-4 flex h-24 w-full items-center justify-center rounded-2xl border border-rose-300/35 bg-gradient-to-r from-rose-950 via-slate-900 to-amber-950 px-4 text-center shadow-lg">
+              <div>
+                <div className="text-[10px] font-black tracking-[0.28em] text-amber-300 uppercase">
+                  Операция «Побег из ловушки»
+                </div>
+                <div className="mt-1 text-lg font-black text-white">
+                  Выберись обратно в большой океан!
+                </div>
+              </div>
+            </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-black tracking-[0.22em] text-rose-400 uppercase">
                 ТЕБЯ ПОЙМАЛИ В ЛОВУШКУ!
@@ -2244,10 +2295,11 @@ export default function UnderwaterGame() {
         </div>
       )}
 
-      {/* EMPIRE, GTA GARAGE, ARMOR, GROWTH, GUILDS, TOURNAMENTS, TAVERN & KINGDOM MODAL */}
+      {/* CITY, VENUES, REAL ESTATE, ARMOR, EVOLUTION, CLANS, TOURNAMENTS, TAVERN & KINGDOM MODAL */}
       {hud.started && empireOpen && (
         <GrandWorldModal
           currency={hud.currency}
+          maxFlockEver={Math.max(hud.flockCount, hud.maxFlockEver)}
           empire={hud.empire}
           onSetNickname={(nick) => engineRef.current?.setNickname(nick)}
           onBuyOrEquipArmor={(id) => engineRef.current?.buyOrEquipArmor(id)}
@@ -2268,6 +2320,21 @@ export default function UnderwaterGame() {
           }
           onBuyOrEquipCompanion={(id) =>
             engineRef.current?.buyOrEquipCompanion(id)
+          }
+          onBuyGrocery={(id) => engineRef.current?.buyGroceryItem(id)}
+          onSellResource={(id) => engineRef.current?.sellRareResource(id)}
+          onSellAllResources={() => engineRef.current?.sellAllRareResources()}
+          onCraftForge={(id) => engineRef.current?.craftForgeRecipe(id)}
+          onBookHotel={(id) => engineRef.current?.bookHotelPackage(id)}
+          onBuyRealEstate={(id) => engineRef.current?.buyRealEstate(id)}
+          onCollectRealEstate={() =>
+            engineRef.current?.collectRealEstateIncome()
+          }
+          onTeleportRealEstate={(id) =>
+            engineRef.current?.teleportToRealEstate(id)
+          }
+          onClaimClanChallenge={(id) =>
+            engineRef.current?.claimClanChallenge(id)
           }
           onClose={() => setEmpireOpen(false)}
         />

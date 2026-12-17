@@ -921,7 +921,7 @@ function createFishTexture(
   ctx.globalAlpha = 1;
 
   if (skin.pattern === "clown") {
-    // Rich warm coral-orange Clownfish gradient + iconic symmetric black-rimmed white Nemo bands on BOTH flanks!
+    // Rich warm coral-orange Clownfish gradient + crisp symmetric black-rimmed white reef bands on BOTH flanks!
     const cg = ctx.createLinearGradient(0, 0, 0, h);
     cg.addColorStop(0, "#e84c12");
     cg.addColorStop(0.5, "#ff6b2b");
@@ -3123,6 +3123,61 @@ export function createFishRig(
           blossom.position.set(Math.cos(a) * 0.33, 0.13, Math.sin(a) * 0.33);
           hatGrp.add(blossom);
         }
+      } else if (customStyle.hat === "miner_helmet") {
+        const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.3 });
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), yellowMat);
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.38, 0.05, 14), yellowMat);
+        const lamp = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.09, 0.09, 0.12, 10),
+          new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
+        );
+        lamp.rotation.x = Math.PI / 2;
+        lamp.position.set(0, 0.18, 0.32);
+        hatGrp.add(dome, brim, lamp);
+      } else if (customStyle.hat === "chef_hat") {
+        const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65 });
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.2, 14), whiteMat);
+        band.position.y = 0.08;
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10), whiteMat);
+        puff.scale.set(1.05, 0.85, 1.05);
+        puff.position.y = 0.32;
+        hatGrp.add(band, puff);
+      } else if (customStyle.hat === "knight_helm") {
+        const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.88, roughness: 0.2 });
+        const plumeMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), steelMat);
+        const crest = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.52), plumeMat);
+        crest.position.set(0, 0.34, -0.05);
+        hatGrp.add(dome, crest);
+      } else if (customStyle.hat === "sheriff_hat") {
+        const leatherMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 });
+        const starMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2 });
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, 0.05, 16), leatherMat);
+        brim.scale.set(1.0, 1.0, 1.25);
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.28, 12), leatherMat);
+        crown.position.y = 0.16;
+        const badge = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), starMat);
+        badge.position.set(0, 0.16, 0.26);
+        hatGrp.add(brim, crown, badge);
+      } else if (customStyle.hat === "royal_scarf") {
+        const scarfMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.6 });
+        const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.09, 8, 18), scarfMat);
+        wrap.rotation.x = Math.PI / 2;
+        wrap.position.set(0, -0.32, -0.1);
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.52), scarfMat);
+        tail.position.set(0.24, -0.32, -0.36);
+        tail.rotation.y = 0.28;
+        hatGrp.add(wrap, tail);
+      } else if (customStyle.hat === "wizard_hat") {
+        const wizMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, emissive: 0x3b0764, emissiveIntensity: 0.35, roughness: 0.45 });
+        const goldMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.48, 0.05, 16), wizMat);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.72, 14), wizMat);
+        cone.position.set(0, 0.38, -0.06);
+        cone.rotation.x = -0.2;
+        const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), goldMat);
+        star.position.set(0, 0.28, 0.2);
+        hatGrp.add(brim, cone, star);
       }
       bodyParent.add(hatGrp);
     }
@@ -3201,6 +3256,26 @@ export function createFishRig(
         );
         visor.position.set(0, eyeY, eyeZ - 0.08);
         ewGrp.add(visor);
+      } else if (customStyle.eyewear === "mining_goggles") {
+        const strapMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
+        const glassMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+        for (const side of [-1, 1]) {
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.032, 8, 16), strapMat);
+          rim.rotation.y = Math.PI / 2;
+          rim.position.set(side * (eyeX + 0.09), eyeY, eyeZ + 0.03);
+          const lens = new THREE.Mesh(new THREE.CircleGeometry(0.12, 12), glassMat);
+          lens.rotation.y = Math.PI / 2;
+          lens.position.set(side * (eyeX + 0.1), eyeY, eyeZ + 0.03);
+          ewGrp.add(rim, lens);
+        }
+      } else if (customStyle.eyewear === "star_glasses") {
+        const starMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
+        for (const side of [-1, 1]) {
+          const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), starMat);
+          st.scale.set(0.35, 1.0, 1.0);
+          st.position.set(side * (eyeX + 0.1), eyeY, eyeZ + 0.04);
+          ewGrp.add(st);
+        }
       }
       bodyParent.add(ewGrp);
     }
@@ -3335,6 +3410,30 @@ export function createFishRig(
         );
         shellGrp.add(mainChamber, innerSpiral);
         root.add(shellGrp);
+      } else if (customStyle.backGear === "miner_pack") {
+        const bag = new THREE.Mesh(
+          new THREE.BoxGeometry(0.46, 0.34, 0.56),
+          new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.72 })
+        );
+        bag.position.set(0, 0.48, -0.22);
+        const ore = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.16, 0),
+          new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x06b6d4, emissiveIntensity: 1.2 })
+        );
+        ore.position.set(0, 0.72, -0.22);
+        root.add(bag, ore);
+      } else if (customStyle.backGear === "merchant_chest") {
+        const chest = new THREE.Mesh(
+          new THREE.BoxGeometry(0.54, 0.34, 0.44),
+          new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 })
+        );
+        chest.position.set(0, 0.5, -0.2);
+        const goldBand = new THREE.Mesh(
+          new THREE.BoxGeometry(0.58, 0.1, 0.48),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2 })
+        );
+        goldBand.position.set(0, 0.54, -0.2);
+        root.add(chest, goldBand);
       }
     }
 

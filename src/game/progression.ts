@@ -17,14 +17,16 @@ import {
   HomeResources,
   PlacedBuilding,
   QuestState,
+  RealEstateId,
   UPGRADE_DEFS,
   UpgradeId,
   UpgradeLevels,
   VehicleId,
+  WorldResources,
 } from "./types";
 
-const STORAGE_KEY = "coral_drift_save_v5";
-const LEGACY_STORAGE_KEY = "coral_drift_save_v4";
+const STORAGE_KEY = "fish_fish_live_save_v6";
+const LEGACY_STORAGE_KEYS = ["fish_fish_live_save_v5", "fish_save_v4"];
 
 export interface SavedProgress {
   currency: number;
@@ -65,7 +67,7 @@ export interface SavedProgress {
   krakenDefeatedCount: number;
   galleonTreasuresEver: number;
   escapedScenarios: EscapeScenarioId[];
-  // 3.0 Empire, Nickname, Armor, Growth, Guilds, Kingdom & GTA Vehicles
+  // 3.0 Empire, Nickname, Armor, Growth, Guilds, Kingdom & Vehicles
   nickname: string;
   armorId: ArmorId;
   ownedArmors: ArmorId[];
@@ -82,6 +84,19 @@ export interface SavedProgress {
   activeCompanion: CompanionId;
   geeseEggsFound: number;
   claimedContracts: string[];
+  // 6.0 Fish Fish Live: Resources, Real Estate, Forge, Hotels, Clan Trials & 1000m Depth
+  resources: WorldResources;
+  ownedRealEstate: RealEstateId[];
+  realEstateIncomeVault: number;
+  forgeMiningLevel: number;
+  forgeWeaponLevel: number;
+  claimedClanChallenges: string[];
+  maxDepthReached: number;
+  oresMinedEver: number;
+  herbsGatheredEver: number;
+  rareSalesEver: number;
+  hotelStaysEver: number;
+  forgeCraftsEver: number;
 }
 
 export const DEFAULT_UPGRADES: UpgradeLevels = {
@@ -90,6 +105,18 @@ export const DEFAULT_UPGRADES: UpgradeLevels = {
   sonar: 1,
   flock: 1,
   aura: 1,
+  mining: 1,
+  trade: 1,
+  hull: 1,
+};
+
+export const DEFAULT_WORLD_RESOURCES: WorldResources = {
+  ironOre: 0,
+  goldOre: 0,
+  forestHerb: 0,
+  ancientAmber: 0,
+  abyssCrystal: 0,
+  mithril: 0,
 };
 
 export function getUpgradeCost(id: UpgradeId, currentLevel: number): number {
@@ -140,7 +167,7 @@ export class ProgressionManager {
   public krakenDefeatedCount = 0;
   public galleonTreasuresEver = 0;
   public escapedScenarios = new Set<EscapeScenarioId>();
-  // 3.0 Empire & GTA Vehicles
+  // 3.0 Empire & Vehicles
   public nickname = "Капитан Рыбка";
   public armorId: ArmorId = "none";
   public ownedArmors = new Set<ArmorId>(["none"]);
@@ -157,6 +184,19 @@ export class ProgressionManager {
   public activeCompanion: CompanionId = "none";
   public geeseEggsFound = 0;
   public claimedContracts = new Set<string>();
+  // 6.0 Fish Fish Live Expansion
+  public resources: WorldResources = { ...DEFAULT_WORLD_RESOURCES };
+  public ownedRealEstate = new Set<RealEstateId>();
+  public realEstateIncomeVault = 0;
+  public forgeMiningLevel = 0;
+  public forgeWeaponLevel = 0;
+  public claimedClanChallenges = new Set<string>();
+  public maxDepthReached = 0;
+  public oresMinedEver = 0;
+  public herbsGatheredEver = 0;
+  public rareSalesEver = 0;
+  public hotelStaysEver = 0;
+  public forgeCraftsEver = 0;
 
   constructor() {
     this.load();
@@ -165,9 +205,13 @@ export class ProgressionManager {
   private load(): void {
     if (typeof window === "undefined") return;
     try {
-      const raw =
-        window.localStorage.getItem(STORAGE_KEY) ||
-        window.localStorage.getItem(LEGACY_STORAGE_KEY);
+      let raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        for (const k of LEGACY_STORAGE_KEYS) {
+          raw = window.localStorage.getItem(k);
+          if (raw) break;
+        }
+      }
       if (!raw) return;
       const parsed = JSON.parse(raw) as Partial<SavedProgress>;
       if (typeof parsed.currency === "number") this.currency = parsed.currency;
@@ -313,6 +357,42 @@ export class ProgressionManager {
       if (Array.isArray(parsed.claimedContracts)) {
         this.claimedContracts = new Set(parsed.claimedContracts);
       }
+      if (parsed.resources) {
+        this.resources = { ...DEFAULT_WORLD_RESOURCES, ...parsed.resources };
+      }
+      if (Array.isArray(parsed.ownedRealEstate)) {
+        this.ownedRealEstate = new Set(parsed.ownedRealEstate);
+      }
+      if (typeof parsed.realEstateIncomeVault === "number") {
+        this.realEstateIncomeVault = parsed.realEstateIncomeVault;
+      }
+      if (typeof parsed.forgeMiningLevel === "number") {
+        this.forgeMiningLevel = parsed.forgeMiningLevel;
+      }
+      if (typeof parsed.forgeWeaponLevel === "number") {
+        this.forgeWeaponLevel = parsed.forgeWeaponLevel;
+      }
+      if (Array.isArray(parsed.claimedClanChallenges)) {
+        this.claimedClanChallenges = new Set(parsed.claimedClanChallenges);
+      }
+      if (typeof parsed.maxDepthReached === "number") {
+        this.maxDepthReached = parsed.maxDepthReached;
+      }
+      if (typeof parsed.oresMinedEver === "number") {
+        this.oresMinedEver = parsed.oresMinedEver;
+      }
+      if (typeof parsed.herbsGatheredEver === "number") {
+        this.herbsGatheredEver = parsed.herbsGatheredEver;
+      }
+      if (typeof parsed.rareSalesEver === "number") {
+        this.rareSalesEver = parsed.rareSalesEver;
+      }
+      if (typeof parsed.hotelStaysEver === "number") {
+        this.hotelStaysEver = parsed.hotelStaysEver;
+      }
+      if (typeof parsed.forgeCraftsEver === "number") {
+        this.forgeCraftsEver = parsed.forgeCraftsEver;
+      }
     } catch {
       // Ignore malformed storage
     }
@@ -373,6 +453,18 @@ export class ProgressionManager {
       activeCompanion: this.activeCompanion,
       geeseEggsFound: this.geeseEggsFound,
       claimedContracts: Array.from(this.claimedContracts),
+      resources: this.resources,
+      ownedRealEstate: Array.from(this.ownedRealEstate),
+      realEstateIncomeVault: this.realEstateIncomeVault,
+      forgeMiningLevel: this.forgeMiningLevel,
+      forgeWeaponLevel: this.forgeWeaponLevel,
+      claimedClanChallenges: Array.from(this.claimedClanChallenges),
+      maxDepthReached: this.maxDepthReached,
+      oresMinedEver: this.oresMinedEver,
+      herbsGatheredEver: this.herbsGatheredEver,
+      rareSalesEver: this.rareSalesEver,
+      hotelStaysEver: this.hotelStaysEver,
+      forgeCraftsEver: this.forgeCraftsEver,
     };
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -473,11 +565,27 @@ export class ProgressionManager {
 
   public getArmorStats(): { bonusHp: number; damageReduction: number } {
     const def = ARMOR_DEFS.find((a) => a.id === this.armorId) ?? ARMOR_DEFS[0];
-    return { bonusHp: def.bonusHp, damageReduction: def.damageReduction };
+    const hullBonus = (this.upgrades.hull - 1) * 20;
+    return {
+      bonusHp: def.bonusHp + hullBonus,
+      damageReduction: def.damageReduction,
+    };
   }
 
   public getGrowthDamageBonus(): number {
-    return GROWTH_STAGES[this.growthStage]?.damageBonus ?? 0;
+    return (GROWTH_STAGES[this.growthStage]?.damageBonus ?? 0) + this.forgeWeaponLevel * 12;
+  }
+
+  public getMiningYieldBonus(): number {
+    return (
+      (this.upgrades.mining - 1) +
+      this.forgeMiningLevel +
+      (this.growthStage >= 3 ? 1 : 0)
+    );
+  }
+
+  public getTradePriceMultiplier(): number {
+    return 1 + (this.upgrades.trade - 1) * 0.16;
   }
 
   public getPearlMagnetRadius(): number {
@@ -615,6 +723,70 @@ export class ProgressionManager {
         progress: Math.min(totalRelics, this.foundRelicIds.size),
         target: totalRelics,
         reward: 25,
+      },
+      {
+        id: "q_mine_ores",
+        title: "Шахтёр Золотой Жилы",
+        description: "Добудь 6 единиц руды и кристаллов в подводных шахтах",
+        progress: Math.min(6, this.oresMinedEver),
+        target: 6,
+        reward: 18,
+      },
+      {
+        id: "q_forest_herbs",
+        title: "Травник Изумрудного Леса",
+        description: "Собери 5 пучков лесных трав и янтаря в подводных лесах",
+        progress: Math.min(5, this.herbsGatheredEver),
+        target: 5,
+        reward: 16,
+      },
+      {
+        id: "q_forge_craft",
+        title: "Подмастерье Кузнеца",
+        description: "Выкуй любое снаряжение или кирку в городской Кузнице",
+        progress: Math.min(1, this.forgeCraftsEver),
+        target: 1,
+        reward: 20,
+      },
+      {
+        id: "q_real_estate",
+        title: "Рыбий Магнат",
+        description: "Купи 2 объекта рыбьей недвижимости для пассивного дохода",
+        progress: Math.min(2, this.ownedRealEstate.size),
+        target: 2,
+        reward: 35,
+      },
+      {
+        id: "q_hotel_rest",
+        title: "Курортный Отдых",
+        description: "Сними номер в подводном Отеле для восстановления сил",
+        progress: Math.min(1, this.hotelStaysEver),
+        target: 1,
+        reward: 14,
+      },
+      {
+        id: "q_depth_1000",
+        title: "Покоритель 1000 метров",
+        description: "Опустись в Обсидиановую Бездну глубже 750 метров",
+        progress: Math.min(750, Math.floor(this.maxDepthReached)),
+        target: 750,
+        reward: 60,
+      },
+      {
+        id: "q_evolve_3",
+        title: "Большая Эволюция",
+        description: "Вырасти рыбу до 3-й стадии эволюции (2.0× размер)",
+        progress: Math.min(3, this.growthStage),
+        target: 3,
+        reward: 45,
+      },
+      {
+        id: "q_clan_trials",
+        title: "Чемпион Клановых Испытаний",
+        description: "Выполни и забери награду за 3 клановых испытания",
+        progress: Math.min(3, this.claimedClanChallenges.size),
+        target: 3,
+        reward: 50,
       },
     ];
 

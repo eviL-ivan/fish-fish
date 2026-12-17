@@ -9,7 +9,7 @@ import { getTerrainHeight, WorldCollider } from "./worldBuilder";
 
 export const HOME_SITE_POS = { x: -18, z: 88 };
 export const HOME_INTERIOR_Y = -320;
-const HOME_STORAGE_KEY = "coral_drift_home_v1";
+const HOME_STORAGE_KEY = "fish_fish_live_home_v1";
 
 type ResourceKind = keyof HomeResources;
 

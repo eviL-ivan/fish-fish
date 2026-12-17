@@ -1092,7 +1092,7 @@ export class CaptureEscapeManager {
       g.add(mb);
     }
 
-    // Pixar 3D Pet Shop Panoramic Backdrop + Suspended Sign!
+    // Stylized 3D Pet Shop Panoramic Backdrop + Suspended Sign!
     const petBackdrop = getBackdropTexture("/art/petshop-backdrop.jpg");
     const wall = new THREE.Mesh(
       new THREE.PlaneGeometry(120, 62),
@@ -1355,7 +1355,7 @@ export class CaptureEscapeManager {
     floor.position.y = -10.5;
     g.add(floor);
 
-    // AI-Generated Pixar 3D Cozy Sunlit Living Room Panoramic Backdrop outside the glass!
+    // Cozy Sunlit Living Room Panoramic Backdrop outside the glass!
     const aptBackdrop = getBackdropTexture("/art/apartment-backdrop.jpg");
     const roomWall = new THREE.Mesh(
       new THREE.PlaneGeometry(122, 64),

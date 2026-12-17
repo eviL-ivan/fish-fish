@@ -34,25 +34,33 @@ export function getTerrainHeight(x: number, z: number): number {
   const t2dz = (z - 35) / 105;
   const trench2 = -62 * Math.exp(-(t2dx * t2dx + t2dz * t2dz) * 1.5);
 
-  // COLOSSAL MARIANA ABYSSAL RIFT (realistic 320m+ deep oceanic drop in outer NW/SW abyss!)
-  const m1dx = (x + 820) / 290;
-  const m1dz = (z + 820) / 260;
-  const mariana1 = -255 * Math.exp(-(m1dx * m1dx + m1dz * m1dz) * 1.15);
+  // COLOSSAL MARIANA ABYSSAL RIFT (1000m+ deep oceanic abyss in outer NW/SW!)
+  const m1dx = (x + 820) / 310;
+  const m1dz = (z + 820) / 290;
+  const mariana1 = -885 * Math.exp(-(m1dx * m1dx + m1dz * m1dz) * 1.15);
 
-  // Eastern Hadal Trench (280m+ depth!)
-  const m2dx = (x - 980) / 240;
+  // Eastern Hadal Trench (650m+ depth!)
+  const m2dx = (x - 980) / 250;
   const m2dz = (z + 120) / 310;
-  const mariana2 = -225 * Math.exp(-(m2dx * m2dx + m2dz * m2dz) * 1.2);
+  const mariana2 = -620 * Math.exp(-(m2dx * m2dx + m2dz * m2dz) * 1.2);
 
-  // Outer deep continental shelf drop-off beyond 700m (gentle realistic ocean slope)
-  const shelfDrop = Math.max(0, (dist - 620) * 0.085);
+  // Outer deep continental shelf drop-off beyond 640m (gentle realistic ocean slope)
+  const shelfDrop = Math.max(0, (dist - 640) * 0.11);
 
-  // Scenic shallow plateaus around Central Lagoon, Fish Village & Outer Settlements
-  const lagoonFlat = Math.exp(-(dist * dist) / (110 * 110));
+  // Scenic shallow plateaus around Central Lagoon, Fish Village, Forests, Mines & Outer Settlements
+  const lagoonFlat = Math.exp(-(dist * dist) / (125 * 125));
   const portFlat = Math.exp(-((x + 760) ** 2 + (z - 180) ** 2) / (165 * 165));
   const frostFlat = Math.exp(-((x - 740) ** 2 + (z + 680) ** 2) / (165 * 165));
   const kingdomFlat = Math.exp(-((x - 680) ** 2 + (z - 620) ** 2) / (175 * 175));
-  const settlementLift = Math.min(1, portFlat + frostFlat + kingdomFlat) * 42;
+  const emeraldFlat = Math.exp(-((x + 440) ** 2 + (z - 440) ** 2) / (145 * 145));
+  const goldMineFlat = Math.exp(-((x - 460) ** 2 + (z - 320) ** 2) / (145 * 145));
+  const resortFlat = Math.exp(-((x + 180) ** 2 + (z - 620) ** 2) / (145 * 145));
+  const bambooFlat = Math.exp(-((x + 240) ** 2 + (z - 280) ** 2) / (125 * 125));
+  const flatMix = Math.min(
+    1,
+    portFlat + frostFlat + kingdomFlat + emeraldFlat + goldMineFlat + resortFlat + bambooFlat
+  );
+  const settlementLift = flatMix * 36;
 
   const h =
     baseHills * (1 - lagoonFlat * 0.45) +
@@ -60,11 +68,11 @@ export function getTerrainHeight(x: number, z: number): number {
     trench2 +
     mariana1 +
     mariana2 -
-    shelfDrop * (1 - Math.min(1, portFlat + frostFlat + kingdomFlat)) +
+    shelfDrop * (1 - flatMix) +
     settlementLift +
     rimLift;
 
-  return Math.max(-285, Math.min(WATER_SURFACE_Y + 14, h));
+  return Math.max(-960, Math.min(WATER_SURFACE_Y + 14, h));
 }
 
 export interface ArchInfo {

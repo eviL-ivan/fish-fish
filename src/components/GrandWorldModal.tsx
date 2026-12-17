@@ -5,32 +5,46 @@ import React, { useState } from "react";
 import {
   ARMOR_DEFS,
   ArmorId,
+  CLAN_CHALLENGES,
   COMPANION_DEFS,
   CompanionId,
   EmpireHudState,
+  FORGE_RECIPES,
+  ForgeRecipeId,
+  GROCERY_ITEMS,
+  GroceryItemId,
   GROWTH_STAGES,
   GUILD_DEFS,
   GuildId,
+  HOTEL_PACKAGES,
+  HotelPackageId,
   NOTICE_CONTRACTS,
+  REAL_ESTATE_DEFS,
+  RealEstateId,
+  RESOURCE_META,
   TAVERN_DRINKS,
   TavernDrinkId,
   TOURNAMENT_DEFS,
   TournamentId,
   VEHICLE_DEFS,
   VehicleId,
+  WorldResourceId,
 } from "@/game/types";
 
 export type EmpireTab =
+  | "city"
+  | "realestate"
+  | "armor_growth"
+  | "guilds"
   | "vehicles"
   | "companions"
-  | "armor_growth"
   | "kingdom"
-  | "guilds"
   | "tournaments"
   | "tavern";
 
 interface GrandWorldModalProps {
   currency: number;
+  maxFlockEver?: number;
   empire: EmpireHudState;
   initialTab?: EmpireTab;
   onSetNickname: (nick: string) => void;
@@ -47,13 +61,23 @@ interface GrandWorldModalProps {
   onStartKingdomSiege: () => void;
   onBuyOrToggleVehicle: (id: Exclude<VehicleId, "none">) => void;
   onBuyOrEquipCompanion: (id: Exclude<CompanionId, "none">) => void;
+  onBuyGrocery: (id: GroceryItemId) => void;
+  onSellResource: (id: WorldResourceId) => void;
+  onSellAllResources: () => void;
+  onCraftForge: (id: ForgeRecipeId) => void;
+  onBookHotel: (id: HotelPackageId) => void;
+  onBuyRealEstate: (id: RealEstateId) => void;
+  onCollectRealEstate: () => void;
+  onTeleportRealEstate: (id: RealEstateId) => void;
+  onClaimClanChallenge: (id: string) => void;
   onClose: () => void;
 }
 
 export default function GrandWorldModal({
   currency,
+  maxFlockEver = 0,
   empire,
-  initialTab = "vehicles",
+  initialTab = "city",
   onSetNickname,
   onBuyOrEquipArmor,
   onEvolveGrowth,
@@ -68,6 +92,15 @@ export default function GrandWorldModal({
   onStartKingdomSiege,
   onBuyOrToggleVehicle,
   onBuyOrEquipCompanion,
+  onBuyGrocery,
+  onSellResource,
+  onSellAllResources,
+  onCraftForge,
+  onBookHotel,
+  onBuyRealEstate,
+  onCollectRealEstate,
+  onTeleportRealEstate,
+  onClaimClanChallenge,
   onClose,
 }: GrandWorldModalProps) {
   const [tab, setTab] = useState<EmpireTab>(initialTab);
@@ -77,19 +110,44 @@ export default function GrandWorldModal({
   const nextGrowth = GROWTH_STAGES[empire.growthStage + 1] ?? null;
 
   const tabs: { id: EmpireTab; label: string }[] = [
-    { id: "vehicles", label: "Гараж GTA (4)" },
+    { id: "city", label: "Город и Заведения" },
+    { id: "realestate", label: `Недвижимость (${empire.ownedRealEstate.length})` },
+    { id: "armor_growth", label: "Эволюция и Броня" },
+    { id: "guilds", label: "Кланы и Испытания" },
+    { id: "vehicles", label: "Автопарк (4)" },
     { id: "companions", label: "Питомцы (4)" },
-    { id: "armor_growth", label: "Броня и Рост" },
     {
       id: "kingdom",
       label: empire.kingdomUnderSiege
         ? "Королевство • ОСАДА!"
         : "Королевство",
     },
-    { id: "guilds", label: "Гильдии и Бои" },
     { id: "tournaments", label: "Турниры" },
-    { id: "tavern", label: "Таверна и Доска" },
+    { id: "tavern", label: "Таверны и Доска" },
   ];
+
+  const getClanMetricProgress = (metric: string): number => {
+    switch (metric) {
+      case "ores":
+        return empire.oresMinedEver;
+      case "herbs":
+        return empire.herbsGatheredEver;
+      case "depth":
+        return empire.maxDepthReached;
+      case "rareSales":
+        return empire.rareSalesEver;
+      case "forge":
+        return empire.forgeCraftsEver;
+      case "flock":
+        return maxFlockEver;
+      case "realEstate":
+        return empire.ownedRealEstate.length;
+      case "guildWins":
+        return empire.guildWins;
+      default:
+        return 0;
+    }
+  };
 
   const leaderboard = [
     { name: empire.nickname, score: 120 + empire.guildRating + empire.tournamentWins * 45, isMe: true },
@@ -112,12 +170,12 @@ export default function GrandWorldModal({
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/65 to-slate-950/85" />
           <div className="relative z-10">
             <div className="text-[10px] font-black tracking-[0.22em] text-amber-300 uppercase">
-              Империя Океана • Ник: {empire.nickname} • Рост {currentGrowth.scaleMult}×
+              Fish Fish Live • Ник: {empire.nickname} • Рост {currentGrowth.scaleMult}× • Рекорд {empire.maxDepthReached}м
             </div>
             <h2 className="mt-0.5 text-xl font-black text-white sm:text-2xl">
               {empire.kingdomOwned && !empire.kingdomLost
                 ? `Король ${empire.nickname}`
-                : "Штаб Приключений и GTA-Гараж"}
+                : "Город, Заведения и Империя"}
             </h2>
           </div>
           <div className="relative z-10 flex items-center gap-2">
@@ -156,11 +214,281 @@ export default function GrandWorldModal({
 
         {/* Body */}
         <div className="flex-1 touch-pan-y overflow-y-auto p-4 sm:p-5">
-          {/* 1. GTA VEHICLES */}
+          {/* 0. CITY VENUES: GROCERIES, RARE BUYER, FORGE & HOTELS */}
+          {tab === "city" && (
+            <div className="space-y-5">
+              {/* Rare Item Buyer & Resource Inventory */}
+              <div className="rounded-2xl border border-violet-300/35 bg-violet-500/10 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[10px] font-black tracking-widest text-violet-300 uppercase">
+                      Скупщик Редких Вещей • Продано: {empire.rareSalesEver}
+                    </div>
+                    <h3 className="text-base font-black text-white">
+                      Твой Рюкзак Шахтёра и Травника
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onSellAllResources}
+                    className="cursor-pointer rounded-xl bg-gradient-to-r from-amber-400 to-yellow-300 px-4 py-2 text-xs font-black text-slate-950 hover:brightness-110"
+                  >
+                    Продать всё Скупщику
+                  </button>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {RESOURCE_META.map((meta) => {
+                    const qty = empire.resources[meta.id] ?? 0;
+                    return (
+                      <div
+                        key={meta.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/65 p-2.5"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 text-xs font-black text-white">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: meta.color }}
+                            />
+                            <span className="truncate">{meta.name}</span>
+                          </div>
+                          <div className="mt-0.5 text-[10px] text-cyan-200/75">
+                            В наличии: <b>{qty}</b> • {meta.sellPrice} ж./шт
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={qty <= 0}
+                          onClick={() => onSellResource(meta.id)}
+                          className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[10px] font-black ${
+                            qty > 0
+                              ? "cursor-pointer bg-amber-400 text-slate-950 hover:brightness-110"
+                              : "cursor-not-allowed bg-white/10 text-white/30"
+                          }`}
+                        >
+                          Продать
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Forge */}
+              <div>
+                <div className="mb-2 text-[11px] font-black tracking-widest text-amber-300 uppercase">
+                  Кузница «Молот Рифа» и «Золотая Жила» (Кирка ур.{empire.forgeMiningLevel} • Оружие +{empire.forgeWeaponLevel * 12})
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {FORGE_RECIPES.map((rec) => {
+                    const hasPearls = currency >= rec.pearlCost;
+                    const hasRes = (
+                      Object.entries(rec.resCost) as [WorldResourceId, number][]
+                    ).every(([rid, req]) => (empire.resources[rid] ?? 0) >= req);
+                    const canCraft = hasPearls && hasRes;
+                    return (
+                      <div
+                        key={rec.id}
+                        className="flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.04] p-3.5"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                            <span className="text-sm font-black text-white">{rec.name}</span>
+                          </div>
+                          <p className="mt-1 text-[11px] text-cyan-100/75">{rec.desc}</p>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px] font-bold text-amber-200">
+                            {rec.pearlCost > 0 && <span>{rec.pearlCost} ж.</span>}
+                            {(
+                              Object.entries(rec.resCost) as [WorldResourceId, number][]
+                            ).map(([rid, req]) => {
+                              const rName = RESOURCE_META.find((r) => r.id === rid)?.name ?? rid;
+                              return (
+                                <span key={rid} className="rounded bg-white/10 px-1.5 py-0.5">
+                                  {rName}: {empire.resources[rid] ?? 0}/{req}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!canCraft}
+                          onClick={() => onCraftForge(rec.id)}
+                          className={`mt-3 w-full rounded-xl py-2 text-xs font-black ${
+                            canCraft
+                              ? "cursor-pointer bg-gradient-to-r from-orange-400 to-amber-300 text-slate-950 hover:brightness-110"
+                              : "cursor-not-allowed bg-white/10 text-white/35"
+                          }`}
+                        >
+                          Выковать
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Grocery Shop */}
+              <div>
+                <div className="mb-2 text-[11px] font-black tracking-widest text-emerald-300 uppercase">
+                  Продуктовый «Свежий Планктон» {empire.groceryBuffTimer > 0 ? `• Сытость ${empire.groceryBuffTimer}с` : ""}
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                  {GROCERY_ITEMS.map((g) => (
+                    <div
+                      key={g.id}
+                      className="flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.04] p-3"
+                    >
+                      <div>
+                        <div className="text-xs font-black text-white">{g.name}</div>
+                        <p className="mt-1 text-[11px] text-cyan-100/70">{g.desc}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={currency < g.cost}
+                        onClick={() => onBuyGrocery(g.id)}
+                        className={`mt-3 w-full rounded-xl py-2 text-xs font-black ${
+                          currency >= g.cost
+                            ? "cursor-pointer bg-emerald-400 text-slate-950 hover:brightness-110"
+                            : "cursor-not-allowed bg-white/10 text-white/35"
+                        }`}
+                      >
+                        Купить • {g.cost} ж.
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Hotels */}
+              <div>
+                <div className="mb-2 text-[11px] font-black tracking-widest text-pink-300 uppercase">
+                  Подводные Отели и Курорты {empire.hotelBuffTimer > 0 ? `• Отдых ${empire.hotelBuffTimer}с` : ""}
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {HOTEL_PACKAGES.map((h) => (
+                    <div
+                      key={h.id}
+                      className="flex flex-col justify-between rounded-2xl border border-pink-300/25 bg-pink-500/8 p-3.5"
+                    >
+                      <div>
+                        <div className="text-sm font-black text-white">{h.name}</div>
+                        <p className="mt-1 text-[11px] text-pink-100/80">{h.desc}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={currency < h.cost}
+                        onClick={() => onBookHotel(h.id)}
+                        className={`mt-3 w-full rounded-xl py-2 text-xs font-black ${
+                          currency >= h.cost
+                            ? "cursor-pointer bg-gradient-to-r from-pink-400 to-rose-400 text-slate-950 hover:brightness-110"
+                            : "cursor-not-allowed bg-white/10 text-white/35"
+                        }`}
+                      >
+                        Заселиться • {h.cost} ж.
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 0.5. FISH REAL ESTATE */}
+          {tab === "realestate" && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300/40 bg-emerald-500/12 p-4">
+                <div>
+                  <div className="text-[10px] font-black tracking-widest text-emerald-300 uppercase">
+                    Агентство Рыбьей Недвижимости • Владений: {empire.ownedRealEstate.length}/{REAL_ESTATE_DEFS.length}
+                  </div>
+                  <div className="mt-0.5 text-lg font-black text-white">
+                    Накопленная аренда: {empire.realEstateIncomeVault} ж.
+                  </div>
+                  <p className="text-xs text-emerald-100/80">
+                    Каждый объект приносит пассивный жемчуг каждые 15 секунд и открывает быстрый телепорт!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onCollectRealEstate}
+                  className="cursor-pointer rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 px-5 py-2.5 text-xs font-black text-slate-950 hover:brightness-110"
+                >
+                  Собрать доход ({empire.realEstateIncomeVault} ж.)
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {REAL_ESTATE_DEFS.map((prop) => {
+                  const owned = empire.ownedRealEstate.includes(prop.id);
+                  const canAfford = currency >= prop.cost;
+                  return (
+                    <div
+                      key={prop.id}
+                      className={`flex flex-col justify-between rounded-2xl border p-4 ${
+                        owned
+                          ? "border-emerald-300/50 bg-emerald-500/12"
+                          : "border-white/10 bg-white/[0.04]"
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-2 text-sm font-black text-white">
+                            <span
+                              className="h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: prop.color }}
+                            />
+                            {prop.name}
+                          </span>
+                          <span className="rounded-md bg-amber-400/20 px-2 py-0.5 text-[10px] font-black text-amber-200">
+                            +{prop.incomePerCycle} ж./15с
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[10px] font-bold text-cyan-300">
+                          Район: {prop.locationName}
+                        </div>
+                        <p className="mt-1 text-xs text-cyan-50/75">{prop.desc}</p>
+                      </div>
+                      <div className="mt-3 flex gap-2">
+                        {owned ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onTeleportRealEstate(prop.id);
+                              onClose();
+                            }}
+                            className="w-full cursor-pointer rounded-xl bg-cyan-400 py-2 text-xs font-black text-slate-950 hover:brightness-110"
+                          >
+                            Телепорт к объекту
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!canAfford}
+                            onClick={() => onBuyRealEstate(prop.id)}
+                            className={`w-full rounded-xl py-2 text-xs font-black ${
+                              canAfford
+                                ? "cursor-pointer bg-amber-400 text-slate-950 hover:brightness-110"
+                                : "cursor-not-allowed bg-white/10 text-white/35"
+                            }`}
+                          >
+                            Купить недвижимость • {prop.cost} ж.
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 1. VEHICLES */}
           {tab === "vehicles" && (
             <div className="space-y-3">
               <p className="text-xs text-cyan-100/80">
-                Покупай и садись в 3D GTA-транспорт прямо посреди океана! На <b>Рыбосамолёте</b> и <b>Гидро-Байке</b> можно вылетать из воды и свободно <b>летать над облаками</b>, а <b>Танк и Самолёт</b> стреляют по врагам клавишей <b>[F / клик]</b>!
+                Покупай и садись в 3D-транспорт прямо посреди океана! На <b>Рыбосамолёте</b> и <b>Гидро-Байке</b> можно вылетать из воды и свободно <b>летать над облаками</b>, а <b>Танк и Самолёт</b> стреляют по врагам клавишей <b>[F / клик]</b>!
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {VEHICLE_DEFS.map((v) => {
@@ -241,7 +569,7 @@ export default function GrandWorldModal({
           {tab === "companions" && (
             <div className="space-y-3">
               <p className="text-xs text-cyan-100/80">
-                Приручи живого 3D-спутника — он будет плыть и летать рядом с тобой везде (даже в GTA-самолёте!) и помогать своими бонусами!
+                Приручи живого 3D-спутника — он будет плыть и летать рядом с тобой везде (даже в Рыбосамолёте!) и помогать своими бонусами!
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {COMPANION_DEFS.map((pet) => {
@@ -551,6 +879,59 @@ export default function GrandWorldModal({
                     </div>
                   );
                 })}
+              </div>
+
+              {/* 8 CLAN CHALLENGES */}
+              <div>
+                <div className="mb-2 text-[11px] font-black tracking-widest text-amber-300 uppercase">
+                  Клановые Испытания ({empire.claimedClanChallenges.length}/{CLAN_CHALLENGES.length})
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {CLAN_CHALLENGES.map((ch) => {
+                    const claimed = empire.claimedClanChallenges.includes(ch.id);
+                    const prog = getClanMetricProgress(ch.metric);
+                    const pct = Math.min(100, Math.round((prog / ch.target) * 100));
+                    const ready = !claimed && prog >= ch.target;
+                    return (
+                      <div
+                        key={ch.id}
+                        className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 ${
+                          claimed
+                            ? "border-emerald-400/40 bg-emerald-500/10"
+                            : "border-white/10 bg-white/[0.04]"
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-black text-white">{ch.title}</div>
+                          <p className="mt-0.5 text-[11px] text-white/70">{ch.desc}</p>
+                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-400"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <div className="mt-1 font-mono text-[10px] text-cyan-200">
+                            {Math.min(ch.target, prog)}/{ch.target} • +{ch.rewardRating} славы
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!ready}
+                          onClick={() => onClaimClanChallenge(ch.id)}
+                          className={`shrink-0 rounded-xl px-3 py-2 text-xs font-black ${
+                            claimed
+                              ? "bg-emerald-500/20 text-emerald-200"
+                              : ready
+                                ? "cursor-pointer bg-amber-400 text-slate-950 hover:brightness-110"
+                                : "cursor-not-allowed bg-white/10 text-white/35"
+                          }`}
+                        >
+                          {claimed ? "Пройдено" : `+${ch.rewardPearls} ж.`}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}

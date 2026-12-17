@@ -237,7 +237,7 @@ export class GrandWorldExpansionManager {
       });
     });
 
-    // 8 Glowing Aerial Sky-Rings high above the ocean waves for GTA Fish-Plane flight!
+    // 8 Glowing Aerial Sky-Rings high above the ocean waves for Fish-Plane aerial flight!
     const ringMat = new THREE.MeshStandardMaterial({
       color: 0xfde047,
       emissive: 0x38bdf8,
@@ -382,7 +382,9 @@ export class GrandWorldExpansionManager {
     beacon.position.set(cx, gy + 32, cz);
     this.worldRoot.add(beacon);
 
-    // 6 Surrounding Textured Village Houses with stone plinths & timber trim!
+    // 6 Surrounding Detailed Textured Village Houses with chimneys, roof eaves, glowing windows & flower boxes!
+    const flowerBoxMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.6 });
+    const chimneyMat = stoneMat;
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + 0.4;
       const hx = cx + Math.cos(a) * 34;
@@ -391,22 +393,33 @@ export class GrandWorldExpansionManager {
       const house = new THREE.Group();
       house.position.set(hx, hy, hz);
       house.rotation.y = -a;
-      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.0, 1.1, 8), stoneMat);
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 6.2, 1.2, 8), stoneMat);
       plinth.position.y = 0.4;
       const b = new THREE.Mesh(
         isIce
           ? new THREE.SphereGeometry(5.5, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58)
-          : new THREE.CylinderGeometry(4.6, 5.2, 7.5, 8),
+          : new THREE.BoxGeometry(8.2, 6.8, 7.6),
         wallMat
       );
-      b.position.y = isIce ? 0 : 4.1;
-      const r = new THREE.Mesh(new THREE.ConeGeometry(6.2, 4.2, 8), roofMat);
-      r.position.y = isIce ? 5.5 : 9.6;
-      const win = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 8), lampMat);
-      win.position.set(0, 4.6, 4.6);
-      const hDoor = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.8, 0.8), doorwayMat);
-      hDoor.position.set(0, 1.8, 4.8);
-      house.add(plinth, b, r, win, hDoor);
+      b.position.y = isIce ? 0 : 4.2;
+      const r = new THREE.Mesh(new THREE.ConeGeometry(6.8, 4.4, isIce ? 8 : 4), roofMat);
+      r.rotation.y = isIce ? 0 : Math.PI / 4;
+      r.position.y = isIce ? 5.6 : 9.8;
+      const chimney = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.6, 1.2), chimneyMat);
+      chimney.position.set(2.4, isIce ? 5.5 : 9.4, -1.6);
+      const winL = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 0.4), lampMat);
+      winL.position.set(-2.2, 4.6, 3.9);
+      const winR = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 0.4), lampMat);
+      winR.position.set(2.2, 4.6, 3.9);
+      const flowerL = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, 0.6), flowerBoxMat);
+      flowerL.position.set(-2.2, 3.6, 4.15);
+      const flowerR = flowerL.clone();
+      flowerR.position.x = 2.2;
+      const hDoor = new THREE.Mesh(new THREE.BoxGeometry(2.0, 3.1, 0.6), doorwayMat);
+      hDoor.position.set(0, 2.2, 3.85);
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 1.5), roofMat);
+      awning.position.set(0, 4.1, 4.5);
+      house.add(plinth, b, r, chimney, winL, winR, flowerL, flowerR, hDoor, awning);
       this.worldRoot.add(house);
       this.colliders.push({
         x: hx,
@@ -1142,7 +1155,7 @@ export class GrandWorldExpansionManager {
       }
     }
 
-    // 1.5 Animate Royal Guard Fish & GTA Aerial Sky-Rings above the clouds!
+    // 1.5 Animate Royal Guard Fish & Aerial Sky-Rings above the clouds!
     for (const rg of this.royalGuards) {
       rg.angle += dt * 0.42;
       const rx = KINGDOM_POS.x + Math.cos(rg.angle) * rg.radius;

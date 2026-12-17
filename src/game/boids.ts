@@ -32,16 +32,22 @@ export class FishSchoolManager {
   private flockCount = 0;
   private pendingJoinCount = 0;
 
-  constructor(scene: THREE.Scene, count = 132) {
-    // Regional species habitat clusters across the giant 10x ocean!
+  constructor(scene: THREE.Scene, count = 152) {
+    // Regional species habitat clusters across the giant ocean (extra dense near spawn & villages so flock forms fast!)
     const regionAnchors: [number, number][] = [
-      [-108, 44], // Lagoon
+      [-108, 44], // Lagoon Core
+      [-92, 58], // Lagoon South
+      [-124, 30], // Lagoon North
+      [42, 128], // Fish Village
       [162, -38], // Shipwreck Bay
       [-385, -180], // Citadel
-      [-288, 235], // Kelp Forest (Catfish!)
+      [-240, 280], // Bamboo Grove
+      [-440, 440], // Emerald Forest Village
+      [460, 320], // Gold Mine Town
+      [-180, 620], // Pearl Resort
       [355, -202], // Colosseum
       [278, 288], // Geyser Valley
-      [-40, -385], // Abyssal Trench (Anglers & Neon!)
+      [-40, -385], // Abyssal Trench
     ];
 
     for (let i = 0; i < count; i++) {
@@ -87,14 +93,14 @@ export class FishSchoolManager {
     }
   }
 
-  // Invites nearby wild fish to ask to join your flock (does NOT force-glue them if you want solo!)
-  public inviteNearbyFish(playerPos: THREE.Vector3, radius = 48): number {
+  // Invites nearby wild fish to ask to join your flock quickly
+  public inviteNearbyFish(playerPos: THREE.Vector3, radius = 78): number {
     let asking = 0;
     for (const b of this.boids) {
       if (b.followingPlayer) continue;
       if (b.position.distanceTo(playerPos) < radius) {
         b.requestingJoin = true;
-        b.requestTimer = 14;
+        b.requestTimer = 20;
         b.scaredTimer = 0;
         asking++;
       }
@@ -215,22 +221,26 @@ export class FishSchoolManager {
 
       const distToPlayer = Math.sqrt(distToPlayerSq);
 
-      // Curious nearby fish politely ASK to join your flock (never auto-gluing!)
+      // Friendly nearby fish notice you faster, ask to join at 24m, and hop right into your flock within 10m!
       if (
         isStarted &&
         !isPlayerBoosting &&
         !b.followingPlayer &&
-        !b.requestingJoin &&
-        distToPlayer < 10.5 &&
         b.scaredTimer <= 0
       ) {
-        b.requestingJoin = true;
-        b.requestTimer = 10;
+        if (distToPlayer < 10.0) {
+          b.followingPlayer = true;
+          b.requestingJoin = false;
+          b.followTimer = 120;
+        } else if (!b.requestingJoin && distToPlayer < 24.0) {
+          b.requestingJoin = true;
+          b.requestTimer = 16;
+        }
       }
 
       if (b.requestingJoin) {
         b.requestTimer -= dt;
-        if (b.requestTimer <= 0 || distToPlayer > 45) {
+        if (b.requestTimer <= 0 || distToPlayer > 68) {
           b.requestingJoin = false;
         } else {
           pending++;
@@ -239,7 +249,7 @@ export class FishSchoolManager {
 
       if (b.followingPlayer) {
         b.followTimer -= dt;
-        if (b.followTimer <= 0 || distToPlayer > 95) {
+        if (b.followTimer <= 0 || distToPlayer > 120) {
           b.followingPlayer = false;
         } else {
           followers++;
@@ -305,23 +315,23 @@ export class FishSchoolManager {
         }
         _diff.sub(b.position);
         const d = _diff.length();
-        if (d > 4.6) {
-          _steer.addScaledVector(_diff.normalize(), 15.0);
-        } else if (d < 2.8) {
+        if (d > 4.2) {
+          _steer.addScaledVector(_diff.normalize(), 20.0);
+        } else if (d < 2.6) {
           _steer.addScaledVector(_diff.normalize(), -10.0);
         }
         _steer.addScaledVector(
           _lookTarget.subVectors(playerVel, b.velocity),
-          1.25
+          1.35
         );
       } else if (b.requestingJoin) {
-        // Circle curiously at a respectful distance waiting for your decision!
+        // Swim enthusiastically toward player so the flock assembles fast!
         _diff.subVectors(playerPos, b.position);
         const d = _diff.length();
-        if (d > 8.5) {
-          _steer.addScaledVector(_diff.normalize(), 7.5);
-        } else if (d < 5.5) {
-          _steer.addScaledVector(_diff.normalize(), -6.0);
+        if (d > 6.5) {
+          _steer.addScaledVector(_diff.normalize(), 12.5);
+        } else if (d < 4.5) {
+          _steer.addScaledVector(_diff.normalize(), -5.0);
         }
       } else {
         // Soft habitat tether so every ocean region keeps its local fish life

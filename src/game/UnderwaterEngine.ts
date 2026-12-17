@@ -25,6 +25,7 @@ import { evaluateStoryProgress, getSpeciesAbility } from "./storySystem";
 import { VehiclesManager } from "./vehiclesSystem";
 import { VisualEffectsManager } from "./visualEffects";
 import { FishVillageManager } from "./fishVillage";
+import { FishLifeWorldManager } from "./fishLifeWorld";
 import { HOME_INTERIOR_Y, HOME_SITE_POS, HomeManager } from "./homeSystem";
 import {
   detectRegion,
@@ -43,6 +44,7 @@ import {
   BUILDING_DEFS,
   BuildingTypeId,
   CameraMode,
+  CLAN_CHALLENGES,
   COMPANION_DEFS,
   CompanionId,
   DEFAULT_CUSTOM_STYLE,
@@ -53,6 +55,10 @@ import {
   FishSkinConfig,
   FishSkinId,
   FloatingPopup,
+  FORGE_RECIPES,
+  ForgeRecipeId,
+  GROCERY_ITEMS,
+  GroceryItemId,
   GROWTH_STAGES,
   GUILD_DEFS,
   GuildId,
@@ -60,14 +66,19 @@ import {
   HOME_FURNITURE_DEFS,
   HomeFurnitureId,
   HookCaptureState,
+  HOTEL_PACKAGES,
+  HotelPackageId,
   HudState,
   MerchantItemId,
   NOTICE_CONTRACTS,
   OCEAN_REGIONS,
   PLAYER_SKINS,
   QuestState,
+  REAL_ESTATE_DEFS,
+  RealEstateId,
   RegionId,
   RegionInfo,
+  RESOURCE_META,
   StoryChapterHudState,
   TAVERN_DRINKS,
   TavernDrinkId,
@@ -77,6 +88,7 @@ import {
   VEHICLE_DEFS,
   VehicleId,
   WorldNpcInfo,
+  WorldResourceId,
 } from "./types";
 import {
   buildUnderwaterWorld,
@@ -128,6 +140,7 @@ export class UnderwaterEngine {
   private oceanLife: OceanLifeAndDangerManager;
   private merchantsAndBuildings: MerchantsAndBuildingsManager;
   private fishVillage: FishVillageManager;
+  private fishLifeWorld: FishLifeWorldManager;
   private dungeon: DungeonManager;
   private home: HomeManager;
   private creatures: OceanCreaturesManager;
@@ -168,6 +181,10 @@ export class UnderwaterEngine {
   private ringBoostTimer = 0;
   private turboElixirTimer = 0;
   private treasureMapTimer = 0;
+  private hotelBuffTimer = 0;
+  private groceryBuffTimer = 0;
+  private realEstateTaxTimer = 15;
+  private nearbyVenueLabel: string | null = null;
   private geyserUpwardVel = 0;
   private flipRollTimer = 0;
   private emoteCycleIdx = 0;
@@ -330,6 +347,7 @@ export class UnderwaterEngine {
       this.progression.placedBuildings
     );
     this.fishVillage = new FishVillageManager(this.scene);
+    this.fishLifeWorld = new FishLifeWorldManager(this.scene);
     this.dungeon = new DungeonManager(this.scene);
     this.home = new HomeManager(this.scene);
     this.creatures = new OceanCreaturesManager(this.scene);
@@ -341,7 +359,7 @@ export class UnderwaterEngine {
     this.companions = new CompanionsManager(this.scene);
     this.grandWorld = new GrandWorldExpansionManager(this.scene);
     this.vfx = new VisualEffectsManager(this.scene);
-    this.schools = new FishSchoolManager(this.scene, 72);
+    this.schools = new FishSchoolManager(this.scene, 112);
     this.collectibles = new CollectiblesManager(this.scene, this.world.arches);
     this.race = new RaceManager(this.scene);
 
@@ -429,7 +447,7 @@ export class UnderwaterEngine {
   private loadStudioState(): void {
     if (typeof window === "undefined") return;
     try {
-      const raw = window.localStorage.getItem("coral_drift_studio_v1");
+      const raw = window.localStorage.getItem("fish_fish_live_studio_v1");
       if (!raw) return;
       const parsed = JSON.parse(raw) as {
         unlocked?: boolean;
@@ -450,7 +468,7 @@ export class UnderwaterEngine {
     if (typeof window === "undefined") return;
     try {
       window.localStorage.setItem(
-        "coral_drift_studio_v1",
+        "fish_fish_live_studio_v1",
         JSON.stringify({
           unlocked: this.studioUnlocked,
           style: this.customStyle,
@@ -606,6 +624,15 @@ export class UnderwaterEngine {
       sleptInHome: this.progression.sleptInHome,
       dungeonChestsOpenedEver: this.progression.dungeonChestsOpenedEver,
       leviathanCrystalsFound: this.progression.leviathanCrystalsFound,
+      herbsGatheredEver: this.progression.herbsGatheredEver,
+      oresMinedEver: this.progression.oresMinedEver,
+      forgeCraftsEver: this.progression.forgeCraftsEver,
+      rareSalesEver: this.progression.rareSalesEver,
+      ownedRealEstateCount: this.progression.ownedRealEstate.size,
+      hotelStaysEver: this.progression.hotelStaysEver,
+      claimedClanChallengesCount: this.progression.claimedClanChallenges.size,
+      growthStage: this.progression.growthStage,
+      maxDepthReached: this.progression.maxDepthReached,
     });
     this.cachedStoryHud = evalRes.hud;
 
@@ -944,7 +971,7 @@ export class UnderwaterEngine {
       !this.pointerMoved &&
       performance.now() - this.pointerDownTime < 220;
     this.isDragging = false;
-    // Quick canvas click fires weapons in Dungeon, Kraken Arena, Escape Tank, Guild War/Siege, or Armed GTA Vehicles!
+    // Quick canvas click fires weapons in Dungeon, Kraken Arena, Escape Tank, Guild War/Siege, or Armed Vehicles!
     if (
       quickTap &&
       this.started &&
@@ -1459,7 +1486,7 @@ export class UnderwaterEngine {
   }
 
   // =========================================================================
-  // 3.0 EMPIRE, NICKNAME, ARMOR, GROWTH, GUILDS, KINGDOM, TAVERN & GTA VEHICLES
+  // 3.0 EMPIRE, NICKNAME, ARMOR, GROWTH, GUILDS, KINGDOM, TAVERN & VEHICLES
   // =========================================================================
 
   public setNickname(nick: string): void {
@@ -1687,7 +1714,7 @@ export class UnderwaterEngine {
       this.progression.ownedVehicles.add(id);
       this.progression.save();
       this.audio.playFinishFanfare(true);
-      this.addPopup(`GTA-ГАРАЖ: ${def.name}!`, def.color, "story");
+      this.addPopup(`АВТОПАРК: ${def.name}!`, def.color, "story");
     }
     if (this.vehicles.activeVehicle === id) {
       this.vehicles.setVehicle("none");
@@ -1711,6 +1738,285 @@ export class UnderwaterEngine {
     this.vehicles.setVehicle("none");
     this.audio.playBubble(0.95);
     this.showToast("Ты вышел из транспорта", 2.0);
+    this.emitHud();
+  }
+
+  // ===== Fish Fish Live v6.0: Groceries, Rare Buyer, Forge, Hotels, Real Estate & Clan Trials =====
+  public buyGroceryItem(id: GroceryItemId): void {
+    const def = GROCERY_ITEMS.find((g) => g.id === id);
+    if (!def) return;
+    if (!this.progression.spendCurrency(def.cost)) {
+      this.showToast(`Нужно ${def.cost} ж. для покупки «${def.name}»`, 2.4);
+      this.emitHud();
+      return;
+    }
+    this.audio.resume();
+    this.audio.playPearl();
+    this.stamina = 100;
+    const maxHp = 100 + this.progression.getArmorStats().bonusHp;
+    this.grandWorld.playerMaxHp = maxHp;
+    this.grandWorld.playerHp = maxHp;
+    this.dungeon.healFull();
+    this.expeditions.healPlayerBoss();
+    this.groceryBuffTimer = Math.max(this.groceryBuffTimer, id === "kelp_smoothie" ? 90 : 120);
+    if (id === "caviar_feast") {
+      this.progression.addReward(0, 40);
+      this.schools.forceRecruitNearPlayer(this.playerPos, 95);
+    }
+    this.addPopup(`ПРОДУКТОВЫЙ: ${def.name}!`, "#34d399", "pearl");
+    this.showToast(`Куплено в продуктовом: «${def.name}» (${def.desc})`, 3.4);
+    this.emitHud();
+  }
+
+  public sellRareResource(id: WorldResourceId): void {
+    const count = this.progression.resources[id] ?? 0;
+    if (count <= 0) {
+      this.showToast("У тебя пока нет этого ресурса на продажу", 2.2);
+      this.emitHud();
+      return;
+    }
+    const meta = RESOURCE_META.find((r) => r.id === id);
+    if (!meta) return;
+    const mult = this.progression.getTradePriceMultiplier();
+    const earned = Math.max(1, Math.round(count * meta.sellPrice * mult));
+    this.progression.resources[id] = 0;
+    this.progression.rareSalesEver += count;
+    const leveled = this.progression.addReward(earned, count * 6);
+    if (leveled) this.refreshPlayerScaleAndAura();
+    this.audio.resume();
+    this.audio.playPearl();
+    this.addPopup(`СКУПЩИК +${earned} ж.!`, "#fde047", "pearl");
+    this.showToast(`Скупщик купил ${count}× «${meta.name}» за +${earned} ж.!`, 3.4);
+    this.refreshQuests();
+    this.refreshStoryProgress();
+    this.emitHud();
+  }
+
+  public sellAllRareResources(): void {
+    const mult = this.progression.getTradePriceMultiplier();
+    let totalItems = 0;
+    let totalEarned = 0;
+    for (const meta of RESOURCE_META) {
+      const cnt = this.progression.resources[meta.id] ?? 0;
+      if (cnt > 0) {
+        totalItems += cnt;
+        totalEarned += Math.round(cnt * meta.sellPrice * mult);
+        this.progression.resources[meta.id] = 0;
+      }
+    }
+    if (totalItems === 0) {
+      this.showToast("Инвентарь ресурсов пуст — загляни в Подводный Лес или Шахты!", 2.8);
+      this.emitHud();
+      return;
+    }
+    this.progression.rareSalesEver += totalItems;
+    const leveled = this.progression.addReward(totalEarned, totalItems * 8);
+    if (leveled) this.refreshPlayerScaleAndAura();
+    this.audio.resume();
+    this.audio.playFinishFanfare(true);
+    this.addPopup(`ПРОДАНО ВСЁ: +${totalEarned} ж.!`, "#fde047", "story");
+    this.showToast(`Скупщик выкупил ${totalItems} редких вещей за +${totalEarned} ж.!`, 3.8);
+    this.refreshQuests();
+    this.refreshStoryProgress();
+    this.emitHud();
+  }
+
+  public craftForgeRecipe(id: ForgeRecipeId): void {
+    const def = FORGE_RECIPES.find((r) => r.id === id);
+    if (!def) return;
+    if (this.progression.currency < def.pearlCost) {
+      this.showToast(`Нужно ${def.pearlCost} ж. для ковки «${def.name}»`, 2.6);
+      this.emitHud();
+      return;
+    }
+    for (const [resId, req] of Object.entries(def.resCost) as [WorldResourceId, number][]) {
+      if ((this.progression.resources[resId] ?? 0) < req) {
+        const resName = RESOURCE_META.find((r) => r.id === resId)?.name ?? resId;
+        this.showToast(`Не хватает ресурса «${resName}» (нужно ${req})`, 2.8);
+        this.emitHud();
+        return;
+      }
+    }
+    this.progression.currency -= def.pearlCost;
+    for (const [resId, req] of Object.entries(def.resCost) as [WorldResourceId, number][]) {
+      this.progression.resources[resId] = Math.max(0, (this.progression.resources[resId] ?? 0) - req);
+    }
+    this.progression.forgeCraftsEver++;
+    let bonusPearls = 0;
+    let bonusXp = 55;
+    if (id === "pick_upgrade") {
+      this.progression.forgeMiningLevel += 1;
+    } else if (id === "blade_temper") {
+      this.progression.forgeWeaponLevel += 1;
+    } else if (id === "gold_ingot") {
+      bonusPearls = 65;
+    } else if (id === "mithril_plate") {
+      this.progression.forgeWeaponLevel += 2;
+      this.progression.forgeMiningLevel += 1;
+      bonusXp = 80;
+    }
+    const leveled = this.progression.addReward(bonusPearls, bonusXp);
+    if (leveled) this.refreshPlayerScaleAndAura();
+    this.progression.save();
+    this.audio.resume();
+    this.audio.playFinishFanfare(true);
+    this.vfx.triggerAbilityBurst(this.playerPos, "#f59e0b", 18);
+    this.addPopup(`КУЗНИЦА: ${def.name}!`, "#f59e0b", "story");
+    this.showToast(`Выковано в Кузнице: «${def.name}»! ${def.desc}`, 4.0);
+    this.refreshQuests();
+    this.refreshStoryProgress();
+    this.emitHud();
+  }
+
+  public bookHotelPackage(id: HotelPackageId): void {
+    const def = HOTEL_PACKAGES.find((h) => h.id === id);
+    if (!def) return;
+    if (!this.progression.spendCurrency(def.cost)) {
+      this.showToast(`Нужно ${def.cost} ж. для номера «${def.name}»`, 2.6);
+      this.emitHud();
+      return;
+    }
+    this.progression.hotelStaysEver++;
+    const buffSec = id === "cozy_room" ? 120 : id === "luxury_suite" ? 180 : 240;
+    const xpBonus = id === "cozy_room" ? 15 : id === "luxury_suite" ? 35 : 80;
+    this.hotelBuffTimer = Math.max(this.hotelBuffTimer, buffSec);
+    if (id === "abyss_penthouse") {
+      this.schools.forceRecruitNearPlayer(this.playerPos, 110);
+      this.dayClock = (this.dayClock + 0.5) % 1;
+    }
+    this.stamina = 100;
+    const maxHp = 100 + this.progression.getArmorStats().bonusHp;
+    this.grandWorld.playerMaxHp = maxHp;
+    this.grandWorld.playerHp = maxHp;
+    this.dungeon.healFull();
+    this.expeditions.healPlayerBoss();
+    const leveled = this.progression.addReward(0, xpBonus);
+    if (leveled) this.refreshPlayerScaleAndAura();
+    this.progression.save();
+    this.audio.resume();
+    this.audio.playFinishFanfare(true);
+    this.vfx.triggerAbilityBurst(this.playerPos, "#f472b6", 14);
+    this.addPopup(`ОТЕЛЬ: ${def.name}!`, "#f472b6", "story");
+    this.showToast(`Ты отлично отдохнул в «${def.name}»! ${def.desc}`, 3.8);
+    this.refreshQuests();
+    this.refreshStoryProgress();
+    this.emitHud();
+  }
+
+  public buyRealEstate(id: RealEstateId): void {
+    const def = REAL_ESTATE_DEFS.find((p) => p.id === id);
+    if (!def) return;
+    if (this.progression.ownedRealEstate.has(id)) {
+      this.teleportToRealEstate(id);
+      return;
+    }
+    if (!this.progression.spendCurrency(def.cost)) {
+      this.showToast(`Нужно ${def.cost} ж. для покупки «${def.name}»`, 2.8);
+      this.emitHud();
+      return;
+    }
+    this.progression.ownedRealEstate.add(id);
+    const leveled = this.progression.addReward(0, 60);
+    if (leveled) this.refreshPlayerScaleAndAura();
+    this.progression.save();
+    this.audio.resume();
+    this.audio.playFinishFanfare(true);
+    this.vfx.triggerAbilityBurst(this.playerPos, def.color, 20);
+    this.addPopup(`КУПЛЕНО: ${def.name}!`, def.color, "story");
+    this.showToast(
+      `Поздравляем с покупкой «${def.name}»! Пассивный доход +${def.incomePerCycle} ж. каждые 15 сек!`,
+      4.4
+    );
+    this.refreshQuests();
+    this.refreshStoryProgress();
+    this.emitHud();
+  }
+
+  public collectRealEstateIncome(): void {
+    const amt = Math.floor(this.progression.realEstateIncomeVault);
+    if (amt <= 0) {
+      this.showToast("Аренда ещё копится — владей недвижимостью, и доход придёт каждые 15 сек!", 2.8);
+      this.emitHud();
+      return;
+    }
+    this.progression.realEstateIncomeVault = 0;
+    const leveled = this.progression.addReward(amt, Math.min(80, amt));
+    if (leveled) this.refreshPlayerScaleAndAura();
+    this.progression.save();
+    this.audio.resume();
+    this.audio.playPearl();
+    this.addPopup(`АРЕНДА НЕДВИЖИМОСТИ +${amt} ж.!`, "#34d399", "pearl");
+    this.showToast(`Получен доход с рыбьей недвижимости: +${amt} жемчуга!`, 3.4);
+    this.emitHud();
+  }
+
+  public teleportToRealEstate(id: RealEstateId): void {
+    const def = REAL_ESTATE_DEFS.find((p) => p.id === id);
+    if (!def) return;
+    if (this.dungeon.active) this.dungeon.exitDungeon();
+    if (this.home.inside) this.home.exitHouse();
+    if (this.expeditions.activeMap !== "main_ocean") {
+      this.expeditions.switchMap("main_ocean");
+    }
+    this.activeNpc = null;
+    const ground = getTerrainHeight(def.x, def.z);
+    this.playerPos.set(def.x, Math.min(WATER_SURFACE_Y - 6, ground + 12), def.z + 18);
+    this.yaw = Math.PI;
+    this.pitch = 0;
+    this.camPos.set(def.x, this.playerPos.y + 4, def.z + 28);
+    this.audio.resume();
+    this.audio.playBubble(1.3);
+    this.showToast(`Телепорт к объекту «${def.name}»`, 2.6);
+    this.emitHud();
+  }
+
+  private getClanChallengeProgress(metric: string): number {
+    switch (metric) {
+      case "ores":
+        return this.progression.oresMinedEver;
+      case "herbs":
+        return this.progression.herbsGatheredEver;
+      case "depth":
+        return Math.floor(this.progression.maxDepthReached);
+      case "rareSales":
+        return this.progression.rareSalesEver;
+      case "forge":
+        return this.progression.forgeCraftsEver;
+      case "flock":
+        return Math.max(this.schools.getFlockCount(), this.progression.maxFlockEver);
+      case "realEstate":
+        return this.progression.ownedRealEstate.size;
+      case "guildWins":
+        return this.progression.guildWins;
+      default:
+        return 0;
+    }
+  }
+
+  public claimClanChallenge(id: string): void {
+    const def = CLAN_CHALLENGES.find((c) => c.id === id);
+    if (!def || this.progression.claimedClanChallenges.has(id)) return;
+    const progress = this.getClanChallengeProgress(def.metric);
+    if (progress < def.target) {
+      this.showToast(`Испытание ещё не завершено (${progress}/${def.target})`, 2.4);
+      this.emitHud();
+      return;
+    }
+    this.progression.claimedClanChallenges.add(id);
+    this.progression.guildRating += def.rewardRating;
+    const leveled = this.progression.addReward(def.rewardPearls, def.rewardRating);
+    if (leveled) this.refreshPlayerScaleAndAura();
+    this.progression.save();
+    this.audio.resume();
+    this.audio.playFinishFanfare(true);
+    this.vfx.triggerAbilityBurst(this.playerPos, "#fb923c", 20);
+    this.addPopup(`КЛАНОВОЕ ИСПЫТАНИЕ +${def.rewardPearls} ж.!`, "#fb923c", "story");
+    this.showToast(
+      `Испытание «${def.title}» пройдено! +${def.rewardPearls} ж., +${def.rewardRating} славы клана!`,
+      4.2
+    );
+    this.refreshQuests();
+    this.refreshStoryProgress();
     this.emitHud();
   }
 
@@ -2676,27 +2982,31 @@ export class UnderwaterEngine {
     if (this.ringBoostTimer > 0) this.ringBoostTimer -= dt;
     if (this.turboElixirTimer > 0) this.turboElixirTimer -= dt;
     if (this.treasureMapTimer > 0) this.treasureMapTimer -= dt;
+    if (this.hotelBuffTimer > 0) this.hotelBuffTimer = Math.max(0, this.hotelBuffTimer - dt);
+    if (this.groceryBuffTimer > 0) this.groceryBuffTimer = Math.max(0, this.groceryBuffTimer - dt);
 
     const vehicleDef = this.vehicles.getActiveDef();
     const guildSpeedBonus = this.progression.guildId === "neon_racers" ? 1.15 : 1.0;
     const elixirMult =
       (this.turboElixirTimer > 0 ? 1.3 : 1.0) *
+      (this.hotelBuffTimer > 0 ? 1.22 : 1.0) *
+      (this.groceryBuffTimer > 0 ? 1.2 : 1.0) *
       (this.home.wellRestedTimer > 0 ? 1.2 : 1.0) *
       this.eventSpeedBonus *
       guildSpeedBonus *
       (vehicleDef ? vehicleDef.speedMult : 1.0);
     const speedMult = this.progression.getSpeedMultiplier(skin) * elixirMult;
     const inRace = this.race.status === "racing";
-    const baseCruise = (inRace ? 19.0 : 18.0) * speedMult;
-    const boostMax = (inRace ? 32.5 : 32.0) * speedMult;
+    const baseCruise = (inRace ? 20.5 : 19.5) * speedMult;
+    const boostMax = (inRace ? 34.0 : 33.5) * speedMult;
 
-    let targetSpeed = 4.6;
-    if (forwardInput > 0) {
-      targetSpeed = wantBoost ? boostMax : baseCruise;
-    } else if (forwardInput < 0) {
-      targetSpeed = -4.2;
-    } else if (wantBoost) {
-      targetSpeed = boostMax * 0.92;
+    // MANUAL-ONLY SWIMMING: Fish hovers in place unless player pushes joystick or WASD/Arrows!
+    let targetSpeed = 0;
+    if (forwardInput > 0.04) {
+      const mag = Math.min(1, forwardInput);
+      targetSpeed = mag * (wantBoost ? boostMax : baseCruise);
+    } else if (forwardInput < -0.04) {
+      targetSpeed = Math.max(-1, forwardInput) * 7.8;
     }
 
     if (this.ringBoostTimer > 0) {
@@ -2704,9 +3014,9 @@ export class UnderwaterEngine {
     }
 
     const isBoosting =
-      (wantBoost && forwardInput >= 0) || this.ringBoostTimer > 0;
+      (wantBoost && forwardInput > 0.04) || this.ringBoostTimer > 0;
     this.currentBoosting = isBoosting;
-    if (wantBoost && this.ringBoostTimer <= 0 && this.turboElixirTimer <= 0) {
+    if (wantBoost && forwardInput > 0.04 && this.ringBoostTimer <= 0 && this.turboElixirTimer <= 0) {
       this.stamina = Math.max(
         0,
         this.stamina -
@@ -2723,11 +3033,15 @@ export class UnderwaterEngine {
       );
     }
 
+    const lerpRate = targetSpeed === 0 ? 5.8 : isBoosting ? 5.2 : 3.8;
     this.speed = THREE.MathUtils.lerp(
       this.speed,
       targetSpeed,
-      Math.min(1, dt * (isBoosting ? 5.2 : 3.2))
+      Math.min(1, dt * lerpRate)
     );
+    if (Math.abs(targetSpeed) < 0.01 && Math.abs(this.speed) < 0.08) {
+      this.speed = 0;
+    }
 
     this.bubbleSpawnAcc +=
       dt * (isBoosting ? 28 : Math.abs(this.speed) > 10 ? 7 : 1.5);
@@ -2749,7 +3063,7 @@ export class UnderwaterEngine {
       );
     }
 
-    // BREACHING / LEAPING ABOVE WATER — OR TRUE GTA SKY-FLIGHT WITH FISH-PLANE / HOVER-BIKE!!
+    // BREACHING / LEAPING ABOVE WATER — OR SKY-FLIGHT WITH FISH-PLANE / HOVER-BIKE!
     const canFlySky = Boolean(vehicleDef?.canFlySky);
     const wasAbove = this.aboveWater;
     if (
@@ -2788,7 +3102,7 @@ export class UnderwaterEngine {
       }
       this.aboveWater = true;
       if (canFlySky) {
-        // FULL GTA SKY FLIGHT ABOVE CLOUDS!
+        // FULL SKY FLIGHT ABOVE CLOUDS!
         this.playerVel.set(fx * this.speed, fy * this.speed, fz * this.speed);
       } else {
         this.airVelY -= 24 * dt; // Gravity pulling gracefully back down
@@ -2855,6 +3169,7 @@ export class UnderwaterEngine {
 
       applyColSet(this.world.colliders);
       applyColSet(this.fishVillage.colliders);
+      applyColSet(this.fishLifeWorld.colliders);
       applyColSet(this.worldDetails.colliders);
       applyColSet(this.sunken.colliders);
       applyColSet(this.grandWorld.colliders);
@@ -3254,11 +3569,13 @@ export class UnderwaterEngine {
           ? "Небо над облаками"
           : depth < 42
             ? "Солнечная зона"
-            : depth < 115
+            : depth < 130
               ? "Сумеречная зона"
-              : depth < 210
+              : depth < 320
                 ? "Полуночная зона"
-                : "Марианская Бездна",
+                : depth < 620
+                  ? "Абиссальная зона (500м+)"
+                  : "Ультра-Бездна (1000м)",
         armorId: this.progression.armorId,
         ownedArmors: Array.from(this.progression.ownedArmors),
         growthStage: this.progression.growthStage,
@@ -3277,6 +3594,21 @@ export class UnderwaterEngine {
         activeCompanion: this.progression.activeCompanion,
         geeseEggsFound: this.progression.geeseEggsFound,
         claimedContracts: Array.from(this.progression.claimedContracts),
+        resources: { ...this.progression.resources },
+        ownedRealEstate: Array.from(this.progression.ownedRealEstate),
+        realEstateIncomeVault: Math.floor(this.progression.realEstateIncomeVault),
+        forgeMiningLevel: this.progression.forgeMiningLevel,
+        forgeWeaponLevel: this.progression.forgeWeaponLevel,
+        hotelBuffTimer: Math.ceil(this.hotelBuffTimer),
+        groceryBuffTimer: Math.ceil(this.groceryBuffTimer),
+        claimedClanChallenges: Array.from(this.progression.claimedClanChallenges),
+        nearbyVenueLabel: this.nearbyVenueLabel,
+        maxDepthReached: Math.floor(this.progression.maxDepthReached),
+        oresMinedEver: this.progression.oresMinedEver,
+        herbsGatheredEver: this.progression.herbsGatheredEver,
+        rareSalesEver: this.progression.rareSalesEver,
+        hotelStaysEver: this.progression.hotelStaysEver,
+        forgeCraftsEver: this.progression.forgeCraftsEver,
         activeActivity: {
           kind: this.grandWorld.activityKind,
           title: this.grandWorld.activityTitle,
@@ -3554,6 +3886,60 @@ export class UnderwaterEngine {
       this.yaw,
       !inMainOcean
     );
+
+    // Fish Fish Live v6.0: Villages, Mines, Forests, Resource Nodes & Passive Real Estate Income!
+    if (this.started && !this.showIntroStory && this.progression.ownedRealEstate.size > 0) {
+      this.realEstateTaxTimer -= dt;
+      if (this.realEstateTaxTimer <= 0) {
+        this.realEstateTaxTimer = 15;
+        let tickIncome = 0;
+        for (const propId of this.progression.ownedRealEstate) {
+          const pDef = REAL_ESTATE_DEFS.find((p) => p.id === propId);
+          if (pDef) tickIncome += pDef.incomePerCycle;
+        }
+        if (tickIncome > 0) {
+          const scaled = Math.round(tickIncome * this.progression.getTradePriceMultiplier());
+          this.progression.realEstateIncomeVault = Math.min(
+            9999,
+            this.progression.realEstateIncomeVault + scaled
+          );
+        }
+      }
+    }
+
+    if (inMainOcean && this.started && !this.showIntroStory) {
+      const curDepth = Math.max(0, WATER_SURFACE_Y - this.playerPos.y);
+      if (curDepth > this.progression.maxDepthReached + 5) {
+        this.progression.maxDepthReached = curDepth;
+        this.refreshQuests();
+        this.refreshStoryProgress();
+      }
+    }
+
+    const lifeWorldRes = this.fishLifeWorld.update(
+      dt,
+      this.elapsed,
+      this.playerPos,
+      inMainOcean,
+      this.progression.getMiningYieldBonus()
+    );
+    this.nearbyVenueLabel = lifeWorldRes.nearbyVenueLabel;
+    if (lifeWorldRes.harvested) {
+      const h = lifeWorldRes.harvested;
+      this.progression.resources[h.id] = (this.progression.resources[h.id] ?? 0) + h.amount;
+      if (h.isOre) this.progression.oresMinedEver += h.amount;
+      if (h.isHerb) this.progression.herbsGatheredEver += h.amount;
+      const leveled = this.progression.addReward(0, 8 * h.amount);
+      if (leveled) this.refreshPlayerScaleAndAura();
+      this.progression.save();
+      this.audio.playPearl();
+      this.vfx.triggerAbilityBurst(this.playerPos, h.color, 8);
+      this.addPopup(`+${h.amount} ${h.name}`, h.color, "pearl");
+      this.showToast(`Добыто: +${h.amount} «${h.name}»! Продай Скупщику или куй в Кузнице`, 3.2);
+      this.refreshQuests();
+      this.refreshStoryProgress();
+      this.emitHud();
+    }
     this.creatures.update(dt, this.elapsed, this.playerPos, !inMainOcean);
     const detailsRes = this.worldDetails.update(
       dt,

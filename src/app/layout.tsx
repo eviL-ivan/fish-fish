@@ -18,14 +18,14 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Коралловый Дрифт — 3D Подводный мир и гонки рыбок",
+  title: "Fish Fish Live — Рыбья-Рыбья Жизнь (3D Подводный мир)",
   description:
-    "Интерактивная 3D-игра на Next.js и Three.js: плавай в роли тропической рыбки или сома, исследуй 7 регионов, строй риф и побеждай в подводных гонках!",
+    "Интерактивная 3D-игра Fish Fish Live (Рыбья-Рыбья Жизнь): 54 вида рыб, подводные деревни, шахты, леса, глубина 1000 м, недвижимость, кузницы, отели, кланы и эволюция!",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Коралловый Дрифт",
+    title: "Fish Fish Live",
   },
   icons: {
     icon: "/icons/icon-192.png",
