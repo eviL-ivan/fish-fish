@@ -674,6 +674,7 @@ export class UnderwaterEngine {
       chapterIndex: this.progression.storyChapterIndex,
       pearlsEver: this.progression.pearlsEver,
       talkedVillageNpc: this.progression.talkedVillageNpc,
+      maxFlockEver: Math.max(this.schools.getFlockCount(), this.progression.maxFlockEver),
       visitedSubmarineBay: this.progression.visitedSubmarineBay,
       bottlesFound: Math.max(
         this.progression.bottlesFoundCount,
@@ -692,6 +693,11 @@ export class UnderwaterEngine {
       claimedClanChallengesCount: this.progression.claimedClanChallenges.size,
       growthStage: this.progression.growthStage,
       maxDepthReached: this.progression.maxDepthReached,
+      ownedVehiclesCount: this.progression.ownedVehicles.size,
+      tournamentOrGuildWins:
+        this.progression.tournamentWins + this.progression.guildWins,
+      kingdomOwned: this.progression.kingdomOwned,
+      breachJumpsEver: this.progression.breachJumpsEver,
     });
     this.cachedStoryHud = evalRes.hud;
 
@@ -1680,6 +1686,7 @@ export class UnderwaterEngine {
     this.progression.growthStage = nextIdx;
     this.progression.save();
     this.refreshPlayerScaleAndAura();
+    this.refreshStoryProgress();
     this.audio.playFinishFanfare(true);
     this.vfx.triggerAbilityBurst(this.playerPos, "#fde047", 20);
     this.addPopup(`ЭВОЛЮЦИЯ РОСТА: ${nextDef.name} (${nextDef.scaleMult}×)!`, "#fde047", "story");
@@ -1791,6 +1798,7 @@ export class UnderwaterEngine {
     this.progression.kingdomOwned = true;
     this.progression.kingdomLost = false;
     this.progression.save();
+    this.refreshStoryProgress();
     this.travelToRegion("royal_kingdom");
     this.audio.playFinishFanfare(true);
     this.vfx.triggerAbilityBurst(this.playerPos, "#fde047", 24);
@@ -1860,6 +1868,7 @@ export class UnderwaterEngine {
       this.progression.save();
       this.audio.playFinishFanfare(true);
       this.addPopup(`АВТОПАРК: ${def.name}!`, def.color, "story");
+      this.refreshStoryProgress();
     }
     if (this.vehicles.activeVehicle === id) {
       this.vehicles.setVehicle("none");
@@ -4088,12 +4097,13 @@ export class UnderwaterEngine {
       }
     }
 
+    const vehicleMiningBonus = this.vehicles.getActiveDef()?.miningBonus ?? 0;
     const lifeWorldRes = this.fishLifeWorld.update(
       dt,
       this.elapsed,
       this.playerPos,
       inMainOcean,
-      this.progression.getMiningYieldBonus()
+      this.progression.getMiningYieldBonus() + vehicleMiningBonus
     );
     this.nearbyVenueLabel = lifeWorldRes.nearbyVenueLabel;
     if (lifeWorldRes.harvested) {
@@ -4194,7 +4204,7 @@ export class UnderwaterEngine {
     }
 
     const armorStats = this.progression.getArmorStats();
-    const vehicleShield = this.vehicles.activeVehicle === "fish_tank" ? 0.25 : 0;
+    const vehicleShield = this.vehicles.getActiveDef()?.armorBonus ?? 0;
     const turtlePetShield = this.companions.activeCompanion === "pet_turtle" ? 0.15 : 0;
     const totalDR = Math.min(0.88, armorStats.damageReduction + vehicleShield + turtlePetShield);
     const guildDmgBonus = this.progression.guildId === "abyss_sharks" ? 10 : 0;

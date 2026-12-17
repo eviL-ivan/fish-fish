@@ -97,9 +97,11 @@ export function CompassBar({
 export function StoryChapterCard({
   story,
   onNavigate,
+  onOpenJournal,
 }: {
   story: StoryChapterHudState;
   onNavigate: () => void;
+  onOpenJournal?: () => void;
 }) {
   const pct = Math.min(
     100,
@@ -109,11 +111,15 @@ export function StoryChapterCard({
   return (
     <div className="pointer-events-auto w-full max-w-[270px] rounded-2xl border border-amber-300/30 bg-slate-950/65 px-3.5 py-2.5 shadow-lg backdrop-blur-md">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-black tracking-[0.18em] text-amber-300 uppercase">
+        <button
+          type="button"
+          onClick={onOpenJournal}
+          className="cursor-pointer text-left text-[10px] font-black tracking-[0.18em] text-amber-300 uppercase hover:text-amber-200"
+        >
           {story.completedCampaign
             ? "Легенда Океана"
             : `Сюжет • Глава ${story.chapterRoman}/${story.totalChapters}`}
-        </span>
+        </button>
         {!story.completedCampaign && (
           <span className="font-mono text-[10px] font-bold text-amber-200">
             +{story.rewardPearls} ж.
@@ -122,17 +128,33 @@ export function StoryChapterCard({
       </div>
 
       <div className="mt-0.5 flex items-center justify-between gap-2">
-        <div className="text-xs font-black text-white">{story.title}</div>
+        <button
+          type="button"
+          onClick={onOpenJournal}
+          className="cursor-pointer truncate text-left text-xs font-black text-white hover:text-cyan-200"
+        >
+          {story.title}
+        </button>
         {story.waypoint && (
           <button
             type="button"
             onClick={onNavigate}
-            className="cursor-pointer rounded-lg border border-amber-300/45 bg-amber-400/20 px-2 py-0.5 text-[10px] font-black text-amber-100 transition hover:bg-amber-400/35"
+            className="shrink-0 cursor-pointer rounded-lg border border-amber-300/45 bg-amber-400/20 px-2 py-0.5 text-[10px] font-black text-amber-100 transition hover:bg-amber-400/35"
           >
             Курс
           </button>
         )}
       </div>
+
+      {story.speakerName && (
+        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-bold text-cyan-200/80">
+          <span
+            className="h-1.5 w-1.5 shrink-0 rounded-full"
+            style={{ backgroundColor: story.speakerColor ?? "#fbbf24" }}
+          />
+          <span className="truncate">{story.speakerName}</span>
+        </div>
+      )}
 
       <p className="mt-1 text-[11px] leading-snug text-cyan-100/75">
         {story.objectiveText}

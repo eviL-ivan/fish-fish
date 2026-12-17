@@ -135,10 +135,14 @@ const INITIAL_HUD: HudState = {
   totalBottles: 10,
   story: {
     chapterIndex: 0,
-    totalChapters: 10,
+    totalChapters: 15,
     chapterRoman: "I",
     title: "Зов Рыбьей Деревушки",
-    lore: "Добро пожаловать в Fish Fish Live! Собери 5 жемчужин в Лагуне и поболтай с жителями Рыбьей Деревушки.",
+    speakerName: "Сом-Старейшина Борис",
+    speakerRole: "Мудрец Лагуны",
+    speakerColor: "#fbbf24",
+    dialogue: "«Просыпайся, малёк! Собери 5 жемчужин и загляни в Рыбью Деревушку!»",
+    lore: "Начало пути в Fish Fish Live: знакомство с Лагуной и жителями Рыбьей Деревушки.",
     objectiveText: "Собери жемчужины (0/5) и поговори с жителем Деревушки",
     progress: 0,
     target: 6,
@@ -1151,6 +1155,7 @@ export default function UnderwaterGame() {
                     onNavigate={() =>
                       engineRef.current?.navigateToStoryObjective()
                     }
+                    onOpenJournal={() => handleOpenMenu("story")}
                   />
                 )}
 
@@ -2291,6 +2296,10 @@ export default function UnderwaterGame() {
               onToggleMute={() => engineRef.current?.toggleMute()}
               onSetNickname={(nick) => engineRef.current?.setNickname(nick)}
               onOpenStudio={() => setStudioOpen(true)}
+              onNavigateStory={() => {
+                handleCloseMenu();
+                engineRef.current?.navigateToStoryObjective();
+              }}
               onReturnToMenu={() => {
                 setEmpireOpen(false);
                 setAtlasOpen(false);

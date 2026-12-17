@@ -2921,31 +2921,42 @@ export function createFishRig(
   let auraRainbowMats: THREE.MeshBasicMaterial[] | undefined;
 
   if (customStyle) {
+    const isRayBody =
+      skin.id === "manta_ray" ||
+      skin.id === "stingray_void" ||
+      skin.id === "crystal_ray";
     const hatY = isPuffer
       ? 0.78
-      : skinId === "idol" || skinId === "emperor"
-        ? 0.85
-        : skinId === "angler"
-          ? 0.68
+      : isRayBody
+        ? 0.34
+        : isPredatorShark
+          ? 0.52
+          : skinId === "idol" || skinId === "emperor"
+            ? 0.84
+            : skinId === "angler"
+              ? 0.68
+              : skinId === "seadragon"
+                ? 0.52
+                : skinId === "catfish"
+                  ? 0.42
+                  : skinId === "hammerhead"
+                    ? 0.34
+                    : 0.56;
+    const hatZ = isRayBody
+      ? 0.45
+      : isPredatorShark
+        ? 0.78
+        : skinId === "hammerhead"
+          ? 1.12
           : skinId === "seadragon"
-            ? 0.52
-            : skinId === "catfish"
-              ? 0.42
-              : skinId === "hammerhead"
-                ? 0.34
-                : 0.56;
-    const hatZ =
-      skinId === "hammerhead"
-        ? 1.15
-        : skinId === "seadragon"
-          ? 1.48
-          : skinId === "swordfish"
-            ? 1.1
-            : skinId === "catfish"
-              ? 0.92
-              : isPuffer
-                ? 0.36
-                : 0.55;
+            ? 1.46
+            : skinId === "swordfish"
+              ? 1.05
+              : skinId === "catfish"
+                ? 0.92
+                : isPuffer
+                  ? 0.36
+                  : 0.55;
 
     // 1. 3D HATS
     if (customStyle.hat !== "none") {
@@ -3145,20 +3156,39 @@ export function createFishRig(
         lamp.position.set(0, 0.18, 0.32);
         hatGrp.add(dome, brim, lamp);
       } else if (customStyle.hat === "chef_hat") {
-        const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65 });
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.2, 14), whiteMat);
+        const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58 });
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.25, 0.22, 14), whiteMat);
         band.position.y = 0.08;
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10), whiteMat);
-        puff.scale.set(1.05, 0.85, 1.05);
-        puff.position.y = 0.32;
-        hatGrp.add(band, puff);
+        hatGrp.add(band);
+        // Sculpted multi-puff pleated chef toque!
+        const puffs: [number, number, number, number][] = [
+          [0, 0.36, 0, 0.22],
+          [0.14, 0.3, 0.08, 0.16],
+          [-0.14, 0.3, 0.08, 0.16],
+          [0.12, 0.3, -0.1, 0.16],
+          [-0.12, 0.3, -0.1, 0.16],
+        ];
+        for (const [px, py, pz, pr] of puffs) {
+          const p = new THREE.Mesh(new THREE.SphereGeometry(pr, 10, 8), whiteMat);
+          p.position.set(px, py, pz);
+          hatGrp.add(p);
+        }
       } else if (customStyle.hat === "knight_helm") {
         const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.88, roughness: 0.2 });
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 });
         const plumeMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), steelMat);
-        const crest = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.52), plumeMat);
-        crest.position.set(0, 0.34, -0.05);
-        hatGrp.add(dome, crest);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.33, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), steelMat);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 8, 18), steelMat);
+        rim.rotation.x = Math.PI / 2;
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.07, 0.08), darkMat);
+        visor.position.set(0, 0.1, 0.31);
+        const crestCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0.34, 0.18),
+          new THREE.Vector3(0, 0.48, -0.04),
+          new THREE.Vector3(0, 0.3, -0.34),
+        ]);
+        const crest = new THREE.Mesh(new THREE.TubeGeometry(crestCurve, 10, 0.068, 6, false), plumeMat);
+        hatGrp.add(dome, rim, visor, crest);
       } else if (customStyle.hat === "sheriff_hat") {
         const leatherMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 });
         const starMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2 });
@@ -3170,14 +3200,22 @@ export function createFishRig(
         badge.position.set(0, 0.16, 0.26);
         hatGrp.add(brim, crown, badge);
       } else if (customStyle.hat === "royal_scarf") {
-        const scarfMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.6 });
-        const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.09, 8, 18), scarfMat);
-        wrap.rotation.x = Math.PI / 2;
-        wrap.position.set(0, -0.32, -0.1);
-        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.52), scarfMat);
-        tail.position.set(0.24, -0.32, -0.36);
-        tail.rotation.y = 0.28;
-        hatGrp.add(wrap, tail);
+        // Properly wrapped around the fish's neck/gill collar (NOT floating on the head!)
+        hatGrp.position.set(0, 0, hatZ - 0.18);
+        const scarfMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.58 });
+        const stripeMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.5 });
+        const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.085, 10, 20), scarfMat);
+        wrap.scale.set(0.85, 1.15, 1.0);
+        const trim = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.032, 8, 20), stripeMat);
+        trim.scale.set(0.85, 1.15, 1.0);
+        trim.position.z = 0.05;
+        const tailCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.32, -0.08, -0.05),
+          new THREE.Vector3(0.44, -0.14, -0.45),
+          new THREE.Vector3(0.38, -0.08, -0.82),
+        ]);
+        const tail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 10, 0.075, 6, false), scarfMat);
+        hatGrp.add(wrap, trim, tail);
       } else if (customStyle.hat === "wizard_hat") {
         const wizMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, emissive: 0x3b0764, emissiveIntensity: 0.35, roughness: 0.45 });
         const goldMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
@@ -3192,32 +3230,38 @@ export function createFishRig(
       bodyParent.add(hatGrp);
     }
 
-    // 2. 3D EYEWEAR (Sunglasses / Monocle / Cyber Visor)
+    // 2. 3D EYEWEAR (Sleek Aviator Sunglasses / Monocle / Cyber Visor / Mining Goggles / Real 5-Point Star Glasses!)
     if (customStyle.eyewear !== "none") {
       const ewGrp = new THREE.Group();
       if (customStyle.eyewear === "sunglasses") {
         const lensMat = new THREE.MeshStandardMaterial({
           color: 0x090d16,
-          roughness: 0.08,
-          metalness: 0.85,
+          roughness: 0.06,
+          metalness: 0.92,
+          side: THREE.DoubleSide,
         });
         const frameMat = new THREE.MeshStandardMaterial({
           color: 0xfacc15,
-          metalness: 0.75,
+          metalness: 0.85,
+          roughness: 0.2,
         });
         for (const side of [-1, 1]) {
-          const lens = new THREE.Mesh(
-            new THREE.BoxGeometry(0.16, 0.18, 0.26),
-            lensMat
-          );
-          lens.position.set(side * (eyeX + 0.08), eyeY, eyeZ + 0.04);
-          ewGrp.add(lens);
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.022, 8, 18), frameMat);
+          rim.rotation.y = Math.PI / 2;
+          rim.scale.set(1.22, 0.92, 1);
+          rim.position.set(side * (eyeX + 0.095), eyeY, eyeZ + 0.02);
+          const lens = new THREE.Mesh(new THREE.CircleGeometry(0.135, 16), lensMat);
+          lens.rotation.y = Math.PI / 2;
+          lens.scale.set(1.22, 0.92, 1);
+          lens.position.set(side * (eyeX + 0.098), eyeY, eyeZ + 0.02);
+          const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.42, 6), frameMat);
+          arm.rotation.x = Math.PI / 2;
+          arm.position.set(side * (eyeX + 0.09), eyeY + 0.02, eyeZ - 0.22);
+          ewGrp.add(rim, lens, arm);
         }
-        const bridge = new THREE.Mesh(
-          new THREE.BoxGeometry(eyeX * 2 + 0.18, 0.05, 0.06),
-          frameMat
-        );
-        bridge.position.set(0, eyeY + 0.04, eyeZ + 0.14);
+        const bridge = new THREE.Mesh(new THREE.TorusGeometry(eyeX + 0.09, 0.018, 6, 16, Math.PI), frameMat);
+        bridge.rotation.x = Math.PI / 2;
+        bridge.position.set(0, eyeY + 0.04, eyeZ + 0.08);
         ewGrp.add(bridge);
       } else if (customStyle.eyewear === "monocle") {
         const goldFrame = new THREE.Mesh(
@@ -3279,11 +3323,27 @@ export function createFishRig(
           ewGrp.add(rim, lens);
         }
       } else if (customStyle.eyewear === "star_glasses") {
-        const starMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
+        // Real sculpted 5-point star lenses!
+        const starShape = new THREE.Shape();
+        for (let i = 0; i < 10; i++) {
+          const r = i % 2 === 0 ? 0.16 : 0.072;
+          const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+          if (i === 0) starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        starShape.closePath();
+        const starGeo = new THREE.ShapeGeometry(starShape);
+        const starMat = new THREE.MeshStandardMaterial({
+          color: 0xf472b6,
+          emissive: 0xec4899,
+          emissiveIntensity: 0.75,
+          side: THREE.DoubleSide,
+          roughness: 0.2,
+        });
         for (const side of [-1, 1]) {
-          const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), starMat);
-          st.scale.set(0.35, 1.0, 1.0);
-          st.position.set(side * (eyeX + 0.1), eyeY, eyeZ + 0.04);
+          const st = new THREE.Mesh(starGeo, starMat);
+          st.rotation.y = Math.PI / 2;
+          st.position.set(side * (eyeX + 0.105), eyeY, eyeZ + 0.02);
           ewGrp.add(st);
         }
       }

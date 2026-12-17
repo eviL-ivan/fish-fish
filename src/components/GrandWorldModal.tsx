@@ -125,7 +125,7 @@ export default function GrandWorldModal({
     { id: "realestate", label: `Недвижимость (${empire.ownedRealEstate.length})` },
     { id: "armor_growth", label: "Эволюция и Броня" },
     { id: "guilds", label: "Кланы и Испытания" },
-    { id: "vehicles", label: "Автопарк (4)" },
+    { id: "vehicles", label: `Автопарк (${VEHICLE_DEFS.length})` },
     { id: "companions", label: "Питомцы (4)" },
     {
       id: "kingdom",
@@ -549,6 +549,16 @@ export default function GrandWorldModal({
                           {v.hasWeapons && (
                             <span className="rounded-md bg-rose-500/20 px-2 py-0.5 text-rose-200">
                               Пушки [F]
+                            </span>
+                          )}
+                          {v.miningBonus && (
+                            <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-amber-200">
+                              +{v.miningBonus} руды
+                            </span>
+                          )}
+                          {v.armorBonus && (
+                            <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-emerald-200">
+                              Броня +{Math.round(v.armorBonus * 100)}%
                             </span>
                           )}
                         </div>

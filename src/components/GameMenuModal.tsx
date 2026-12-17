@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { getUpgradeCost } from "@/game/progression";
+import { STORY_CHAPTER_META } from "@/game/storySystem";
 import {
   ACHIEVEMENT_DEFS,
   FishSkinId,
@@ -11,7 +12,7 @@ import {
   UpgradeId,
 } from "@/game/types";
 
-export type MenuTab = "quests" | "upgrades" | "atlas" | "achievements" | "fish";
+export type MenuTab = "story" | "quests" | "upgrades" | "atlas" | "achievements" | "fish";
 
 interface GameMenuModalProps {
   hud: HudState;
@@ -26,6 +27,7 @@ interface GameMenuModalProps {
   onToggleMute: () => void;
   onSetNickname: (nick: string) => void;
   onOpenStudio: () => void;
+  onNavigateStory: () => void;
   onReturnToMenu: () => void;
   onRestartGame: () => void;
 }
@@ -71,6 +73,7 @@ export default function GameMenuModal({
   onToggleMute,
   onSetNickname,
   onOpenStudio,
+  onNavigateStory,
   onReturnToMenu,
   onRestartGame,
 }: GameMenuModalProps) {
@@ -83,6 +86,11 @@ export default function GameMenuModal({
   const completedQuests = hud.quests.filter((q) => q.completed).length;
 
   const tabs: { id: MenuTab; label: string; count?: string }[] = [
+    {
+      id: "story",
+      label: "Сюжет",
+      count: `${Math.min(hud.story.chapterIndex, hud.story.totalChapters)}/${hud.story.totalChapters}`,
+    },
     {
       id: "quests",
       label: "Задания",
@@ -175,6 +183,139 @@ export default function GameMenuModal({
 
         {/* Tab Body (explicit touch-pan-y so mobile scrolls smoothly despite body touch-action: none) */}
         <div className="flex-1 touch-pan-y overflow-y-auto p-4 sm:p-6">
+          {/* STORY CHRONICLE (15 CHAPTERS WITH DIALOGUES!) */}
+          {activeTab === "story" && (
+            <div className="space-y-4">
+              {/* Active Chapter Featured Briefing Card */}
+              <div className="rounded-2xl border border-amber-300/45 bg-gradient-to-br from-amber-500/15 via-slate-900/90 to-cyan-500/10 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[10px] font-black tracking-[0.2em] text-amber-300 uppercase">
+                    {hud.story.completedCampaign
+                      ? "Кампания завершена на 100%"
+                      : `Текущая глава • ${hud.story.chapterRoman} из ${hud.story.totalChapters}`}
+                  </span>
+                  {!hud.story.completedCampaign && (
+                    <span className="rounded-lg bg-amber-400/20 px-2.5 py-0.5 font-mono text-[11px] font-black text-amber-200">
+                      Награда: +{hud.story.rewardPearls} ж. • +{hud.story.rewardXp} XP
+                    </span>
+                  )}
+                </div>
+                <h3 className="mt-1 text-lg font-black text-white">
+                  {hud.story.title}
+                </h3>
+
+                {hud.story.speakerName && hud.story.dialogue && (
+                  <div className="mt-2.5 rounded-xl border border-white/12 bg-slate-950/75 p-3">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: hud.story.speakerColor ?? "#fbbf24" }}
+                      />
+                      <span className="text-xs font-black text-white">
+                        {hud.story.speakerName}
+                      </span>
+                      <span className="text-[10px] font-bold text-cyan-200/70">
+                        • {hud.story.speakerRole}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed italic text-cyan-50/90">
+                      {hud.story.dialogue}
+                    </p>
+                  </div>
+                )}
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-extrabold text-cyan-200">
+                      Цель: {hud.story.objectiveText}
+                    </div>
+                    {!hud.story.completedCampaign && (
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/12">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-200"
+                            style={{
+                              width: `${Math.min(
+                                100,
+                                Math.round(
+                                  (hud.story.progress / Math.max(1, hud.story.target)) * 100
+                                )
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                        <span className="font-mono text-[11px] font-bold text-amber-200">
+                          {hud.story.progress}/{hud.story.target}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  {hud.story.waypoint && (
+                    <button
+                      type="button"
+                      onClick={onNavigateStory}
+                      className="cursor-pointer rounded-xl bg-amber-400 px-4 py-2 text-xs font-black text-slate-950 hover:brightness-110"
+                    >
+                      Отправиться к цели
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Full 15-Chapter Timeline */}
+              <div className="space-y-2">
+                {STORY_CHAPTER_META.map((ch, idx) => {
+                  const done = idx < hud.story.chapterIndex;
+                  const current = idx === hud.story.chapterIndex;
+                  const locked = idx > hud.story.chapterIndex;
+                  return (
+                    <div
+                      key={ch.roman}
+                      className={`rounded-2xl border p-3.5 transition ${
+                        current
+                          ? "border-amber-300/60 bg-amber-400/12"
+                          : done
+                            ? "border-emerald-400/30 bg-emerald-500/[0.07]"
+                            : "border-white/8 bg-white/[0.02] opacity-70"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg font-mono text-[11px] font-black"
+                            style={{
+                              backgroundColor: done
+                                ? "rgba(52,211,153,0.22)"
+                                : current
+                                  ? "rgba(251,191,36,0.28)"
+                                  : "rgba(255,255,255,0.08)",
+                              color: done ? "#6ee7b7" : current ? "#fde68a" : "#94a3b8",
+                            }}
+                          >
+                            {ch.roman}
+                          </span>
+                          <span className="text-xs font-black text-white">
+                            {ch.title}
+                          </span>
+                        </div>
+                        <span className="font-mono text-[10px] font-black text-amber-200">
+                          {done
+                            ? "Пройдено"
+                            : current
+                              ? "Активна"
+                              : `+${ch.rewardPearls} ж.`}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-white/65">
+                        {locked ? ch.lore : `${ch.speakerName}: ${ch.dialogue}`}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* QUESTS */}
           {activeTab === "quests" && (
             <div className="space-y-2.5">

@@ -1338,10 +1338,14 @@ export interface StoryWaypoint {
 }
 
 export interface StoryChapterHudState {
-  chapterIndex: number; // 0..4 (5 chapters), 5 = completed campaign
+  chapterIndex: number; // 0..14 (15 chapters), 15 = completed campaign
   totalChapters: number;
   chapterRoman: string;
   title: string;
+  speakerName?: string;
+  speakerRole?: string;
+  speakerColor?: string;
+  dialogue?: string;
   lore: string;
   objectiveText: string;
   progress: number;
@@ -1546,16 +1550,29 @@ export const GUILD_DEFS: GuildDef[] = [
   },
 ];
 
-export type VehicleId = "none" | "fish_car" | "fish_tank" | "fish_jet" | "hover_bike";
+export type VehicleId =
+  | "none"
+  | "fish_car"
+  | "hover_bike"
+  | "mini_sub"
+  | "reef_yacht"
+  | "fish_tank"
+  | "monster_crab"
+  | "heli_jelly"
+  | "pirate_brig"
+  | "rocket_sled"
+  | "fish_jet";
 
 export interface VehicleDef {
   id: Exclude<VehicleId, "none">;
   name: string;
-  kind: "car" | "tank" | "plane" | "bike";
+  kind: "car" | "tank" | "plane" | "bike" | "sub" | "boat" | "mech" | "heli" | "rocket";
   cost: number;
   speedMult: number;
   canFlySky: boolean;
   hasWeapons: boolean;
+  miningBonus?: number;
+  armorBonus?: number;
   color: string;
   desc: string;
 }
@@ -1565,12 +1582,25 @@ export const VEHICLE_DEFS: VehicleDef[] = [
     id: "fish_car",
     name: "Рыбомобиль «Коралл-Турбо»",
     kind: "car",
-    cost: 30,
+    cost: 28,
     speedMult: 1.85,
     canFlySky: false,
     hasWeapons: false,
     color: "#f43f5e",
-    desc: "Спортивное подводное купе с турбо-колёсами, неоном и диким нитро!",
+    desc: "Обтекаемое подводное купе с литыми дисками, спойлером и неоном!",
+  },
+  {
+    id: "mini_sub",
+    name: "Батискаф «Наутилус-1000»",
+    kind: "sub",
+    cost: 38,
+    speedMult: 1.65,
+    canFlySky: false,
+    hasWeapons: false,
+    miningBonus: 1,
+    armorBonus: 0.15,
+    color: "#eab308",
+    desc: "Глубоководная субмарина с куполом и манипуляторами: +1 к добыче руды!",
   },
   {
     id: "hover_bike",
@@ -1581,29 +1611,88 @@ export const VEHICLE_DEFS: VehicleDef[] = [
     canFlySky: true,
     hasWeapons: true,
     color: "#22d3ee",
-    desc: "Сверхманёвренный водно-воздушный байк с лазерной пушкой!",
+    desc: "Сверхманёвренный водно-воздушный байк с лазерной пушкой и полётом!",
+  },
+  {
+    id: "reef_yacht",
+    name: "Яхта «Жемчужная Волна»",
+    kind: "boat",
+    cost: 55,
+    speedMult: 2.05,
+    canFlySky: false,
+    hasWeapons: false,
+    color: "#38bdf8",
+    desc: "Белоснежный скоростной катер с палубой, мачтой и турбо-водомётом!",
   },
   {
     id: "fish_tank",
     name: "Броневик «Акула-Танк»",
     kind: "tank",
-    cost: 70,
-    speedMult: 1.5,
+    cost: 68,
+    speedMult: 1.55,
     canFlySky: false,
     hasWeapons: true,
+    armorBonus: 0.25,
     color: "#22c55e",
-    desc: "Тяжёлый подводный броневик: башенная пушка +50% к защите в осадах!",
+    desc: "Тяжёлый гусеничный броневик: сдвоенная пушка и +25% к защите!",
+  },
+  {
+    id: "monster_crab",
+    name: "Меха-Краб «Титан»",
+    kind: "mech",
+    cost: 82,
+    speedMult: 1.65,
+    canFlySky: false,
+    hasWeapons: true,
+    miningBonus: 1,
+    armorBonus: 0.35,
+    color: "#f97316",
+    desc: "Бронированный краб-шагоход с клешнями: +35% защиты, пушка и +1 руды!",
+  },
+  {
+    id: "pirate_brig",
+    name: "Фрегат «Летучий Карп»",
+    kind: "boat",
+    cost: 88,
+    speedMult: 1.95,
+    canFlySky: false,
+    hasWeapons: true,
+    armorBonus: 0.15,
+    color: "#b45309",
+    desc: "Пиратский парусник с пушками, бушпритом и золотой кормой!",
+  },
+  {
+    id: "heli_jelly",
+    name: "Вертолёт «Медуза-Коптер»",
+    kind: "heli",
+    cost: 92,
+    speedMult: 2.25,
+    canFlySky: true,
+    hasWeapons: true,
+    color: "#c084fc",
+    desc: "Био-вертолёт с двойным винтом: вертикальный взлёт над облаками и пушка!",
   },
   {
     id: "fish_jet",
-    name: "Рыбосамолёт «Гидро-Истребитель»",
+    name: "Истребитель «Гидро-Стрела»",
     kind: "plane",
-    cost: 95,
-    speedMult: 2.55,
+    cost: 105,
+    speedMult: 2.65,
     canFlySky: true,
     hasWeapons: true,
     color: "#facc15",
-    desc: "Реактивный рыбосамолёт: вырывайся из воды и ЛЕТАЙ выше облаков с ракетами!",
+    desc: "Реактивный стреловидный истребитель: сверхзвуковой полёт в небе и ракеты!",
+  },
+  {
+    id: "rocket_sled",
+    name: "Гипер-Торпеда «Молния»",
+    kind: "rocket",
+    cost: 120,
+    speedMult: 2.9,
+    canFlySky: true,
+    hasWeapons: true,
+    color: "#ec4899",
+    desc: "Экспериментальная ракетная капсула — абсолютный рекорд скорости ×2.9!",
   },
 ];
 

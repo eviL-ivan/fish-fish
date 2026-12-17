@@ -380,9 +380,10 @@ export class OceanCreaturesManager {
 
       for (const side of [-1, 1]) {
         const backFlip = new THREE.Mesh(
-          new THREE.BoxGeometry(0.85, 0.12, 0.42),
+          new THREE.SphereGeometry(0.35, 10, 8),
           skinMat
         );
+        backFlip.scale.set(1.35, 0.18, 0.75);
         backFlip.position.set(side * 0.75, -0.06, -1.68);
         backFlip.rotation.y = side * 0.55;
         group.add(backFlip);

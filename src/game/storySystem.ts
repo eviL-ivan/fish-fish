@@ -106,9 +106,10 @@ export function getSpeciesAbility(skin: FishSkinId): SpeciesAbilityDef {
 }
 
 export interface StoryProgressSnapshot {
-  chapterIndex: number; // 0..10
+  chapterIndex: number; // 0..15
   pearlsEver: number;
   talkedVillageNpc: boolean;
+  maxFlockEver: number;
   visitedSubmarineBay: boolean;
   bottlesFound: number;
   homeBuilt: boolean;
@@ -124,6 +125,10 @@ export interface StoryProgressSnapshot {
   claimedClanChallengesCount: number;
   growthStage: number;
   maxDepthReached: number;
+  ownedVehiclesCount: number;
+  tournamentOrGuildWins: number;
+  kingdomOwned: boolean;
+  breachJumpsEver: number;
 }
 
 export interface StoryChapterEvaluation {
@@ -134,80 +139,187 @@ export interface StoryChapterEvaluation {
   completionTitle: string;
 }
 
-const CHAPTER_META = [
+export interface StoryChapterMeta {
+  roman: string;
+  title: string;
+  speakerName: string;
+  speakerRole: string;
+  speakerColor: string;
+  dialogue: string;
+  lore: string;
+  rewardPearls: number;
+  rewardXp: number;
+}
+
+export const STORY_CHAPTER_META: StoryChapterMeta[] = [
   {
     roman: "I",
     title: "Зов Рыбьей Деревушки",
-    lore: "Добро пожаловать в Fish Fish Live! Собери 5 жемчужин в Лагуне и поболтай с жителями Рыбьей Деревушки.",
+    speakerName: "Сом-Старейшина Борис",
+    speakerRole: "Мудрец Лагуны",
+    speakerColor: "#fbbf24",
+    dialogue: "«Просыпайся, малёк! Наш океан огромен: на юге шумят ярмарки, в глубине дремлют шахты 1000м. Собери 5 жемчужин и загляни в Рыбью Деревушку!»",
+    lore: "Начало пути в Fish Fish Live: знакомство с Лагуной и жителями Рыбьей Деревушки.",
     rewardPearls: 18,
     rewardXp: 50,
   },
   {
     roman: "II",
-    title: "Дары Изумрудного Леса",
-    lore: "На юго-западе шумит Подводный Лес. Отправься туда и собери 3 пучка лесных водорослей или янтаря!",
-    rewardPearls: 24,
-    rewardXp: 65,
+    title: "Первый Косяк Друзей",
+    speakerName: "Дельфин-Разведчик Рик",
+    speakerRole: "Наставник стаи",
+    speakerColor: "#38bdf8",
+    dialogue: "«В открытом океане легче плавать командой! Подплывай к рыбкам поближе или зови их клавишей [G] — собери стаю хотя бы из 4 друзей!»",
+    lore: "Освоение механики стаи: дружные рыбки всегда прикроют тебя в путешествии.",
+    rewardPearls: 22,
+    rewardXp: 60,
   },
   {
     roman: "III",
-    title: "Золотая Жила и Кузница",
-    lore: "В восточных шахтах добывают железную и золотую руду. Добудь 3 руды и выкуй первое улучшение в Кузнице!",
-    rewardPearls: 32,
-    rewardXp: 85,
+    title: "Дары Изумрудного Леса",
+    speakerName: "Черепаха Луна",
+    speakerRole: "Хранительница Леса",
+    speakerColor: "#10b981",
+    dialogue: "«На юго-западе раскинулся наш Изумрудный Лес. Среди подводных крон растут целебные водоросли и янтарь — собери 3 дара леса!»",
+    lore: "Путешествие в подводные леса и сбор редких природных ресурсов.",
+    rewardPearls: 26,
+    rewardXp: 70,
   },
   {
     roman: "IV",
-    title: "Рыбья Недвижимость",
-    lore: "Продай редкие находки Скупщику в городе и приобрети свой первый объект рыбьей недвижимости!",
-    rewardPearls: 40,
-    rewardXp: 100,
+    title: "Золотая Жила и Кузница",
+    speakerName: "Краб-Кузнец Молот",
+    speakerRole: "Мастер Шахт",
+    speakerColor: "#f59e0b",
+    dialogue: "«Слышишь звон кирок? В восточном городке «Золотая Жила» полным-полно железа и золота! Добудь 3 руды и выкуй свой первый инструмент в Кузнице!»",
+    lore: "Добыча руды в шахтах и первое кузнечное ремесло.",
+    rewardPearls: 34,
+    rewardXp: 85,
   },
   {
     roman: "V",
-    title: "Уютная Гавань и Отель",
-    lore: "Построй собственный Подводный Дом у Деревушки или отдохни в Жемчужном Гранд-Отеле, чтобы набраться сил.",
+    title: "Ключи от Автопарка",
+    speakerName: "Осьминог-Механик Турбо",
+    speakerRole: "Инженер верфи",
+    speakerColor: "#f43f5e",
+    dialogue: "«На одних плавниках 3.6 километра океана быстро не объедешь! Зайди в «Город → Автопарк» и обзаведись первым транспортом — Рыбомобилем или Батискафом!»",
+    lore: "Покупка первого 3D-транспорта открывает новые скорости, пушки и глубокие шахты.",
+    rewardPearls: 38,
+    rewardXp: 95,
+  },
+  {
+    roman: "VI",
+    title: "Рыбья Недвижимость",
+    speakerName: "Скат-Риелтор Жан",
+    speakerRole: "Брокер Лагуны",
+    speakerColor: "#22d3ee",
+    dialogue: "«Умная рыба живёт на пассивный доход! Продай находки Скупщику редких вещей и купи свой первый коттедж или виллу в разделе Недвижимость!»",
+    lore: "Первая сделка со Скупщиком и покупка собственной недвижимости с доходом.",
+    rewardPearls: 42,
+    rewardXp: 105,
+  },
+  {
+    roman: "VII",
+    title: "Уютная Гавань и Гранд-Отель",
+    speakerName: "Хозяйка Отеля Жемчужина",
+    speakerRole: "Управляющая Курорта",
+    speakerColor: "#f472b6",
+    dialogue: "«Настоящему герою нужен отдых! Построй собственный Подводный Дом у Деревушки или загляни в наш Жемчужный Гранд-Отель на южном курорте.»",
+    lore: "Строительство уютного дома или отдых в курортном Гранд-Отеле.",
     rewardPearls: 45,
     rewardXp: 115,
   },
   {
-    roman: "VI",
-    title: "След Жёлтой Субмарины",
-    lore: "На юго-востоке покоится пропавшая субмарина. Осмотри Бухту Субмарины и найди 2 бутылки с записками.",
-    rewardPearls: 45,
-    rewardXp: 120,
-  },
-  {
-    roman: "VII",
-    title: "Испытание Подземелья",
-    lore: "Древний портал у Деревушки ведёт в Подземелье Загадок. Победи стражей и открой сундук с сокровищами!",
-    rewardPearls: 55,
-    rewardXp: 140,
-  },
-  {
     roman: "VIII",
-    title: "Слава Клана и Эволюция",
-    lore: "Выполни хотя бы 1 Клановое Испытание и вырасти до 2-й стадии эволюции в окне Города и Кланов!",
-    rewardPearls: 70,
-    rewardXp: 175,
+    title: "След Жёлтой Субмарины",
+    speakerName: "Капитан Кальмар-Корсар",
+    speakerRole: "Старый мореход",
+    speakerColor: "#eab308",
+    dialogue: "«На юго-востоке лежит пропавшая субмарина исследователей. Найди Бухту Субмарины и отыщи 2 запечатанные бутылки с тайными картами!»",
+    lore: "Расследование тайны затонувшей субмарины и чтение древних посланий.",
+    rewardPearls: 48,
+    rewardXp: 125,
   },
   {
     roman: "IX",
-    title: "Погружение на 1000 метров",
-    lore: "В Северо-Западной Обсидиановой Шахте дно уходит на глубину 1000 метров! Спустись ниже 650м и найди мифрил.",
-    rewardPearls: 95,
-    rewardXp: 220,
+    title: "Испытание Подземелья",
+    speakerName: "Страж Портала Сирена",
+    speakerRole: "Хранитель руин",
+    speakerColor: "#a855f7",
+    dialogue: "«За фиолетовым порталом у Деревушки прячется Затонувшее Подземелье. Разгадай загадки, победи стражей и открой сокровищницу!»",
+    lore: "Прохождение подземелья, сражение со стражами и первый сундук сокровищ.",
+    rewardPearls: 58,
+    rewardXp: 145,
   },
   {
     roman: "X",
-    title: "Сердце Левиафана",
-    lore: "Отправься через Атлас Мира в «Каньон Древнего Левиафана» и собери 5 призматических кристаллов!",
-    rewardPearls: 150,
-    rewardXp: 350,
+    title: "Слава Клана и Эволюция",
+    speakerName: "Командир Акула-Ветеран",
+    speakerRole: "Глава Совета Кланов",
+    speakerColor: "#fb923c",
+    dialogue: "«Пора заявить о себе! Пройди любое Клановое Испытание и вырасти до 2-й стадии эволюции — пусть весь риф уважает твой размер и силу!»",
+    lore: "Укрепление авторитета в кланах и эволюция роста рыбы.",
+    rewardPearls: 68,
+    rewardXp: 170,
+  },
+  {
+    roman: "XI",
+    title: "Арена Чемпионов",
+    speakerName: "Ведущий Турниров Марлин",
+    speakerRole: "Судья Кубка Рифа",
+    speakerColor: "#38bdf8",
+    dialogue: "«Толпа ждёт зрелищ! Победи в любом океанском Турнире или выиграй Битву Кланов — докажи, что ты лучший боец и гонщик!»",
+    lore: "Первая громкая победа в турнирах или клановых войнах.",
+    rewardPearls: 75,
+    rewardXp: 190,
+  },
+  {
+    roman: "XII",
+    title: "Погружение на 1000 метров",
+    speakerName: "Геолог-Химера Нокс",
+    speakerRole: "Исследователь Бездны",
+    speakerColor: "#818cf8",
+    dialogue: "«На северо-западе дно проваливается на целый километр — в Обсидиановые Шахты 1000м! Бери Батискаф или мощный свет и опустись ниже 650м!»",
+    lore: "Экспедиция в километровый провал ради древнего мифрила.",
+    rewardPearls: 95,
+    rewardXp: 230,
+  },
+  {
+    roman: "XIII",
+    title: "Трон и Империя Океана",
+    speakerName: "Королевский Герольд Омар",
+    speakerRole: "Канцлер Замка",
+    speakerColor: "#facc15",
+    dialogue: "«Золотой Замок ждёт достойного правителя! Основай своё Королевство (или владей 3 объектами недвижимости), чтобы стать магнатом морей!»",
+    lore: "Основание собственного Королевства или крупной империи недвижимости.",
+    rewardPearls: 110,
+    rewardXp: 260,
+  },
+  {
+    roman: "XIV",
+    title: "Повелитель Неба и Волн",
+    speakerName: "Пилот Летучая Рыба Скай",
+    speakerRole: "Ас облачных трасс",
+    speakerColor: "#ec4899",
+    dialogue: "«Океан тесен для легенды! Выпрыгни над волнами 3 раза (или взлети на Вертолёте/Самолёте) и эволюционируй до 3-й стадии!»",
+    lore: "Покорение воздушного пространства над океаном и 3-я стадия эволюции.",
+    rewardPearls: 125,
+    rewardXp: 300,
+  },
+  {
+    roman: "XV",
+    title: "Сердце Левиафана (Финал)",
+    speakerName: "Древний Дух Левиафана",
+    speakerRole: "Хранитель всех глубин",
+    speakerColor: "#c084fc",
+    dialogue: "«Последнее испытание, герой! Открой Атлас Мира, отправься в Каньон Древнего Левиафана и собери 5 призматических кристаллов, чтобы пробудить Сердце Океана!»",
+    lore: "Гранд-финал сюжетной кампании Fish Fish Live в Каньоне Левиафана.",
+    rewardPearls: 200,
+    rewardXp: 500,
   },
 ];
 
-const TOTAL_CHAPTERS = CHAPTER_META.length;
+const TOTAL_CHAPTERS = STORY_CHAPTER_META.length;
 
 export function evaluateStoryProgress(
   snap: StoryProgressSnapshot
@@ -221,8 +333,12 @@ export function evaluateStoryProgress(
         totalChapters: TOTAL_CHAPTERS,
         chapterRoman: "★",
         title: "Легенда Fish Fish Live",
-        lore: "Ты прошёл все 10 глав, покорил глубину 1000м и стал легендой всех деревень и кланов океана!",
-        objectiveText: "Вся сюжетная кампания пройдена — исследуй океан и строй империю!",
+        speakerName: "Древний Дух Левиафана",
+        speakerRole: "Хранитель всех глубин",
+        speakerColor: "#fde047",
+        dialogue: "«Ты прошёл все 15 глав, покорил 1000-метровую бездну и объединил океан! Твоё имя навсегда вписано в Хроники Рифа!»",
+        lore: "Все 15 глав пройдены — наслаждайся свободной игрой, автопарком и империей!",
+        objectiveText: "Сюжетная кампания завершена на 100%!",
         progress: TOTAL_CHAPTERS,
         target: TOTAL_CHAPTERS,
         rewardPearls: 0,
@@ -237,7 +353,7 @@ export function evaluateStoryProgress(
     };
   }
 
-  const meta = CHAPTER_META[idx];
+  const meta = STORY_CHAPTER_META[idx];
   let progress = 0;
   let target = 1;
   let objectiveText = "";
@@ -260,6 +376,18 @@ export function evaluateStoryProgress(
       color: "#fbbf24",
     };
   } else if (idx === 1) {
+    progress = Math.min(4, snap.maxFlockEver);
+    target = 4;
+    objectiveText = `Собери стаю друзей рядом с собой (${progress}/4 рыбок)`;
+    waypoint = {
+      label: "Коралловая Лагуна",
+      x: -108,
+      z: 44,
+      targetMap: "main_ocean",
+      targetRegionId: "lagoon",
+      color: "#38bdf8",
+    };
+  } else if (idx === 2) {
     progress = Math.min(3, snap.herbsGatheredEver);
     target = 3;
     objectiveText = `Собери лесные травы/янтарь в Изумрудном Лесу (${progress}/3)`;
@@ -271,7 +399,7 @@ export function evaluateStoryProgress(
       targetRegionId: "emerald_forest",
       color: "#10b981",
     };
-  } else if (idx === 2) {
+  } else if (idx === 3) {
     const oreCount = Math.min(3, snap.oresMinedEver);
     const forgeDone = snap.forgeCraftsEver >= 1 ? 1 : 0;
     progress = oreCount + forgeDone;
@@ -288,30 +416,42 @@ export function evaluateStoryProgress(
       targetRegionId: "gold_mine_town",
       color: "#f59e0b",
     };
-  } else if (idx === 3) {
+  } else if (idx === 4) {
+    progress = Math.min(1, snap.ownedVehiclesCount);
+    target = 1;
+    objectiveText = "Купи любой 3D-транспорт в «Город → Автопарк (10)»";
+    waypoint = {
+      label: "Верфь и Автопарк",
+      x: 42,
+      z: 148,
+      targetMap: "main_ocean",
+      targetRegionId: "fish_village",
+      color: "#f43f5e",
+    };
+  } else if (idx === 5) {
     const sold = snap.rareSalesEver >= 1 ? 1 : 0;
     const owned = snap.ownedRealEstateCount >= 1 ? 1 : 0;
     progress = sold + owned;
     target = 2;
     objectiveText =
       sold === 0
-        ? "Продай ресурс Скупщику редких вещей и купи 1 Недвижимость"
+        ? "Продай ресурс Скупщику и купи 1 Недвижимость (меню Город)"
         : "Купи любой объект рыбьей недвижимости (вкладка Недвижимость)";
     waypoint = {
       label: "Скупщик и Агентство",
-      x: 42,
-      z: 148,
+      x: 10,
+      z: 176,
       targetMap: "main_ocean",
       targetRegionId: "fish_village",
-      color: "#38bdf8",
+      color: "#22d3ee",
     };
-  } else if (idx === 4) {
+  } else if (idx === 6) {
     const builtOrHotel = snap.homeBuilt || snap.hotelStaysEver >= 1 ? 1 : 0;
     const rested = snap.sleptInHome || snap.hotelStaysEver >= 1 ? 1 : 0;
     progress = builtOrHotel + rested;
     target = 2;
     objectiveText =
-      "Построй Подводный Дом (или отдохни в Гранд-Отеле Жемчужного Курорта)";
+      "Построй Подводный Дом или сними номер в Отеле Жемчужного Курорта";
     waypoint = {
       label: "Жемчужный Курорт",
       x: -180,
@@ -320,7 +460,7 @@ export function evaluateStoryProgress(
       targetRegionId: "pearl_resort",
       color: "#f472b6",
     };
-  } else if (idx === 5) {
+  } else if (idx === 7) {
     const bCount = Math.min(2, snap.bottlesFound);
     progress = (snap.visitedSubmarineBay ? 1 : 0) + bCount;
     target = 3;
@@ -335,7 +475,7 @@ export function evaluateStoryProgress(
       targetRegionId: "submarine_bay",
       color: "#eab308",
     };
-  } else if (idx === 6) {
+  } else if (idx === 8) {
     progress = Math.min(1, snap.dungeonChestsOpenedEver);
     target = 1;
     objectiveText = "Войди в портал Подземелья и открой сундук с сокровищами";
@@ -347,7 +487,7 @@ export function evaluateStoryProgress(
       targetRegionId: "fish_village",
       color: "#a855f7",
     };
-  } else if (idx === 7) {
+  } else if (idx === 9) {
     const trialDone = snap.claimedClanChallengesCount >= 1 ? 1 : 0;
     const evoDone = snap.growthStage >= 2 ? 1 : 0;
     progress = trialDone + evoDone;
@@ -355,16 +495,28 @@ export function evaluateStoryProgress(
     objectiveText =
       trialDone === 0
         ? "Выполни 1 Клановое Испытание и эволюционируй до 2-й стадии"
-        : "Эволюционируй рыбу до 2-й стадии (вкладка Броня и Эволюция)";
+        : "Эволюционируй рыбу до 2-й стадии (вкладка Эволюция и Броня)";
     waypoint = {
-      label: "Штаб Кланов",
+      label: "Порт-Коралл (Штаб Кланов)",
       x: -760,
       z: 180,
       targetMap: "main_ocean",
       targetRegionId: "port_coral",
       color: "#fb923c",
     };
-  } else if (idx === 8) {
+  } else if (idx === 10) {
+    progress = Math.min(1, snap.tournamentOrGuildWins);
+    target = 1;
+    objectiveText = "Выиграй 1 океанский Турнир или Битву Кланов (меню Город)";
+    waypoint = {
+      label: "Арена Турниров",
+      x: 355,
+      z: -202,
+      targetMap: "main_ocean",
+      targetRegionId: "colosseum_ruins",
+      color: "#38bdf8",
+    };
+  } else if (idx === 11) {
     progress = Math.min(650, Math.floor(snap.maxDepthReached));
     target = 650;
     objectiveText = `Погрузись в Обсидиановую Бездну 1000м (рекорд: ${progress}/650м)`;
@@ -375,6 +527,32 @@ export function evaluateStoryProgress(
       targetMap: "main_ocean",
       targetRegionId: "obsidian_mine_1000",
       color: "#818cf8",
+    };
+  } else if (idx === 12) {
+    progress = snap.kingdomOwned ? 3 : Math.min(3, snap.ownedRealEstateCount);
+    target = 3;
+    objectiveText = "Основай Королевство в Золотом Замке ИЛИ купи 3 Недвижимости";
+    waypoint = {
+      label: "Золотой Замок Королевства",
+      x: 680,
+      z: 620,
+      targetMap: "main_ocean",
+      targetRegionId: "royal_kingdom",
+      color: "#facc15",
+    };
+  } else if (idx === 13) {
+    const jumps = Math.min(3, snap.breachJumpsEver);
+    const evo3 = snap.growthStage >= 3 ? 1 : 0;
+    progress = jumps + evo3;
+    target = 4;
+    objectiveText = `Выпрыгни из воды (${jumps}/3) и достигни 3-й стадии эволюции (${evo3}/1)`;
+    waypoint = {
+      label: "Открытый Океан",
+      x: 0,
+      z: 0,
+      targetMap: "main_ocean",
+      targetRegionId: "lagoon",
+      color: "#ec4899",
     };
   } else {
     progress = Math.min(5, snap.leviathanCrystalsFound);
@@ -397,6 +575,10 @@ export function evaluateStoryProgress(
       totalChapters: TOTAL_CHAPTERS,
       chapterRoman: meta.roman,
       title: meta.title,
+      speakerName: meta.speakerName,
+      speakerRole: meta.speakerRole,
+      speakerColor: meta.speakerColor,
+      dialogue: meta.dialogue,
       lore: meta.lore,
       objectiveText,
       progress,
