@@ -120,21 +120,20 @@ export default function GrandWorldModal({
   const currentGrowth = GROWTH_STAGES[empire.growthStage] ?? GROWTH_STAGES[0];
   const nextGrowth = GROWTH_STAGES[empire.growthStage + 1] ?? null;
 
-  const tabs: { id: EmpireTab; label: string }[] = [
-    { id: "city", label: "Город и Заведения" },
-    { id: "realestate", label: `Недвижимость (${empire.ownedRealEstate.length})` },
-    { id: "armor_growth", label: "Эволюция и Броня" },
-    { id: "guilds", label: "Кланы и Испытания" },
-    { id: "vehicles", label: `Автопарк (${VEHICLE_DEFS.length})` },
-    { id: "companions", label: "Питомцы (4)" },
+  const tabs: { id: EmpireTab; label: string; shortLabel: string }[] = [
+    { id: "city", label: "Город и Заведения", shortLabel: "Город" },
+    { id: "realestate", label: `Недвижимость (${empire.ownedRealEstate.length})`, shortLabel: `Дома (${empire.ownedRealEstate.length})` },
+    { id: "armor_growth", label: "Эволюция и Броня", shortLabel: "Эволюция" },
+    { id: "guilds", label: "Кланы и Испытания", shortLabel: "Кланы" },
+    { id: "vehicles", label: `Автопарк (${VEHICLE_DEFS.length})`, shortLabel: `Авто (${VEHICLE_DEFS.length})` },
+    { id: "companions", label: "Питомцы (4)", shortLabel: "Питомцы" },
     {
       id: "kingdom",
-      label: empire.kingdomUnderSiege
-        ? "Королевство • ОСАДА!"
-        : "Королевство",
+      label: empire.kingdomUnderSiege ? "Королевство • ОСАДА!" : "Королевство",
+      shortLabel: empire.kingdomUnderSiege ? "ОСАДА!" : "Замок",
     },
-    { id: "tournaments", label: "Турниры" },
-    { id: "tavern", label: "Таверны и Доска" },
+    { id: "tournaments", label: "Турниры", shortLabel: "Турниры" },
+    { id: "tavern", label: "Таверны и Доска", shortLabel: "Таверны" },
   ];
 
   const getClanMetricProgress = (metric: string): number => {
@@ -189,10 +188,10 @@ export default function GrandWorldModal({
             <div className="truncate text-[10px] font-black tracking-[0.18em] text-amber-300 uppercase">
               Fish Fish Live • {empire.nickname} • {currentGrowth.scaleMult}× • {empire.maxDepthReached}м
             </div>
-            <h2 className="mt-0.5 truncate text-base font-black text-white sm:text-2xl">
+            <h2 className="mt-0.5 truncate text-sm font-black text-white sm:text-2xl">
               {empire.kingdomOwned && !empire.kingdomLost
                 ? `Король ${empire.nickname}`
-                : "Город, Заведения и Империя"}
+                : "Город и Империя"}
             </h2>
           </div>
           <div className="relative z-10 flex shrink-0 items-center gap-2">
@@ -210,22 +209,23 @@ export default function GrandWorldModal({
           </div>
         </div>
 
-        {/* Single-Row Scrollable Tabs (never crowds mobile screen!) */}
-        <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-white/10 px-3 py-2 no-scrollbar sm:flex-wrap sm:px-5 sm:py-2.5">
+        {/* Mobile 3x3 Grid Tabs (ALL 9 tabs fit & work effortlessly on phone!) / Desktop Wrap */}
+        <div className="grid shrink-0 grid-cols-3 gap-1 border-b border-white/10 px-2.5 py-2 sm:flex sm:flex-wrap sm:gap-1.5 sm:px-5 sm:py-2.5">
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`shrink-0 cursor-pointer rounded-xl px-3 py-1.5 text-xs font-black transition ${
+              className={`cursor-pointer truncate rounded-xl px-2 py-1.5 text-[11px] font-black transition sm:px-3 sm:text-xs ${
                 tab === t.id
                   ? "bg-amber-400 text-slate-950"
                   : t.id === "kingdom" && empire.kingdomUnderSiege
                     ? "bg-rose-500/30 text-rose-100 ring-1 ring-rose-400"
-                    : "bg-white/5 text-white/75 hover:bg-white/12"
+                    : "bg-white/6 text-white/80 hover:bg-white/12"
               }`}
             >
-              {t.label}
+              <span className="sm:hidden">{t.shortLabel}</span>
+              <span className="hidden sm:inline">{t.label}</span>
             </button>
           ))}
         </div>
@@ -254,7 +254,7 @@ export default function GrandWorldModal({
                     Продать всё Скупщику
                   </button>
                 </div>
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {RESOURCE_META.map((meta) => {
                     const qty = empire.resources[meta.id] ?? 0;
                     return (

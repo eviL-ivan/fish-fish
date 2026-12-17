@@ -85,29 +85,33 @@ export default function GameMenuModal({
   );
   const completedQuests = hud.quests.filter((q) => q.completed).length;
 
-  const tabs: { id: MenuTab; label: string; count?: string }[] = [
+  const tabs: { id: MenuTab; label: string; shortLabel: string; count?: string }[] = [
     {
       id: "story",
       label: "Сюжет",
+      shortLabel: "Сюжет",
       count: `${Math.min(hud.story.chapterIndex, hud.story.totalChapters)}/${hud.story.totalChapters}`,
     },
     {
       id: "quests",
       label: "Задания",
+      shortLabel: "Квесты",
       count: `${completedQuests}/${hud.quests.length}`,
     },
-    { id: "upgrades", label: "Прокачка" },
+    { id: "upgrades", label: "Прокачка", shortLabel: "Прокачка" },
     {
       id: "atlas",
       label: "Атлас мира",
+      shortLabel: "Находки",
       count: `${hud.relicsFound + hud.crabsFound + hud.secretsFound}`,
     },
     {
       id: "achievements",
       label: "Достижения",
+      shortLabel: "Награды",
       count: `${hud.unlockedAchievements.length}/${ACHIEVEMENT_DEFS.length}`,
     },
-    { id: "fish", label: "Рыбка и стая" },
+    { id: "fish", label: "Рыбка и стая", shortLabel: "Рыбка" },
   ];
 
   return (
@@ -120,40 +124,40 @@ export default function GameMenuModal({
         className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-slate-950/95 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
       >
         {/* Clean Editorial Header */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-4 sm:px-6 sm:py-5">
-          <div>
-            <div className="text-[11px] font-extrabold tracking-[0.2em] text-cyan-300/80 uppercase">
-              Fish Fish Live • Слот #{hud.activeSaveSlot} • {hud.empire.nickname} • Ур.{hud.fishLevel}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3.5 py-3 sm:px-6 sm:py-4">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[10px] font-extrabold tracking-[0.15em] text-cyan-300/85 uppercase sm:text-[11px]">
+              Слот #{hud.activeSaveSlot} • {hud.empire.nickname} • Ур.{hud.fishLevel}
             </div>
-            <div className="mt-1.5 flex items-center gap-3">
-              <div className="h-1.5 w-32 overflow-hidden rounded-full bg-white/10 sm:w-36">
+            <div className="mt-1 flex items-center gap-2">
+              <div className="h-1.5 w-24 overflow-hidden rounded-full bg-white/10 sm:w-36">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all"
                   style={{ width: `${xpPercent}%` }}
                 />
               </div>
-              <span className="font-mono text-xs text-white/60">
+              <span className="font-mono text-[10px] text-white/60 sm:text-xs">
                 {hud.fishXp}/{hud.fishXpNext} XP
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="rounded-xl border border-amber-300/30 bg-amber-400/10 px-3 py-2 text-xs font-extrabold text-amber-200">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div className="rounded-xl border border-amber-300/30 bg-amber-400/10 px-2.5 py-1.5 text-[11px] font-extrabold text-amber-200 sm:px-3 sm:text-xs">
               {hud.currency} ж.
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="cursor-pointer rounded-xl bg-white px-4 py-2 text-xs font-black text-slate-950 transition hover:bg-cyan-100"
+              className="cursor-pointer rounded-xl bg-white px-3 py-1.5 text-xs font-black text-slate-950 transition hover:bg-cyan-100 sm:px-4 sm:py-2"
             >
-              ✕ Вернуться
+              ✕
             </button>
           </div>
         </div>
 
-        {/* Clean Scrollable Tabs */}
-        <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-white/10 px-4 pt-2 no-scrollbar sm:px-5">
+        {/* Mobile 3x2 Grid Tabs (ALL 6 tabs always visible & tappable on phone!) / Desktop Inline Row */}
+        <div className="grid shrink-0 grid-cols-3 gap-1.5 border-b border-white/10 px-3 py-2 sm:flex sm:gap-1 sm:px-5 sm:py-0 sm:pt-1.5">
           {tabs.map((t) => {
             const active = activeTab === t.id;
             return (
@@ -161,20 +165,27 @@ export default function GameMenuModal({
                 key={t.id}
                 type="button"
                 onClick={() => onTabChange(t.id)}
-                className={`relative cursor-pointer px-4 py-3 text-xs font-extrabold tracking-wide transition sm:text-sm ${
+                className={`relative flex cursor-pointer items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-extrabold transition sm:rounded-none sm:px-3.5 sm:py-3 sm:text-xs ${
                   active
-                    ? "text-white"
-                    : "text-white/50 hover:text-white/80"
+                    ? "bg-cyan-400 text-slate-950 sm:bg-transparent sm:text-white"
+                    : "bg-white/6 text-white/75 hover:bg-white/12 sm:bg-transparent sm:text-white/55 sm:hover:bg-transparent sm:hover:text-white/85"
                 }`}
               >
-                <span>{t.label}</span>
+                <span className="truncate sm:hidden">{t.shortLabel}</span>
+                <span className="hidden whitespace-nowrap sm:inline">{t.label}</span>
                 {t.count && (
-                  <span className="ml-2 font-mono text-[11px] text-cyan-300/80">
+                  <span
+                    className={`font-mono text-[9px] sm:text-[11px] ${
+                      active
+                        ? "text-slate-900/80 sm:text-cyan-300"
+                        : "text-cyan-300/80"
+                    }`}
+                  >
                     {t.count}
                   </span>
                 )}
                 {active && (
-                  <span className="absolute right-2 bottom-0 left-2 h-0.5 rounded-full bg-cyan-400" />
+                  <span className="hidden sm:absolute sm:right-2 sm:bottom-0 sm:left-2 sm:block sm:h-0.5 sm:rounded-full sm:bg-cyan-400" />
                 )}
               </button>
             );

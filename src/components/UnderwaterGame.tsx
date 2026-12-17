@@ -618,7 +618,7 @@ export default function UnderwaterGame() {
                 <div className="hidden text-[10px] font-extrabold tracking-[0.28em] text-cyan-200/80 uppercase sm:block">
                   Рыбья-Рыбья Жизнь • 54 рыбы • 21 локация • Дно 1000м • Деревни и Кланы
                 </div>
-                <h1 className="truncate bg-gradient-to-r from-white via-cyan-100 to-teal-300 bg-clip-text text-xl font-black tracking-tight text-transparent sm:mt-0.5 sm:text-4xl lg:text-5xl">
+                <h1 className="whitespace-nowrap bg-gradient-to-r from-white via-cyan-100 to-teal-300 bg-clip-text text-base font-black tracking-tight text-transparent sm:mt-0.5 sm:text-4xl lg:text-5xl">
                   FISH FISH LIVE
                 </h1>
               </div>
@@ -1099,12 +1099,12 @@ export default function UnderwaterGame() {
       {/* ================================================================ */}
       {hud.started && !hud.showIntroStory && !photoMode && (
         <>
-          {/* TOP-CENTER COMPASS WITH STORY WAYPOINT (cleanly below top action bar, zero overlap!) */}
+          {/* TOP-CENTER COMPASS WITH STORY WAYPOINT (cleanly below top action bar, zero overlap on phone & desktop!) */}
           {!hud.paused &&
             !hud.home.inside &&
             !hud.dungeon.active &&
             hud.escape.phase === "none" && (
-            <div className="pointer-events-none absolute top-16 left-1/2 z-10 -translate-x-1/2">
+            <div className="pointer-events-none absolute top-24 left-1/2 z-10 hidden -translate-x-1/2 sm:block md:top-16">
               <CompassBar
                 playerX={hud.minimap.playerX}
                 playerZ={hud.minimap.playerZ}
@@ -1115,11 +1115,11 @@ export default function UnderwaterGame() {
             </div>
           )}
 
-          {/* STRICT NON-OVERLAPPING TOP LAYOUT */}
-          <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex items-start justify-between gap-3">
-            {/* TOP-LEFT COLUMN: Stats Strip -> Active Quest -> Flock Invite */}
-            <div className="flex flex-col items-start gap-2">
-              <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-white/15 bg-slate-950/65 px-3 py-2 text-xs font-bold whitespace-nowrap shadow-lg backdrop-blur-md">
+          {/* STRICT NON-OVERLAPPING TOP LAYOUT (Responsive Mobile Stack + Desktop Row!) */}
+          <div className="pointer-events-none absolute top-[max(0.55rem,env(safe-area-inset-top))] right-2.5 left-2.5 z-10 flex flex-col-reverse gap-2 md:flex-row md:items-start md:justify-between md:gap-3">
+            {/* TOP-LEFT COLUMN: Stats Strip -> Active Story -> Flock Invite */}
+            <div className="flex flex-col items-start gap-1.5 sm:gap-2">
+              <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-2xl border border-white/15 bg-slate-950/68 px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap shadow-lg backdrop-blur-md sm:gap-2.5 sm:px-3 sm:py-2 sm:text-xs">
                 <button
                   type="button"
                   onClick={() => handleOpenMenu("upgrades")}
@@ -1259,7 +1259,7 @@ export default function UnderwaterGame() {
                 !hud.dungeon.active &&
                 hud.escape.phase === "none" &&
                 !isRacing && (
-                <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-emerald-300/30 bg-slate-950/70 px-3 py-1.5 text-[10px] font-extrabold text-emerald-100 backdrop-blur-md">
+                <div className="hidden flex-wrap items-center gap-2 rounded-2xl border border-emerald-300/30 bg-slate-950/70 px-3 py-1.5 text-[10px] font-extrabold text-emerald-100 backdrop-blur-md sm:flex">
                   <span className="text-emerald-300 uppercase">Ресурсы дома:</span>
                   <span>
                     Коралл {hud.home.resources.coralWood}/
@@ -1388,12 +1388,12 @@ export default function UnderwaterGame() {
               )}
             </div>
 
-            {/* TOP-RIGHT ROW: Clean Single-Row AAA Action Bar (never wraps on desktop!) */}
-            <div className="pointer-events-auto relative flex items-center justify-end gap-1.5">
+            {/* TOP-RIGHT ROW: Clean Wrapping Mobile Bar & Single-Row Desktop Action Bar */}
+            <div className="pointer-events-auto relative flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
               <button
                 type="button"
-                onClick={() => handleOpenMenu("quests")}
-                className="relative cursor-pointer rounded-xl border border-white/20 bg-slate-950/65 px-3 py-2 text-xs font-extrabold text-white backdrop-blur-md transition hover:bg-white/15"
+                onClick={() => handleOpenMenu("story")}
+                className="relative cursor-pointer rounded-xl border border-white/20 bg-slate-950/72 px-2.5 py-1.5 text-[11px] font-extrabold text-white backdrop-blur-md transition hover:bg-white/15 sm:px-3 sm:py-2 sm:text-xs"
               >
                 Меню
                 {canBuyAnyUpgrade && (
@@ -1406,48 +1406,19 @@ export default function UnderwaterGame() {
                   type="button"
                   onClick={() => {
                     setBuilderOpen(false);
-                    setEmpireOpen(false);
-                    setAtlasOpen(false);
-                    setStudioOpen((v) => !v);
-                  }}
-                  className={`cursor-pointer rounded-xl border px-2.5 py-2 text-xs font-black backdrop-blur-md transition ${
-                    studioOpen
-                      ? "border-fuchsia-300 bg-fuchsia-500/35 text-fuchsia-50"
-                      : "border-fuchsia-300/45 bg-slate-950/65 text-fuchsia-200 hover:bg-fuchsia-500/20"
-                  }`}
-                >
-                  Кастом
-                </button>
-              )}
-
-              {!isRacing && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBuilderOpen(false);
                     setStudioOpen(false);
                     setAtlasOpen(false);
                     setEmpireOpen((v) => !v);
                   }}
-                  className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-black backdrop-blur-md transition ${
+                  className={`cursor-pointer rounded-xl border px-2.5 py-1.5 text-[11px] font-black backdrop-blur-md transition sm:px-3 sm:py-2 sm:text-xs ${
                     hud.empire.kingdomUnderSiege
                       ? "animate-pulse border-rose-300 bg-rose-500/80 text-white"
                       : empireOpen
                         ? "border-amber-300 bg-amber-400/30 text-amber-50"
-                        : "border-amber-300/45 bg-slate-950/65 text-amber-200 hover:bg-amber-400/20"
+                        : "border-amber-300/45 bg-slate-950/72 text-amber-200 hover:bg-amber-400/20"
                   }`}
                 >
                   {hud.empire.kingdomUnderSiege ? "ОСАДА!" : "Город"}
-                </button>
-              )}
-
-              {hud.empire.activeVehicle !== "none" && (
-                <button
-                  type="button"
-                  onClick={() => engineRef.current?.exitVehicle()}
-                  className="cursor-pointer rounded-xl border border-rose-300/50 bg-rose-500/25 px-3 py-2 text-xs font-black text-rose-100 backdrop-blur-md hover:bg-rose-500/40"
-                >
-                  Выйти из авто
                 </button>
               )}
 
@@ -1460,13 +1431,42 @@ export default function UnderwaterGame() {
                     setEmpireOpen(false);
                     setAtlasOpen((a) => !a);
                   }}
-                  className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-extrabold backdrop-blur-md transition ${
+                  className={`cursor-pointer rounded-xl border px-2.5 py-1.5 text-[11px] font-extrabold backdrop-blur-md transition sm:px-3 sm:py-2 sm:text-xs ${
                     atlasOpen
                       ? "border-cyan-300 bg-cyan-500/30 text-cyan-50"
-                      : "border-cyan-300/35 bg-slate-950/60 text-cyan-200 hover:bg-cyan-500/20"
+                      : "border-cyan-300/35 bg-slate-950/72 text-cyan-200 hover:bg-cyan-500/20"
                   }`}
                 >
                   Карта
+                </button>
+              )}
+
+              {!isRacing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBuilderOpen(false);
+                    setEmpireOpen(false);
+                    setAtlasOpen(false);
+                    setStudioOpen((v) => !v);
+                  }}
+                  className={`cursor-pointer rounded-xl border px-2.5 py-1.5 text-[11px] font-black backdrop-blur-md transition sm:px-3 sm:py-2 sm:text-xs ${
+                    studioOpen
+                      ? "border-fuchsia-300 bg-fuchsia-500/35 text-fuchsia-50"
+                      : "border-fuchsia-300/45 bg-slate-950/72 text-fuchsia-200 hover:bg-fuchsia-500/20"
+                  }`}
+                >
+                  Кастом
+                </button>
+              )}
+
+              {hud.empire.activeVehicle !== "none" && (
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.exitVehicle()}
+                  className="cursor-pointer rounded-xl border border-rose-300/50 bg-rose-500/25 px-2.5 py-1.5 text-[11px] font-black text-rose-100 backdrop-blur-md hover:bg-rose-500/40 sm:px-3 sm:py-2 sm:text-xs"
+                >
+                  Выйти из авто
                 </button>
               )}
 
@@ -1474,7 +1474,7 @@ export default function UnderwaterGame() {
                 <button
                   type="button"
                   onClick={() => engineRef.current?.abortEscapeToOcean()}
-                  className="cursor-pointer rounded-xl border border-amber-300/45 bg-amber-500/20 px-3 py-2 text-xs font-extrabold text-amber-100 backdrop-blur-md transition hover:bg-amber-500/35"
+                  className="cursor-pointer rounded-xl border border-amber-300/45 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-extrabold text-amber-100 backdrop-blur-md transition hover:bg-amber-500/35 sm:px-3 sm:py-2 sm:text-xs"
                 >
                   В Океан
                 </button>
@@ -1484,27 +1484,9 @@ export default function UnderwaterGame() {
                 <button
                   type="button"
                   onClick={() => engineRef.current?.travelToMap("main_ocean")}
-                  className="cursor-pointer rounded-xl border border-amber-300/45 bg-amber-500/20 px-3 py-2 text-xs font-extrabold text-amber-100 backdrop-blur-md transition hover:bg-amber-500/35"
+                  className="cursor-pointer rounded-xl border border-amber-300/45 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-extrabold text-amber-100 backdrop-blur-md transition hover:bg-amber-500/35 sm:px-3 sm:py-2 sm:text-xs"
                 >
                   В Океан
-                </button>
-              )}
-
-              {!isRacing && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBuilderOpen(false);
-                    setAtlasOpen(false);
-                    setStudioOpen((s) => !s);
-                  }}
-                  className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-extrabold backdrop-blur-md transition ${
-                    studioOpen
-                      ? "border-fuchsia-300 bg-fuchsia-500/30 text-fuchsia-50"
-                      : "border-fuchsia-300/35 bg-slate-950/60 text-fuchsia-200 hover:bg-fuchsia-500/20"
-                  }`}
-                >
-                  Редактор
                 </button>
               )}
 
@@ -1561,10 +1543,10 @@ export default function UnderwaterGame() {
                 <button
                   type="button"
                   onClick={() => setBuilderOpen((o) => !o)}
-                  className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-extrabold backdrop-blur-md transition ${
+                  className={`cursor-pointer rounded-xl border px-2.5 py-1.5 text-[11px] font-extrabold backdrop-blur-md transition sm:px-3 sm:py-2 sm:text-xs ${
                     builderOpen
                       ? "border-emerald-300 bg-emerald-400/25 text-emerald-100"
-                      : "border-white/15 bg-slate-950/60 text-emerald-200 hover:bg-emerald-500/20"
+                      : "border-white/15 bg-slate-950/72 text-emerald-200 hover:bg-emerald-500/20"
                   }`}
                 >
                   Строить <span className="hidden lg:inline">[B]</span>
@@ -1573,7 +1555,7 @@ export default function UnderwaterGame() {
                 <button
                   type="button"
                   onClick={() => engineRef.current?.exitRace()}
-                  className="cursor-pointer rounded-xl border border-rose-300/40 bg-rose-500/85 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-rose-500"
+                  className="cursor-pointer rounded-xl border border-rose-300/40 bg-rose-500/85 px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-rose-500 sm:px-3.5 sm:py-2 sm:text-xs"
                 >
                   Выйти
                 </button>
@@ -1585,7 +1567,7 @@ export default function UnderwaterGame() {
                 <button
                   type="button"
                   onClick={() => engineRef.current?.triggerSonarCall()}
-                  className="cursor-pointer rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2 text-xs font-bold text-cyan-200 backdrop-blur-md transition hover:bg-cyan-500/20"
+                  className="cursor-pointer rounded-xl border border-white/15 bg-slate-950/72 px-2.5 py-1.5 text-[11px] font-bold text-cyan-200 backdrop-blur-md transition hover:bg-cyan-500/20 sm:px-3 sm:py-2 sm:text-xs"
                 >
                   Сонар <span className="hidden lg:inline">[F]</span>
                 </button>
@@ -1607,10 +1589,10 @@ export default function UnderwaterGame() {
                 <button
                   type="button"
                   onClick={() => setViewMenuOpen((v) => !v)}
-                  className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-extrabold backdrop-blur-md transition ${
+                  className={`cursor-pointer rounded-xl border px-2.5 py-1.5 text-[11px] font-extrabold backdrop-blur-md transition sm:px-3 sm:py-2 sm:text-xs ${
                     viewMenuOpen
                       ? "border-cyan-300 bg-cyan-400/25 text-cyan-50"
-                      : "border-white/15 bg-slate-950/65 text-white/90 hover:bg-white/15"
+                      : "border-white/15 bg-slate-950/72 text-white/90 hover:bg-white/15"
                   }`}
                 >
                   Вид

@@ -73,62 +73,70 @@ export default function WorldAtlasModal({
   const [tab, setTab] = useState<"maps" | "regions" | "escapes">("maps");
 
   return (
-    <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-md">
-      <div className="flex max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-cyan-300/30 bg-slate-950/94 shadow-[0_24px_80px_rgba(0,0,0,0.8)]">
+    <div
+      onClick={onClose}
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-2.5 backdrop-blur-md sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-cyan-300/30 bg-slate-950/96 shadow-[0_24px_80px_rgba(0,0,0,0.85)]"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-white/10 p-5">
-          <div>
-            <div className="text-[10px] font-extrabold tracking-[0.22em] text-cyan-300 uppercase">
-              Атлас Океана • 3 карты • 11 локаций • Бутылки: {bottlesFound}/
-              {totalBottles}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4 py-3.5 sm:p-5">
+          <div className="min-w-0">
+            <div className="truncate text-[10px] font-extrabold tracking-[0.18em] text-cyan-300 uppercase">
+              Атлас • 3 карты • {OCEAN_REGIONS.length} локаций • Бутылки: {bottlesFound}/{totalBottles}
             </div>
-            <h2 className="mt-0.5 text-2xl font-black text-white">
+            <h2 className="mt-0.5 truncate text-lg font-black text-white sm:text-2xl">
               Куда отправимся?
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-white/85 hover:bg-white/15"
+            className="shrink-0 cursor-pointer rounded-xl bg-rose-500 px-3.5 py-2 text-xs font-black text-white hover:brightness-110"
           >
-            Закрыть
+            ✕ Закрыть
           </button>
         </div>
 
-        {/* Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-white/10 px-5 py-3">
+        {/* Mobile 3-Col Grid Tabs */}
+        <div className="grid shrink-0 grid-cols-3 gap-1.5 border-b border-white/10 px-3 py-2 sm:flex sm:gap-2 sm:px-5 sm:py-3">
           <button
             type="button"
             onClick={() => setTab("maps")}
-            className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-black transition ${
+            className={`cursor-pointer truncate rounded-xl px-2 py-2 text-[11px] font-black transition sm:px-4 sm:text-xs ${
               tab === "maps"
                 ? "bg-cyan-400 text-slate-950"
-                : "bg-white/5 text-white/75 hover:bg-white/12"
+                : "bg-white/6 text-white/80 hover:bg-white/12"
             }`}
           >
-            Карты и Экспедиции (3)
+            <span className="sm:hidden">Карты (3)</span>
+            <span className="hidden sm:inline">Карты и Экспедиции (3)</span>
           </button>
           <button
             type="button"
             onClick={() => setTab("regions")}
-            className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-black transition ${
+            className={`cursor-pointer truncate rounded-xl px-2 py-2 text-[11px] font-black transition sm:px-4 sm:text-xs ${
               tab === "regions"
                 ? "bg-cyan-400 text-slate-950"
-                : "bg-white/5 text-white/75 hover:bg-white/12"
+                : "bg-white/6 text-white/80 hover:bg-white/12"
             }`}
           >
-            Локации Океана ({OCEAN_REGIONS.length})
+            <span className="sm:hidden">Локации ({OCEAN_REGIONS.length})</span>
+            <span className="hidden sm:inline">Локации Океана ({OCEAN_REGIONS.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setTab("escapes")}
-            className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-black transition ${
+            className={`cursor-pointer truncate rounded-xl px-2 py-2 text-[11px] font-black transition sm:px-4 sm:text-xs ${
               tab === "escapes"
                 ? "bg-rose-400 text-slate-950"
-                : "bg-white/5 text-rose-200/85 hover:bg-rose-500/20"
+                : "bg-white/6 text-rose-200/85 hover:bg-rose-500/20"
             }`}
           >
-            Ловушки и Побеги ({escapesCompleted.length}/3)
+            <span className="sm:hidden">Побеги ({escapesCompleted.length}/3)</span>
+            <span className="hidden sm:inline">Ловушки и Побеги ({escapesCompleted.length}/3)</span>
           </button>
         </div>
 
